@@ -22,7 +22,8 @@ export class Floor {
   /** 1: something stands here. */ readonly shut: Uint8Array;
   /** 1: a crack that one can only step over; nobody walks along it. 2: outside the hexagons. */ readonly gap: Uint8Array;
   /** How far it is to the nearest thing that stands in the way. */ private readonly free: Float32Array;
-  private readonly cost: Float32Array;
+  /** In double precision, like the sums it is compared with. Rounded up a little, a square looks cheaper again and again, and the search never ends. */
+  private readonly cost: Float64Array;
   private readonly back: Int32Array;
   private readonly seen: Uint32Array;
   private turn = 0;
@@ -37,7 +38,7 @@ export class Floor {
     this.shut = new Uint8Array(all);
     this.gap = new Uint8Array(all);
     this.free = new Float32Array(all);
-    this.cost = new Float32Array(all);
+    this.cost = new Float64Array(all);
     this.back = new Int32Array(all);
     this.seen = new Uint32Array(all);
   }
