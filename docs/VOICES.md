@@ -21,10 +21,14 @@ Everything lives in `.cache/voice` (its own Python, the models, the recordings),
 the files of the release `voices-story-1`:
 
 - `voices-refs.tar` into `.cache/voice`: one sample of every invented voice. **Keep these.** Without them the voices would be invented again and sound different.
-- `voices-clips.tar` into `.cache/voice`: all recordings so far, uncompressed. `pack.py` needs them, because it always makes the whole set.
 - `voices-public.tar` into `public`: the finished files. This alone is enough to hear the voices in the game.
 
-Measured on an RTX Spark N1X (Blackwell): 155 minutes of speech in 21 minutes, 5.9 GB of its memory. `BATCH` sets how many sentences at once (10; larger was not tried),
+The raw recordings (`.cache/voice/clips`, 556 MB for the story) are not on GitHub, by choice: they stay on the computer they were made on. `pack.py` always makes the whole
+set and needs all of them. So on another computer, before you change or add a line, make the story again with the steps below: `speak` makes everything that is missing. The
+voices stay the same, because they come from the samples in `voices-refs.tar`; every line comes out a little different, so listen to a few before the result goes online.
+
+Measured on an RTX Spark N1X (Blackwell): 155 minutes of speech in 21 minutes, 5.9 GB of its memory. With the second takes, the cutting and the packing the whole story took 48 minutes.
+`BATCH` sets how many sentences at once (10; larger was not tried),
 `KBPS` the quality of the mp3 files (32 for the story).
 
 After changing or adding texts:
