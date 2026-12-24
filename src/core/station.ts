@@ -15,11 +15,12 @@ import { now, span, WEEK, weeks } from './time.ts';
 import type { Crew, GameState, KitId, MinorId, PowerId, RelicId, Reply, Res, RoomId, TopicId, World } from './types.ts';
 
 const no = (why: string): Reply => ({ ok: false, why }), yes: Reply = { ok: true };
-export const roomIds = Object.keys(ROOMS) as RoomId[], topicIds = Object.keys(TOPICS) as TopicId[];
+/** The rooms of Carillon Base. What can only stand at Antiphon is not among them: every list, hint and advice starts here. */
+export const roomIds = (Object.keys(ROOMS) as RoomId[]).filter(id => (ROOMS[id] as RoomDef).at !== 'far'), topicIds = Object.keys(TOPICS) as TopicId[];
 export const outerOpen = (s: GameState): boolean => s.study.done.includes('drainage');
 export const roomCost = (s: GameState, id: RoomId): [Res, number][] => (Object.entries((ROOMS[id] as RoomDef).cost) as [Res, number][]).map(([k, n]) => [k, k === 'supply' ? cost(s, 'room', n) : n]);
 export function buildReply(s: GameState, slot: number, id: RoomId): Reply {
-  const d = ROOMS[id] as RoomDef; if (s.rooms[slot]) return no('That space is taken.'); if (slot >= 6 && !outerOpen(s)) return no('The outer ring has no power. Reactor Restart would open it.'); if (d.topic && !s.study.done.includes(d.topic)) return no(`Needs ${TOPICS[d.topic].name}.`);
+  const d = ROOMS[id] as RoomDef; if (d.at === 'far') return no('That cannot be built here.'); if (s.rooms[slot]) return no('That space is taken.'); if (slot >= 6 && !outerOpen(s)) return no('The outer ring has no power. Reactor Restart would open it.'); if (d.topic && !s.study.done.includes(d.topic)) return no(`Needs ${TOPICS[d.topic].name}.`);
   if (s.rooms.filter(r => r?.id === id).length >= (d.max ?? 1)) return no('One is enough.'); if (s.rooms.filter(r => r && r.left > 0).length >= BAL.build.crews) return no('The construction crew is busy.'); for (const [k, n] of roomCost(s, id)) if (s.res[k] < n) return no(`Needs ${n} ${k === 'supply' ? 'Supply' : 'Alloy'}.`); return yes;
 }
 export function build(s: GameState, slot: number, id: RoomId): Reply { const r = buildReply(s, slot, id); if (!r.ok) return r; for (const [k, n] of roomCost(s, id)) s.res[k] -= n; s.rooms[slot] = { id, left: weeks((ROOMS[id] as RoomDef).weeks), broken: 0 }; note(s, `Construction started: ${ROOMS[id].name}.`, 'base'); return yes; }
