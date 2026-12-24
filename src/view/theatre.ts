@@ -7,6 +7,7 @@ import { Company } from './company.ts';
 import { ChamberFloor, LandFloor } from './floor.ts';
 import { Cutaway } from './cutaway.ts';
 import { ambient, Film } from './film.ts';
+import { frames } from './frames.ts';
 import { loadPack } from './models.ts';
 import { Galaxy, spot, type Hit } from './galaxy.ts';
 import { Landing } from './landing.ts';
@@ -121,7 +122,7 @@ export class Theatre {
   zoom(f: number): void { const r = this.eye(), was = r.goal.dist; r.zoom(f); if (Math.abs(r.goal.dist - was) > 1e-4 || this.place === 'station') { this.push = 0; return; } this.push += Math.log(f); if (Math.abs(this.push) < 0.32) return; const way = this.push < 0 ? 'in' : 'out'; this.push = 0; if ((way === 'in') === (this.place === 'map')) this.onPast(way); }
 
   // ---- the clock -----------------------------------------------------------------------------------------------------
-  start(): void { let last = performance.now(); const loop = (t: number) => { const dt = Math.min(0.1, (t - last) / 1000); last = t; if (!this.still) this.frame(dt); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+  start(): void { frames(dt => { if (!this.still) this.frame(dt); }); }
   /** Stop the clock, for pictures taken by a script. */ freeze(on: boolean): void { this.still = on; }
   frame(dt: number): void {
     shared.uTime.value += dt; this.day += Math.max(-dt * this.dayRate, Math.min(dt * this.dayRate, this.dayTo - this.day)); if (this.day >= 1.6) { this.day -= 1.6; this.dayTo -= 1.6; }
