@@ -45,6 +45,17 @@ Station rooms are their own hexagon with corner radius 1.0; a person in a room i
 
 Good examples of how to work with the kit: `models/terrain.ts` (tiles), `models/gate.ts` (a landmark), `models/globes.ts`, `models/ground.ts`. Look at how they are made, not at what they show.
 
+## With Blender (a trial, no model in the game uses it yet)
+
+Clay-like shapes (rock, creatures, ruins, gates) stay in the kit above: it melts forms together, and that is what they need. For **machines and buildings** it is weak: edges get soft and small parts run into
+each other. Those can be made in Blender instead, still in code: `tools/art/blender/kit.py` has the parts, soft shadow and worn edges, `depot.py` is the example, `pack.ts` writes the form the game reads.
+```
+blender -b --factory-startup -P tools/art/blender/depot.py -- depot.json
+node tools/art/blender/pack.ts public/art/<pack>.bin depot.json
+```
+Everything in this guide holds there too: units, colours, at most 4 surfaces, budgets. Shadow is only measured at corners, so give a large face that needs a gradient more corners.
+Tried with Blender 5.0.1. `tools/art/build.ts` does not know about it yet.
+
 ## Budgets
 
 | | triangles | `res` | notes |
