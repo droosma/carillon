@@ -1,0 +1,75 @@
+# Making art for Carillon
+
+Everything visible is sculpted in code (`tools/art`), baked to small binary files, and drawn with one shared material.
+This guide is the contract: follow it and your models will match the rest.
+
+## The look: science fiction, realistic but cartoony
+
+Think of a very good hand-painted miniature set for a science fiction wargame, photographed in low light: chunky, rounded, exaggerated shapes, real materials, small bright lights. Deep space, strange planets, a secret base, old machines
+that still have power. Never cosy, never rural: no cottages, barns, brick chimneys, thatch, bicycles, raincoats, kettles.
+
+- **Strong silhouette first.** It must read at 50 pixels. One big shape, one medium, a few small. Nothing thinner than 0.008 on a tile, or 0.02 on a person.
+- **Real materials**, slightly muted colours, small saturated accents. No pure black, no pure white.
+- **Light tells the story.** `paint(shape, 'plaster', '#ffa94f', { lamp: 1, vary: 0 })` is a lamp that comes on at dusk: windows, work lights. `{ glow: 0.6 }` is always on: gate lines, screens, engines, warning lights. A few small lights are better than one large one.
+- **Wear.** Things are scratched, patched, dusty, used. Somebody works here, or did once.
+- **No water anywhere** except the sheet inside a gate. Ice is fine. **No text, letters or logos** on models.
+- **Original.** Do not copy or imitate designs, characters, creatures, props, vehicles, architecture or costumes from any film, series, game or book. If something starts to look like something famous, change its shape and its colours until it does not.
+
+### Who builds what: seven design languages
+
+| | shapes | materials and colours | light |
+|---|---|---|---|
+| **Carillon** (ours) | rounded pressure modules, thick frames, folding legs, hatches, exposed cables, dishes, crates; practical, bolted together | off-white composite (`plaster` #d9dbd6), dark grey frames (`hull` #3b434b), signal orange accents (#e0762f) | cool white work light, small amber windows |
+| **The Unsigned** (gates, forges, vaults, Custodians) | great wheels of seven curved blades, half sunk in the ground, long flowing curves, no corners, no seams, burned patches where a name was | near-black alloy with a green and copper sheen (`bronze` #3f4a47 to #6b5a48) | thin turquoise lines (#5fe0d2, glow) that follow the curves |
+| **The Reign** | tall, narrow, strictly symmetrical; stacked bands, broken hoops, blade fins; many identical slits | bone-white ceramic (`plaster` #cfc6b8), oxblood red (#7c2323), grey | hard red points and slits |
+| **The Longtow** | fat hulls, patched plates, winches, towing eyes, cargo bales | ochre and teal paint over steel (`hull`, `rust`) | round warm portholes |
+| **The Colloquy** | rising spirals, open ribs, thin masts, small things hovering near by | pale blue-grey and ivory | fine blue threads of light |
+| **The Stillwrights** | soft matte masses without one hard edge, baffles, cushions the size of cars | warm greys, muted lavender (`cloth`) | none, or very dim violet |
+| **The Unbound** | things built inside other things: containers, cut hull panels, nets, ladders, awnings of foil | every colour, none of it matching | strings of mixed little lamps |
+
+## Units
+
+One world tile is a hexagon with corner radius 0.87, corners along z, about 1.5 wide. Y is up, ground is near y = 0.
+On a tile a person is 0.105 tall, a pressure module 0.14 to 0.2, a tree 0.3 to 0.6, a great landmark up to 0.7.
+People and creatures (`figures` packs) are sculpted at **person height = 1.0** and scaled down by the game. Facing **+z**, standing on y = 0.
+Station rooms are their own hexagon with corner radius 1.0; a person in a room is 0.34 tall.
+
+## Files
+
+| What | Where |
+|---|---|
+| Your models | `tools/art/models/<pack>.ts`, exporting `models: Model[]`. Own file per pack; never edit someone else's. |
+| Shared building blocks | `tools/art/parts.ts`: `chunk` (a tile), `inside`, `boulder`, `conifer`, `broadleaf`, `house`, `lamp`, `fence`. Read-only for you: put new helpers in your own file. |
+| The kit | `tools/art/sdf.ts` (read it first, it is short), `mesher.ts` (the `Model` options), `surfaces.ts` (the 20 surfaces). Read-only. |
+| How a biome is put together | `src/view/recipes/<biome>.ts`, exporting `recipe: Recipe` (see `types.ts` there and `meadow.ts` as the example). |
+
+Good examples of how to work with the kit: `models/terrain.ts` (tiles), `models/gate.ts` (a landmark), `models/globes.ts`, `models/ground.ts`. Look at how they are made, not at what they show.
+
+## Budgets
+
+| | triangles | `res` | notes |
+|---|---|---|---|
+| Tile | 3000-4500 | 0.018-0.022 | `walk: true`, 2 variants per biome. Build on `chunk({...})` so all worlds share the broken-rock underside. Ground between y = -0.1 and 0.3. Leave some flat ground near the middle for the gate and people. |
+| Scattered prop | 120-900 | 0.007-0.012 | Drawn 10 to 20 times per world, so keep it cheap. 2 or 3 variants named `thing_1`, `thing_2`. |
+| Landmark | 900-3500 | 0.007-0.012 | Up to 0.5 wide. |
+| Figure | 1500-3200 | 0.012-0.018 | Whole body. |
+| Room | 3000-6000 | 0.012-0.016 | |
+
+At most **4 surfaces per model** (more are dropped with a warning). A grid over 24 million cells is refused: raise `res` or give tight `bounds`.
+
+## Working
+
+```
+node tools/art/build.ts <pack> --list          bake one pack (seconds) and list triangles and sizes
+node tools/shoot.mjs --size=1000x600 out.png '/dev/view.html?shot&models=thing*'          look at models on a plain floor
+node tools/shoot.mjs --size=1000x600 out.png '/dev/view.html?shot&biome=lantern'          three finished worlds from your recipe
+   options in the URL: &t=1.4 night, &spin=140 from behind, &zoom=1.6, &pitch=60, &seed=3, &marks=great_bell,way_station, &figures=body* (coloured like crew)
+```
+Give several `out.png '/url'` pairs to one command to shoot them at the same time; that is much faster than one by one. A shot takes about 12 seconds.
+Then **open the PNG and look at it**, critically, as an art director: silhouette, material, colour, scale, whether it says what it is
+without its label. Fix and shoot again. Two or three rounds is normal. Check the biome in daylight and at night.
+Put screenshots in your own scratch folder, not in the project.
+
+Tips: `blend(k, ...)` melts parts together like clay, `union` keeps them crisp. `lumpy` for organic, `chiselled` for stone, `layered` for cliffs.
+`caps` covers upward faces (snow, moss, dust). `finish` changes colour per vertex by position, slope or crevice. `slab` extrudes any outline;
+`lathe` spins one. `mirror` builds the other half. `paint` goes on each part before you combine them. Surfaces are sampled by position, so nothing needs UVs.

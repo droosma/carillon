@@ -1,0 +1,3 @@
+Maps of the Sun, the Moon and the planets by Solar System Scope (www.solarsystemscope.com), based on NASA data.
+Licence: Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Fetched from Wikimedia Commons, "Solarsystemscope texture 2k ...". Scaled down and packed into one picture by tools/art/sol.mjs.

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.cache/
+*.log
+*.pid
+__pycache__/
+/t0.png
+# Recordings are made by tools/voice and kept with the releases: see docs/VOICES.md
+public/voice/

@@ -1,0 +1,107 @@
+// A player that never gets tired. Used by the balance run and by the tests: it only uses the public commands.
+import { BAL } from '../src/content/balance.ts';
+import { advise, reachable, shown } from '../src/core/adviser.ts';
+import { tacticViews } from '../src/core/clash.ts';
+import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, teamOf, onward, onReply } from '../src/core/field.ts';
+import { front, newGame, perkChoices, run, type Command } from '../src/core/game.ts';
+import { signals } from '../src/core/address.ts';
+import { ideas } from '../src/core/ground.ts';
+import { here, rosterCap, willing } from '../src/core/people.ts';
+import { giftReply, opinion, powerIds, treatyReply } from '../src/core/powers.ts';
+import { optionViews, type OptionView } from '../src/core/scene.ts';
+import { buildReply, craftable, fit, relicReply, repairPrice, roomIds, stationReply, topicOpen, topicIds, recruitCost } from '../src/core/station.ts';
+import { endingsShown, routes } from '../src/core/story.ts';
+import { bestDefenders, holdOdds, raidOdds, raidTeam } from '../src/core/week.ts';
+import type { Clash, Crew, Difficulty, GameState, Place, TacticId, TreatyId } from '../src/core/types.ts';
+
+/** steady: plans like a careful person. eager: loud and greedy. random: picks anything that is allowed. */
+export type Style = 'steady' | 'eager' | 'random';
+export interface Hooks { step?: (s: GameState, c: Command, ok: boolean, why: string) => void; /** Seconds of thought on the map before every mission, while the clock runs. */ think?: number }
+/** How often it looks up from the map when nothing calls. */
+const LOOK = 30;
+const pickFrom = (n: number, r: () => number) => Math.floor(r() * n);
+
+export function play(seed: number, style: Style, difficulty: Difficulty = 'standard', hooks: Hooks = {}, most = 60): GameState {
+  return continueFrom(newGame(seed, difficulty), style, seed, hooks, most);
+}
+/** Take over a game wherever it is. */
+export function continueFrom(s: GameState, style: Style, seed: number, hooks: Hooks = {}, most = 60): GameState {
+  let q = seed * 7919 + 13; const r = () => { q = (q * 48271) % 2147483647; return q / 2147483647; };
+  const act = (c: Command): boolean => { const a = run(s, c); hooks.step?.(s, c, a.ok, a.ok ? '' : a.why); return a.ok; };
+  let guard = 0;
+  while (!s.ending && s.week <= most) {
+    if (++guard > 40000) throw new Error(`stuck in week ${s.week}: field ${s.field?.step}, front ${front(s)?.type}`);
+    if (s.field) { field(s, style, r, act); continue; }
+    const f = front(s); if (f) { if (f.type === 'scene') { if (f.run.last) act({ do: 'proceed' }); else { const o = best(s, optionViews(s, f.run, {}), style, r); if (!o) throw new Error(`no open option in ${f.run.scene}/${f.run.node}`); act({ do: 'answer', option: o.id }); } } else if (f.type === 'raid') raid(s, style, r, act); else act({ do: 'proceed' }); continue; }
+    if (s.owed > 0) { act({ do: 'pass', seconds: s.owed }); continue; }
+    if (s.cards.length && (style !== 'random' || r() < 0.3)) { if (act({ do: 'open_card', card: s.cards[0].id })) continue; }
+    manage(s, style, r, act); if (style !== 'random' && s.week % 5 === 0 && s.second < LOOK) advise(s); if (front(s)) continue;
+    if (hooks.think && s.openings > 0 && outing(s, style, r)) { act({ do: 'pass', seconds: hooks.think }); if (front(s)) continue; }
+    const go = outing(s, style, r); if (go && act(go)) continue; act({ do: 'pass', seconds: LOOK });
+  }
+  return s;
+}
+const WORTH: Record<string, number> = { Supply: 1, Insight: 1.5, Influence: 3, Bellmetal: 6 };
+const reward = (text: string): number => { let n = 0; for (const [, sign, v, what] of text.matchAll(/([+\u2212])(\d+) (Supply|Insight|Influence|Bellmetal)/g)) n += (sign === '+' ? 1 : -1) * Number(v) * WORTH[what]; for (const [, sign, v] of text.matchAll(/Echo ([+\u2212])(\d+)/g)) n -= (sign === '+' ? 1 : -1) * Number(v) * 0.7; if (/strain/.test(text)) n -= 2; if (/relic/.test(text)) n += 9; if (/address/.test(text)) n += 4; if (/new kit/.test(text)) n += 6; if (/joins|friendship/.test(text)) n += 12; return n; };
+/** What a failure hurts, in the same coin. Dying is dear. */
+const pain = (text: string, hp: number): number => (/goes down/.test(text) ? 14 + (hp > 1 ? 4 : 0) : /(\d) wounds/.test(text) ? 4.5 * Number(text.match(/(\d) wounds/)![1]) : /a wound/.test(text) ? 4 : /shaken/.test(text) ? 1.5 : 0) + (/somebody else one/.test(text) ? 4 : 0) + (/missing|death/.test(text) ? 25 : 0);
+const worth = (o: OptionView): number => { const p = o.odds ? o.odds.chance / 100 : 1, good = reward(o.reward) + (/a fight/.test(o.reward) ? 4 : 0), fails = o.odds ? o.fails(o.odds.lead) : ''; return p * 1.08 * good + (1 - p) * 0.4 * (good * 0.5 - 2.5) - (1 - p) * 0.6 * (pain(fails, o.odds?.lead.hp ?? 3) - (/a fight/.test(fails) ? 1 : 0)) - o.cost.reduce((n, c) => n + c[1], 0) + o.crests.reduce((n, c) => n + c.v * 0.3, 0); };
+function best(s: GameState, list: OptionView[], style: Style, r: () => number): OptionView | undefined { const open = list.filter(o => o.open); void s; if (style === 'random') return open[pickFrom(open.length, r)]; return [...open].sort((a, b) => worth(b) - worth(a))[0]; }
+function fightWith(c: Clash, views: ReturnType<typeof tacticViews>, style: Style, r: () => number, team: Crew[]): TacticId {
+  const open = views.filter(v => v.open); if (style === 'random') return open[pickFrom(open.length, r)].id; const hp = team.reduce((n, p) => n + p.hp, 0), left = c.rounds - c.round + 1, hurt = 0.55;
+  const v = (t: (typeof open)[number]) => {
+    const p = t.odds.chance / 100, fail = 1 - p, down = t.odds.lead.hp <= c.harm ? 1.6 : 1; if (t.id === 'parley') return p * (c.resolve + 0.4) - fail * 0.6; if (t.id === 'patch') return team.some(m => m.hp === 1) && left > 2 ? p * 1.1 : -1;
+    if (t.id === 'fallback') return hp <= team.length || (left === 1 && c.resolve > 2) ? 1 : -2; const hits = Math.min(c.resolve, t.hits); return p * hits + fail * 0.4 * hits - fail * 0.6 * (c.harm + (t.id === 'assault' ? 1 : 0)) * hurt * down - (t.id === 'hold' ? 0 : fail * 0.4 * hurt) + (t.id === 'flank' && left > 1 ? 0.12 : 0) + (t.id === 'tone' && left > 1 ? 0.15 : 0);
+  };
+  return [...open].sort((a, b) => v(b) - v(a))[0].id;
+}
+function field(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void {
+  const f = s.field!; if (f.step === 'over') { act({ do: 'field_close' }); return; } const team = teamOf(s), up = team.filter(c => c.hp > 0);
+  if (f.step === 'between') { act({ do: style === 'random' ? (r() < 0.5 ? 'press_on' : 'come_home') : wise(s, style) ? 'press_on' : 'come_home' }); return; }
+  if (f.step === 'gate') { const to = farther(s, style, r); if (!to || !act(to)) act({ do: 'come_home' }); return; }
+  if (f.step === 'clash') { if (f.clash!.over) act({ do: 'field_next' }); else act({ do: 'field_fight', tactic: fightWith(f.clash!, tacticViews(s, f.clash!, stageOf(s)), style, r, up) }); return; }
+  if (f.run!.last) { act({ do: 'field_next' }); return; } const o = best(s, optionViews(s, f.run!, stageOf(s)), style, r); if (!o) throw new Error(`no open option in ${f.run!.scene}/${f.run!.node} with ${team.map(c => c.role)}`); act({ do: 'field_choose', option: o.id });
+}
+/** Standing at a gate: is it worth going on to the next one without coming home first? Only for people who are whole and rested, and when nobody at home could go instead. */
+function farther(s: GameState, style: Style, r: () => number): Command | null {
+  const f = s.field!, team = teamOf(s), stops = f.stops?.length ?? 0, list = onward(s); if (style === 'random') { const p = r() < 0.4 ? list[pickFrom(list.length, r)] : undefined; return p ? { do: 'go_on', world: p.i, planet: p.planet, approach: f.approach } : null; }
+  const abroad = !!s.worlds[f.world].coda, tired = Math.max(...team.map(c => c.strain)), hurt = team.reduce((n, c) => n + c.maxHp - c.hp, 0); if (stops >= (style === 'eager' || abroad ? 2 : 1) || tired > (style === 'eager' ? 2 : 1) || hurt > (style === 'eager' ? 1 : 0) || (!abroad && s.openings > 0 && willing(s).length >= 3)) return null;
+  const approach = style === 'eager' ? 'standard' : 'quiet', good = [...list].sort((a, b) => rough(s, b) - rough(s, a)).slice(0, 6).filter(p => onReply(s, p, approach).ok).map(p => ({ p, odds: teamChance(s, p, team, approach, f.kits) })).filter(o => o.odds >= (style === 'eager' ? 52 : 60)).sort((a, b) => value(s, b.p, b.odds) - value(s, a.p, a.odds))[0]; return good ? { do: 'go_on', world: good.p.i, planet: good.p.planet, approach } : null;
+}
+/** Look at what is round the corner, and at who is still standing. */
+function wise(s: GameState, style: Style): boolean {
+  const f = s.field!, n = preview(s)!, team = teamOf(s), up = team.filter(c => c.hp > 0), hurt = team.reduce((k, c) => k + c.maxHp - c.hp, 0), w = standing(s), odds = teamChance(s, w, up, f.approach, f.kits) - n.pip * 7, bold = style === 'eager' ? 12 : 0; if (team.some(c => c.hp <= 0) && survival(s, team.find(c => c.hp <= 0)!, 1).chance < 60 + bold) return false;
+  return odds + bold - hurt * (n.peril >= 5 ? 9 : n.peril >= 3 ? 6 : 3) - (n.fight ? 6 : 0) - (up.some(c => c.hp === 1) ? n.peril * 2 : 0) > 38;
+}
+function raid(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void { const k = s.raid!; if (k.step === 'muster') { const d = bestDefenders(s); if (!d.length) act({ do: 'last_resort' }); else act({ do: 'muster', team: d.map(c => c.id) }); return; } if (k.step === 'over' || k.clash?.over) { act({ do: 'proceed' }); return; } const t = raidTeam(s), hp = t.reduce((n, c) => n + c.hp, 0); if (!k.scene && hp <= 2 && k.clash!.resolve > 1) { act({ do: 'last_resort' }); return; } act({ do: 'raid_fight', tactic: fightWith(k.clash!, tacticViews(s, k.clash!, { team: t }), style, r, t) }); }
+const PLAN = ['console', 'lab', 'workshop', 'quarters', 'felt', 'infirmary', 'watch', 'pumps', 'archive', 'bulkheads', 'guesthouse', 'drill', 'loft', 'strongroom', 'battery', 'sluice', 'foundry'];
+const TOPIC = ['way_stations', 'overtones', 'second_console', 'felt_lining', 'field_dressing', 'fourth_seat', 'drainage', 'plain_language', 'good_manners', 'long_ring', 'ropework', 'light_packs', 'open_minutes', 'asylum', 'breakwater', 'quilted_coats', 'muffled_strokes', 'mutual_aid', 'precedent', 'standing', 'rest_notation', 'great_chord', 'long_walks', 'old_hands', 'bell_founding', 'counter_ringing', 'breach', 'sluice_works'];
+/** Planets we could go to and have not finished with: nobody calculates more addresses than they can use. */
+const targetsLeft = (s: GameState): number => s.worlds.reduce((n, w) => n + targets(s, w).length, 0);
+/** Late in the game a person picks a way out and saves up for it. */
+const saving = (s: GameState): boolean => s.week >= 31 && endingsShown(s) && routes(s).some(k => k.id !== 'high_water' && k.goals.filter(g => !/laid by/.test(g.text)).every(g => g.have >= g.need * 0.8));
+function manage(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void {
+  const save = style !== 'random' && saving(s);
+  for (const c of here(s)) while (c.choose.length) { const p = perkChoices(c); if (!act({ do: 'perk', crew: c.id, perk: p[pickFrom(p.length, r)] })) break; }
+  for (const x of s.relics) if (x.state === 'new') act({ do: 'relic', relic: x.id, what: relicReply(s, x.id, 'keep').ok ? 'keep' : relicReply(s, x.id, 'return').ok ? 'return' : 'study' });
+  if (style === 'random') { if (r() < 0.06) { const l = signals(s); if (l.length) act({ do: 'compute', world: l[pickFrom(l.length, r)].i }); } } else if (targetsLeft(s) < 7) while (s.computer.list.length < 2) { const w = signals(s).find(k => !s.computer.list.includes(k.i)); if (!w || !act({ do: 'compute', world: w.i })) break; }
+  if (shown(s, 'research') && !s.study.current) { const open = topicIds.filter(t => topicOpen(s, t)); if (open.length) act({ do: 'study', topic: style === 'random' ? open[pickFrom(open.length, r)] : (TOPIC.find(t => open.includes(t as never)) as never) }); }
+  if (s.wall < 60 && repairPrice(s).price + 6 < s.res.supply) act({ do: 'repair' });
+  if (!save && shown(s, 'station') && s.res.supply > (style === 'eager' ? 12 : 20)) for (const id of style === 'random' ? [roomIds[pickFrom(roomIds.length, r)]] : PLAN) { const slots = Array.from({ length: 18 }, (_, i) => i).filter(i => buildReply(s, i, id as never).ok); if (!slots.length) continue; slots.sort((a, b) => fit(s, b, id as never).length - fit(s, a, id as never).length); if (act({ do: 'build', slot: slots[0], room: id as never })) break; }
+  if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
+  for (const k of craftable(s)) if (s.res.supply > 30) { act({ do: 'craft', kit: k }); break; }
+  if (here(s).length < Math.min(rosterCap(s), 12)) for (const c of [...s.candidates]) if (s.res.influence >= recruitCost(s) + 1) act({ do: 'recruit', crew: c.id });
+  for (const p of powerIds) if (s.powers[p].met) { const order: TreatyId[] = p === 'escheat' ? (raidOdds(s) >= 14 && holdOdds(s) < 55 ? ['stay'] : []) : ['trade', 'dampers', 'research', 'chords', 'sabotage', 'defence']; for (const t of order) if (treatyReply(s, p, t).ok && s.res.influence > 3) { act({ do: 'treaty', power: p, treaty: t }); break; } if (!save && p !== 'escheat' && opinion(s, p) < 22 && s.res.supply > 45 && giftReply(s, p).ok) act({ do: 'gift', power: p }); }
+  if (endingsShown(s)) { const ok = routes(s).find(k => k.ready && (k.id !== 'high_water' || s.week > 44)); if (ok) act({ do: 'finale', route: ok.id }); }
+}
+const rough = (s: GameState, w: Place): number => (w.rescue ? 50 : 0) + (w.site ? 40 : 0) + (w.know === 2 ? 6 : w.seen ? 0 : 3) + (w.minor ? 5 : 0) + (w.feature === 'great_bell' ? 4 : 0) - w.ring - Math.abs(w.tier - (s.week < 9 ? 1 : s.week < 20 ? 2 : s.week < 32 ? 3 : 4)) * 3;
+/** What an ordinary stage there is worth to this team, wounds counted. */
+export const value = (s: GameState, w: Place, odds: number): number => { const p = odds / 100, pay = BAL.pay.world[w.tier - 1], hurt = [2.5, 4, 7, 10][w.tier - 1]; return p * 1.08 * pay + (1 - p) * 0.4 * (pay * 0.5 - 2) - (1 - p) * 0.6 * hurt; };
+function outing(s: GameState, style: Style, r: () => number): Command | null {
+  if (s.openings < 1) return null; const list = reachable(s), free = willing(s); if (!list.length || free.length < (style === 'random' ? 1 : 2)) return null;
+  if (style !== 'random' && s.study.done.includes('way_stations') && free.length > 4 && s.res.supply > 24) { const w = s.worlds.find(k => stationReply(s, k).ok && (!targets(s, k).length || k.feature === 'great_bell')); if (w) { const c = [...free].sort((a, b) => a.level - b.level)[0]; return { do: 'way_station', world: w.i, crew: c.id }; } }
+  const near = [...list].sort((a, b) => rough(s, b) - rough(s, a)).slice(0, 8);
+  const w = style === 'random' ? list[pickFrom(list.length, r)] : near.map(k => { const odds = teamChance(s, k, suggest(s, k)); return { k, v: value(s, k, odds + (style === 'eager' ? 8 : 0)) * 2 + (k.know === 2 ? 3 : 0) + (k.site ? 20 : 0) + (k.rescue ? 40 : 0) + (k.feature === 'great_bell' ? 4 : 0) + (k.minor ? 5 : 0) }; }).sort((a, b) => b.v - a.v)[0].k;
+  const team = style === 'random' ? free.slice(0, 1 + pickFrom(Math.min(3, free.length), r)) : suggest(s, w), approach = style === 'random' ? (['quiet', 'standard', 'bold'] as const)[pickFrom(3, r)] : style === 'eager' ? 'bold' : s.echo > 40 ? 'quiet' : 'standard'; const ok = (['bold', 'standard', 'quiet'] as const).slice(approach === 'bold' ? 0 : approach === 'standard' ? 1 : 2).find(a => launchReply(s, w, team, [], a).ok); if (!ok) return null;
+  return { do: 'launch', world: w.i, planet: w.planet, team: team.map(c => c.id), approach: ok, kits: suggestKits(s, w, team, ok) };
+}

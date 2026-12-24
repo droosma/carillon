@@ -1,0 +1,67 @@
+// Haverkamp's one line at a time. The first rule that is true speaks, and clicking the line goes to what it is about.
+import { addressCost, addressPoints, signals } from './address.ts';
+import { POWERS } from '../content/powers.ts';
+import { ROOMS } from '../content/rooms.ts';
+import { BAL } from '../content/balance.ts';
+import { SCENES } from '../content/index.ts';
+import { RES_NAME } from './fx.ts';
+import { echoOf, launchReply, suggest, targets } from './field.ts';
+import { ideas } from './ground.ts';
+import { connects } from './map.ts';
+import { WORKS } from '../content/works.ts';
+import { here, willing } from './people.ts';
+import { ledger, opinion, powerIds } from './powers.ts';
+import { buildReply, fit, repairPrice, repairWait, roomIds, stationCost, stationReply, topicIds, topicOpen } from './station.ts';
+import { endingsShown, episode, lastLit, routes } from './story.ts';
+import { holdOdds, incomeOf, nextWindow, raidOdds, windowsFor } from './week.ts';
+import { now, span } from './time.ts';
+import type { GameState, Place, Res, Target } from './types.ts';
+
+export type { Target };
+export interface Advice { rule: number; text: string; target: Target }
+
+/** Which parts of the game are on screen yet. A new player meets them one at a time; `veteran` opens everything. */
+export type System = 'clock' | 'mandate' | 'echo' | 'crew' | 'approach' | 'station' | 'envoys' | 'bold' | 'research' | 'threads' | 'raids' | 'kits' | 'full_lists';
+export function shown(s: GameState, k: System): boolean {
+  if (s.flags.veteran) return true; const f = s.flags;
+  switch (k) { case 'clock': return s.stats.trips >= 1 || s.week > 1; case 'mandate': return s.done.includes('low_water') || s.week > 1; case 'echo': case 'crew': return s.week > 1; case 'approach': return s.stats.trips >= 1 && s.week > 1; case 'station': return s.stats.trips >= 2 || s.week > 2; case 'envoys': return powerIds.some(p => s.powers[p].met); case 'bold': return !!f.fought || s.week >= 4; case 'research': return s.stats.trips >= 1 || s.week > 1; case 'threads': case 'raids': return s.done.includes('notice') || s.week >= 6; case 'kits': return s.kits.length > 0 && s.stats.trips >= 2; case 'full_lists': return s.study.done.length > 0 || s.week >= 6; }
+}
+/** Every planet we could go to right now: the story first, then new systems, safest and nearest first. */
+export const reachable = (s: GameState): Place[] => s.worlds.filter(w => connects(s, s.worlds[0], w)).flatMap(w => targets(s, w)).sort((a, b) => (a.site ? -9 : 0) - (b.site ? -9 : 0) || (a.know === 3 ? 1 : 0) - (b.know === 3 ? 1 : 0) || a.tier - b.tier || a.ring - b.ring || a.i - b.i || a.planet - b.planet);
+
+/** Few places left to go: only now is a new address worth half of our Research. */
+export const running = (s: GameState): boolean => reachable(s).length < 5;
+/** Lines that can be waved away for a while, and lines that say there is nothing to do. */
+export const HUSHABLE = new Set([2, 3, 6, 8, 9, 11, 13, 14, 15, 18, 22, 23]), NOTHING = new Set([19, 20, 21]);
+
+export function advise(s: GameState, quiet: Record<number, number> = {}): Advice {
+  const may = (rule: number, weeks: number) => quiet[rule] === undefined || s.week - quiet[rule] > weeks || quiet[rule] === s.week, say = (rule: number, text: string, target: Target): Advice => ({ rule, text, target });
+  const free = willing(s), can = s.openings > 0 && free.length >= 2, near = reachable(s).filter(w => launchReply(s, w, free.slice(0, 1), []).ok), fresh = near.find(w => w.know === 2);
+  if (s.wall <= 35 && repairPrice(s).price <= s.res.supply && !repairWait(s)) return say(1, `Integrity is ${s.wall}. At zero the base falls. Repairs first, Director. The gate can wait.`, { to: 'station' });
+  if (s.mandate <= 25 && shown(s, 'mandate') && may(2, 3)) { const t = s.threads[0]; return say(2, t ? `Mandate is ${s.mandate}. At zero the Council seals the shaft. "${episode(t.id)?.title}" is still unanswered. An answer would buy us time.` : `Mandate is ${s.mandate}. At zero the Council seals the shaft. Show them a system they have not seen.`, t ? { to: 'world', world: t.world } : fresh ? { to: 'world', world: fresh.i } : { to: 'clock' }); }
+  if (s.week === 1 && s.stats.trips > 0 && !s.flags.veteran && may(3, 99)) return say(3, 'The clock is running now, Director: a week every two and a half minutes. It stops while a team is out, while you plan a mission, and when somebody needs an answer. The space bar stops it too.', { to: 'clock' });
+  const lost = s.worlds.find(w => w.rescue && !w.silent); if (lost && can) { const c = s.crew.find(p => p.id === lost.rescue!.crew[0]); return say(4, `${c?.short ?? 'Somebody'} is still on ${lost.planets[lost.rescue!.on].name}. Air for ${span(lost.rescue!.left)}. I have not written the letter. Do not make me.`, { to: 'world', world: lost.i, planet: lost.rescue!.on }); }
+  const last = s.cards.find(c => c.until && c.until - now(s) <= 45); if (last && may(5, 0)) return say(5, 'One message on your desk is about to expire. Silence is an answer too, and they will act on it.', { to: 'card', card: last.id });
+  if (shown(s, 'raids')) { const p = raidOdds(s); if (p >= 8 && can && may(6, 1)) { const q = holdOdds(s), k = [...free].sort((a, b) => b.skill.force - a.skill.force)[0]; if (q < 60) return say(6, `This week: ${p} in a hundred that the Reign comes through our gate, ${q} in a hundred that we hold. Keep ${k.short} here.`, { to: 'clock' }); } }
+  const lit = lastLit(s); if (lit.length <= 3 && s.season >= 3) { const r = [...routes(s)].sort((a, b) => part(b) - part(a))[0]; return say(7, `${lit.length === 1 ? `${lit[0].name} is the last system next to us that is still lit. When it goes dark` : `Only ${lit.length === 2 ? 'two' : 'three'} systems next to us are still lit. When the last goes dark`}, nobody will ever hear us again. ${r.ready ? `${r.name} is ready. Say the word, Director, and say it soon.` : `${r.name} is the closest we have to an answer.`}`, { to: 'endings' }); }
+  const next = [BAL.raid.from, 45, 70].find(m => s.echo < m && s.echo + echoOf(s, 'standard') >= m && s.echo + echoOf(s, 'quiet') < m); if (next && can && shown(s, 'approach') && may(8, 2)) return say(8, `Echo is ${s.echo}. One more standard mission takes it past ${next}, and they will hear us. A quiet one would not.`, fresh ? { to: 'world', world: fresh.i } : { to: 'clock' });
+  const money = s.res.supply + incomeOf(s, 'supply'); if (money < 8 && may(9, 2)) return say(9, `${s.res.supply} Supply. One short mission, and no margin.`, { to: 'clock' });
+  if (shown(s, 'research') && !s.study.current && topicIds.some(t => topicOpen(s, t))) return say(10, s.study.done.length < 2 && s.res.insight > 0 ? `${s.res.insight} Research, and nobody using it. Choose a project. We are not the only ones studying that gate.` : 'The lab has no project. Choose one. Whoever is listening to us has not stopped work.', { to: 'research' });
+  if (!s.computer.list.length && (s.stats.trips > 0 || s.week > 1) && may(23, 1) && running(s)) { const l = signals(s); if (l.length) return say(23, `${l.length === 1 ? 'One signal' : `${l.length} signals`} without an address, and the computer is idle. The nearest needs ${Math.ceil(addressCost(s, l[0]) - addressPoints(s, l[0]))} Research.`, { to: 'world', world: l[0].i }); }
+  const up = here(s).find(c => c.choose.length); if (up && may(11, 1)) return say(11, `${up.short} is not the person we sent out the first time. Two ways to train that. Pick one.`, { to: 'person', crew: up.id });
+  const site = near.find(w => w.site); if (site && can) return say(12, `Destination ${site.name}: "${episode(site.site)?.title}". We have a gate window, and ${free.length} people ready. I would not leave this one waiting.`, { to: 'world', world: site.i, planet: site.planet });
+  if (endingsShown(s) && may(13, 2)) { const r = [...routes(s)].sort((a, b) => part(b) - part(a))[0]; if (r.ready) return say(13, `Everything is in place for ${r.name}. Say the word, Director. Nobody can take it back afterwards.`, { to: 'endings' }); if (s.season >= 3) { const g = r.goals.find(k => k.have < k.need)!; return say(13, `${r.name} fails without this: ${g.text.toLowerCase()}. We have ${g.have} of ${g.need}.`, { to: 'endings' }); } }
+  for (const id of powerIds) if (id !== 'escheat' && s.powers[id].met && may(14, 4)) { const l = ledger(s, id).filter(k => k.v < 0)[0]; if (l && opinion(s, id) <= -20) return say(14, `We have a problem with ${POWERS[id].the}. Top of their list: ${l.text.toLowerCase()}. I would send an envoy.`, { to: 'power', power: id }); }
+  if (can && free.length >= 4 && s.res.supply >= 22 && may(15, 3)) { const w = s.worlds.find(k => stationReply(s, k).ok && (!targets(s, k).length || k.feature === 'great_bell')); if (w) return say(15, `${w.name} is surveyed. An outpost there costs ${stationCost(s)} Supply, and gives us ground to build on. I like having a second address.`, { to: 'way_station', world: w.i }); }
+  if (may(22, 1)) for (const w of s.worlds) { const i = w.station === 1 ? ideas(s, w)[0] : undefined; if (i && i.cost + 6 <= s.res.supply) return say(22, `The ground on ${w.planets[i.planet].name} is surveyed, and empty. Best option: ${WORKS[i.id].name.toLowerCase()}, ${gainText(i.adds) || 'a quieter gate'}, for ${i.cost} Supply.`, { to: 'ground', world: w.i, planet: i.planet, at: i.at }); }
+  if (shown(s, 'station') && may(18, 3)) for (const id of roomIds) for (let slot = 0; slot < 18; slot++) if (buildReply(s, slot, id).ok && fit(s, slot, id).length && s.res.supply >= 1.5 * (ROOMS[id].cost.supply ?? 0)) return say(18, `${s.res.supply} Supply in storage, protecting nobody. ${ROOMS[id].name}: we can afford it, and I have the right place for it.`, { to: 'slot', slot, room: id });
+  if (can && fresh) return say(16, `The gate is ready, and so are ${free.length} people. ${fresh.name} is close, danger ${fresh.tier}. None of us has ever stood there.`, { to: 'world', world: fresh.i });
+  if (can && near.length) return say(17, near[0].seen ? `No new address yet. Research will buy us one. Until then: we have not seen all of ${near[0].name}, and something there has seen us.` : `${near[0].system} has another planet: ${near[0].name}. Its transit gate is live. Nobody of ours has tried it.`, { to: 'world', world: near[0].i, planet: near[0].planet });
+  const waiting = s.cards.filter(c => c.until).sort((a, b) => a.until - b.until)[0]; if (waiting) return say(24, `There is a message on your desk, "${SCENES[waiting.scene].title}", and it will not lie there for long.`, { to: 'card', card: waiting.id });
+  if (s.openings > 0 && free.length < 2) return say(19, 'Everybody is spent. Leave the gate shut, and let them sleep. Tired people do not come back.', { to: 'clock' }); void suggest;
+  if (s.openings < 1 && windowsFor(s) > 0) { const left = nextWindow(s); return say(21, left > 25 ? `The reactor needs ${span(left)} to charge the gate. Nothing else needs you. Let the clock run faster, Director. I will stop it when it matters.` : 'The gate is nearly charged. Decide where the next team goes.', { to: 'clock' }); }
+  return say(20, 'Nothing here needs you, Director. Let the clock run. If the gate opens by itself, I will wake you.', { to: 'clock' });
+}
+/** "2 Supply a week". */
+export const gainText = (g: Partial<Record<Res, number>>): string => { const l = (Object.entries(g) as [Res, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${RES_NAME[k]}`); return l.length ? `${l.join(' and ')} a week` : ''; };
+const part = (r: ReturnType<typeof routes>[number]): number => r.goals.reduce((n, g) => n + Math.min(1, g.have / g.need), 0) / r.goals.length;

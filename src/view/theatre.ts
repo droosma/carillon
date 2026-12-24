@@ -1,0 +1,152 @@
+// Everything that is drawn. One canvas, one renderer, three places to look: the star map, the planet a team has landed on, and the station.
+// The screens call the methods here; this file knows nothing about the rules.
+import * as THREE from 'three';
+import type { BiomeId } from '../core/ids.ts';
+import { Rig, type Aim, type Limits } from './camera.ts';
+import { Company } from './company.ts';
+import { ChamberFloor, LandFloor } from './floor.ts';
+import { Cutaway } from './cutaway.ts';
+import { ambient, Film } from './film.ts';
+import { loadPack } from './models.ts';
+import { Galaxy, spot, type Hit } from './galaxy.ts';
+import { Landing } from './landing.ts';
+import { Portraits } from './portraits.ts';
+import { makeHomeGalaxy, paintCosmos, setRatio } from './cosmos.ts';
+import { paintSkies, Sun } from './space.ts';
+import { loadSol } from './planets.ts';
+import { loadMoves } from './moves.ts';
+import { loadFaces, loadSurfaces, shared } from './surface.ts';
+
+export type Place = 'map' | 'world' | 'station';
+export type Quality = 'auto' | 'high' | 'low';
+const MAP: Limits = { dist: [1.5, 17], pitch: [0.55, 1.35], reach: 7.5 }, CLOSE: Limits = { dist: [0.3, 3.6], pitch: [0.03, 1.1], reach: 2 }, WIDE: Limits = { dist: [2, 13], pitch: [0.42, 1.25], reach: 2.8 }, CHAMBER: Limits = { dist: [1.6, 5], pitch: [0.3, 1.2], reach: 1 }, BASE: Limits = { dist: [4, 13], pitch: [0.6, 1.3], reach: 3.6 };
+export interface Label { el: HTMLElement; at: THREE.Vector3; /** Hidden beyond this camera distance. */ far: number }
+
+/** How much light the camera lets in on bright planets, and how bright something has to be there before it glows. */
+const WHITE: Partial<Record<BiomeId, [number, number]>> = { salt: [0.66, 2.1], rime: [0.9, 1.5], glass: [0.86, 1.6], reef: [0.8, 1.7], drowned: [0.92, 1.4], hulk: [0.96, 1.3], storm: [1, 1.2] };
+export class Theatre {
+  readonly canvas: HTMLCanvasElement; readonly map = new Galaxy(); readonly land = new Landing(); readonly company: Company; readonly station = new Cutaway(); /** Whoever is fighting in our own gate chamber. */ readonly siege: Company; private readonly chamber: ChamberFloor; readonly rig: Rig; readonly close: Rig; readonly base: Rig; film!: Film; portraits!: Portraits;
+  readonly sun = new Sun(3072, 8.5); place: Place = 'map'; /** On a planet: looking at the whole landscape instead of at the team. */ wide = false; readonly labels = new Map<number, Label>(); quality: Quality = 'auto'; /** Shorter movements for people who prefer that. */ calm = false;
+  /** A system and perhaps one of its planets; in the station a slot number as `i`. */ onPick: (hit: Hit | null, how: 'hover' | 'click' | 'open') => void = () => {}; onBack: () => void = () => {}; /** Somebody keeps zooming where the camera can go no further: into a planet, or back out to the stars. */ onPast: (way: 'in' | 'out') => void = () => {}; private push = 0; /** Every frame, after the cameras have moved. */ onFrame: (dt: number) => void = () => {};
+  /** Time of day: 0 dawn, 0.5 noon, 1 dusk, 1.4 deep night. */ day = 0.72; private dayTo = 0.72; private dayRate = 0.6;
+  private w = 1; private h = 1; private fadeAt = 0; private fadeTo = 1; private hover: Hit | null = null; private held: Hit | null = null; private readonly ray = new THREE.Raycaster(); private ready = false; private fast = 0; private still = false; private readonly v = new THREE.Vector3();
+
+  constructor(canvas: HTMLCanvasElement) { this.canvas = canvas; this.company = new Company(new LandFloor(this.land)); this.chamber = new ChamberFloor(this.station); this.siege = new Company(this.chamber); this.rig = new Rig({ x: 0, y: 0, z: 0.3, dist: 7.6, yaw: 0, pitch: 0.86 }, MAP); this.close = new Rig({ x: 0, y: 0.1, z: 0, dist: 2, yaw: 0.2, pitch: 0.4 }, CLOSE); this.base = new Rig({ x: 0, y: 0, z: 0.35, dist: 9.4, yaw: 0, pitch: 0.98 }, BASE, 34); }
+
+  /** Fetch the art. `get` returns a file by name; `step` is told how far along it is, 0 to 1. */
+  /** What the first picture needs: the surfaces, the people who walk about in it, and a few packs. */
+  async load(get: (file: string) => Promise<Blob>, packs: string[], step: (part: number) => void): Promise<void> {
+    let done = 0; const all = packs.length + 4, one = async (f: string) => { const b = await get(f); step(++done / all); return b; };
+    this.film = new Film(this.canvas, this.map.scene, this.rig.cam); await Promise.all([loadSurfaces(one), one('faces.webp').then(loadFaces), one('moves.bin').then(loadMoves), ...packs.map(async p => loadPack(await one(`${p}.bin`)))]);
+    const env = ambient(this.film.renderer); for (const s of [this.map.scene, this.land.scene, this.station.scene]) { s.environment = env; s.environmentIntensity = 0.5; }
+    this.land.scene.add(this.sun.light, this.sun.light.target, this.sun.fill); this.portraits = new Portraits(this.film.renderer, env); paintCosmos(this.film.renderer); paintSkies(this.film.renderer); this.ready = true; this.size(); this.listen();
+  }
+  /** Everything else, a few files at a time, while the first picture is already moving. */
+  async more(get: (file: string) => Promise<Blob>, packs: string[], step: (part: number) => void): Promise<void> {
+    const jobs: (() => Promise<unknown>)[] = [() => get('sol.webp').then(loadSol), ...packs.map(p => () => get(`${p}.bin`).then(loadPack))], all = jobs.length; let done = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => { for (let job = jobs.shift(); job; job = jobs.shift()) { await job(); step(++done / all); } }));
+  }
+  size(): void { this.w = this.canvas.clientWidth || innerWidth; this.h = this.canvas.clientHeight || innerHeight; if (!this.ready) return; const dpr = Math.max(1, Math.min(devicePixelRatio || 1, Theatre.STEPS[this.level].dpr)); setRatio(dpr); this.film.size(this.w, this.h, dpr); for (const r of [this.rig, this.close, this.base]) r.size(this.w, this.h); }
+
+  // ---- where to look ---------------------------------------------------------------------------------------------
+  private eye(): Rig { return this.place === 'station' ? this.base : this.place === 'world' ? this.close : this.rig; }
+  private go(p: Place): void { if (p === this.place) return; this.quiet = 0; this.times.length = 0; this.dip(); this.place = p; this.film.use(p === 'station' ? this.station.scene : p === 'world' ? this.land.scene : this.map.scene, this.eye().cam); this.hover = null; this.canvas.style.cursor = ''; }
+  /** To the star map: wherever we were, or looking at one system. */
+  toMap(q?: number, r?: number, dist?: number): void { this.along = null; this.go('map'); this.rig.limits = MAP; this.rig.haste = this.calm ? 14 : 4.2; const a: Partial<Aim> = { y: 0, yaw: 0, pitch: 0.86, dist: dist ?? Math.max(3.4, this.rig.goal.dist) }; if (q !== undefined && r !== undefined) { const p = spot(q, r); a.x = p.x; a.z = p.z + 0.06; } this.rig.to(a); }
+  /** Close enough to a planet to fall into it. */
+  toPlanet(i: number, planet: number): void { const p = this.map.centre(i, planet); this.rig.haste = this.calm ? 14 : 3.4; this.rig.limits = { ...MAP, dist: [0.26, 17] }; this.rig.to({ x: p.x, y: 0.012, z: p.z, dist: 0.42, pitch: 0.46 }); this.along = { i, planet, at: p }; }
+  private milky: THREE.Group | null = null; private away = false;
+  /** On a planet outside our galaxy, where ours hangs in the sky. */
+  abroad(on: boolean): void { this.away = this.company.low = on; if (on && !this.milky) this.land.scene.add((this.milky = makeHomeGalaxy())); if (this.milky) this.milky.visible = on; }
+  /** Behind the team, a little to the left, so that a panel on the right never covers it. */
+  private hang(yaw: number): void { if (!this.milky || !this.away) return; const a = yaw + Math.PI + 0.2, up = 0.175; this.milky.position.set(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)).multiplyScalar(66); this.milky.rotation.y = yaw; }
+  /** Whether the small galaxy beyond the rim is somewhere one can look: the camera may go that far then. */
+  far(on: boolean): void { MAP.reach = on ? 18 : 7.5; }
+  /** The planet the camera stays with. It moves along its orbit, so the camera has to. */ private along: { i: number; planet: number; at: THREE.Vector3 } | null = null;
+  private follow(): void { const a = this.along; if (!a) return; if (this.rig.goal.dist > 1.4) { this.along = null; return; } const p = this.map.centre(a.i, a.planet), dx = p.x - a.at.x, dz = p.z - a.at.z; a.at.copy(p); this.rig.goal.x += dx; this.rig.goal.z += dz; this.rig.now.x += dx; this.rig.now.z += dz; }
+  /** Down on the ground, with people on it. `near` is 1 for a scene, less for a fight, more for a wide view. */
+  toWorld(near = 1): void { window.clearTimeout(this.leaning); const was = this.wide ? 'map' : this.place; this.wide = false; this.close.limits = CLOSE; const c = this.company.centre(), v = this.company.view(0.86 * near), a: Aim = { x: c.x, y: c.y + (this.away ? 0.15 : 0.075), z: c.z, dist: 0.86 * near, yaw: v.yaw, pitch: v.pitch }; this.hang(v.yaw); this.go('world'); this.close.haste = this.calm ? 14 : 2.6; if (was !== 'world') this.close.to({ ...a, y: 0.02, dist: 3.4, pitch: 0.66, yaw: a.yaw - 0.35 }, true); this.close.to(a); }
+  /** Lean in towards somebody while they do something, and back again afterwards. */
+  focus(id: string, seconds = 3): void {
+    const at = this.company.whereIs(id); if (!at || this.calm || this.wide || this.place !== 'world') return;
+    window.clearTimeout(this.leaning); const from = { ...this.close.goal }, share = 0.58;
+    this.close.haste = 2.1; this.close.to({ x: from.x + (at.x - from.x) * share, y: from.y + (at.y + 0.07 - from.y) * share, z: from.z + (at.z - from.z) * share, dist: from.dist * 0.66 });
+    this.leaning = window.setTimeout(() => { if (this.place === 'world' && !this.wide) { this.close.haste = 1.7; this.close.to(from); } }, seconds * 1000);
+  }
+  private leaning = 0;
+  /** Radians a second that the camera goes round by itself, for a view to look at. */ drift = 0;
+  /** Earth, small and round, with a pumping station on it. `near` is 1 for the whole of it, less for the gate. */
+  toHome(near = 1): void { const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 1.6; const a: Aim = { x: 0, y: 0.1, z: 0, dist: 4.1 * near, yaw: was ? this.close.goal.yaw : 0.3, pitch: 0.5 }; if (!was) this.close.to({ ...a, dist: 6.4 * near, pitch: 0.72 }, true); this.close.to(a); }
+  /** The whole landscape round the gate, to build on. */
+  toLand(): void { const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 3; const a: Aim = { x: 0, y: 0, z: 0.25, dist: 9.6, yaw: 0, pitch: 0.84 }; if (!was) this.close.to({ ...a, dist: 12.6, pitch: 1.1 }, true); this.close.to(a); }
+  /** One hexagon, or all of them. */
+  toPlot(i: number): void { if (i < 0) return this.close.to({ x: 0, y: 0, z: 0.25, dist: 9.6 }); const p = this.land.centre(i); this.close.to({ x: p.x * 0.7, z: p.z * 0.7 + 0.1, dist: Math.min(this.close.goal.dist, 7.4) }); }
+  /** The gate chamber from close by, for when somebody comes through uninvited. */
+  toChamber(): void {
+    const near = this.inChamber; this.inChamber = true; this.chamber.evacuate(true); this.go('station'); this.base.limits = CHAMBER; this.base.haste = this.calm ? 14 : near ? 3 : 1.9;
+    const a: Aim = { x: 0, y: 0.12, z: 0.32, dist: 2.75, yaw: 0.3, pitch: 0.72 }; this.base.to(a); this.siege.watchFrom(a.yaw, a.pitch, a.dist);
+  }
+  private inChamber = false;
+  toStation(): void { if (this.inChamber) { this.inChamber = false; this.siege.clear(); this.chamber.evacuate(false); this.base.to({ x: 0, y: 0, z: 0.35, dist: 9.4, yaw: 0, pitch: 0.98 }); } this.base.limits = BASE; this.go('station'); this.base.haste = this.calm ? 14 : 6; }
+  /** Look at one room, or at all of them. */
+  toRoom(slot: number | null): void { if (slot === null) this.base.to({ x: 0, z: 0.35, dist: 9.4 }); else { const p = this.station.where(slot); this.base.to({ x: p.x * 0.55, z: p.z * 0.55 + 0.25, dist: 7.4 }); } }
+  /** Room for panels: shift the picture by a share of the screen. */
+  shift(x: number, y = 0): void { for (const r of [this.rig, this.close, this.base]) { r.shift.x = x; r.shift.y = y; } }
+  /** A quick dip to black, for changes of place that cannot be travelled. */
+  dip(): void { this.fadeAt = 0; this.fadeTo = 1; }
+  dark(on: boolean): void { this.fadeTo = on ? 0 : 1; }
+  /** Let the light move to another time of day. A bigger rate is quicker. */
+  time(t: number, rate = 0.6): void { this.dayTo = t; this.dayRate = rate; }
+  /** One whole night goes by, and it is this time in the morning. */
+  night(then: number, seconds = 3): void { this.dayTo = 1.6 + then; this.dayRate = (this.dayTo - this.day) / (this.calm ? 0.8 : seconds); }
+  choose(hit: Hit | null): void { this.held = hit; this.mark(); }
+  private mark(): void { if (this.place === 'station') this.station.mark(this.hover?.i ?? -2, this.held?.i ?? -2); else if (this.place === 'map') this.map.mark(this.hover, this.held); else this.land.mark(this.wide ? this.hover?.i ?? -1 : -1, this.wide ? this.held?.i ?? -1 : -1); }
+
+  // ---- hands ---------------------------------------------------------------------------------------------------------
+  private at(e: { clientX: number; clientY: number }): Hit | null { const b = this.canvas.getBoundingClientRect(), cam = this.eye().cam; this.ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), cam); if (this.place === 'world') { const k = this.wide ? this.land.pick(this.ray.ray) : -1; return k < 0 ? null : { i: k, planet: -1 }; } if (this.place === 'map') return this.map.pick(this.ray.ray, this.rig.now.dist < 5.2); const i = this.station.pick(this.ray.ray); return i < -1 ? null : { i, planet: -1 }; }
+  private listen(): void {
+    const c = this.canvas, down = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0; const rig = () => this.eye(), same = (a: Hit | null, b: Hit | null) => a?.i === b?.i && a?.planet === b?.planet;
+    addEventListener('resize', () => this.size()); c.addEventListener('contextmenu', e => { e.preventDefault(); if (moved < 6) this.onBack(); });
+    c.addEventListener('pointerdown', e => { down.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (down.size === 1) moved = 0; c.setPointerCapture(e.pointerId); pinch = 0; });
+    c.addEventListener('pointermove', e => {
+      const p = down.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse' && (this.place !== 'world' || this.wide)) { const h = this.at(e); if (!same(h, this.hover)) { this.hover = h; this.mark(); c.style.cursor = h ? 'pointer' : ''; this.onPick(h, 'hover'); } } return; }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (down.size === 2) { const [a, b] = [...down.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom(pinch / d); pinch = d; return; }
+      if (moved < 4) return; if ((this.place === 'world' && !this.wide) || e.shiftKey || e.buttons === 2 || e.buttons === 4) rig().turn(dx, dy); else rig().pan(dx, dy);
+    });
+    const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup' && (this.place !== 'world' || this.wide)) this.onPick(this.at(e), 'click'); if (!down.size) pinch = 0; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size && this.hover) { this.hover = null; this.mark(); this.onPick(null, 'hover'); } });
+    c.addEventListener('dblclick', e => { if (this.place === 'map') this.onPick(this.at(e), 'open'); }); c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0016)); }, { passive: false });
+  }
+
+  /** Closer or further away; past the end of the range it leads to the next picture. */
+  zoom(f: number): void { const r = this.eye(), was = r.goal.dist; r.zoom(f); if (Math.abs(r.goal.dist - was) > 1e-4 || this.place === 'station') { this.push = 0; return; } this.push += Math.log(f); if (Math.abs(this.push) < 0.32) return; const way = this.push < 0 ? 'in' : 'out'; this.push = 0; if ((way === 'in') === (this.place === 'map')) this.onPast(way); }
+
+  // ---- the clock -----------------------------------------------------------------------------------------------------
+  start(): void { let last = performance.now(); const loop = (t: number) => { const dt = Math.min(0.1, (t - last) / 1000); last = t; if (!this.still) this.frame(dt); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+  /** Stop the clock, for pictures taken by a script. */ freeze(on: boolean): void { this.still = on; }
+  frame(dt: number): void {
+    shared.uTime.value += dt; this.day += Math.max(-dt * this.dayRate, Math.min(dt * this.dayRate, this.dayTo - this.day)); if (this.day >= 1.6) { this.day -= 1.6; this.dayTo -= 1.6; }
+    this.fadeAt += Math.max(-dt * 4, Math.min(dt * 3, this.fadeTo - this.fadeAt)); this.film.grade.uniforms.uFade.value = this.fadeAt;
+    if (this.drift && this.place === 'world') this.close.goal.yaw += dt * this.drift; this.eye().tick(dt); if (this.place === 'station') { this.station.light(); this.station.tick(dt); if (this.inChamber) this.siege.tick(dt); } else if (this.place === 'world') { this.sun.reach(this.wide ? 4.9 : 1.9); this.sun.set(this.day, this.v.set(0, 0, 0)); this.land.tick(dt); this.company.tick(dt); this.stick(); } else { this.follow(); this.map.tick(dt, this.rig.cam); this.stick(); }
+    this.aperture(dt); this.film.render(dt); this.onFrame(dt); this.pace(dt);
+  }
+  /** Keep the name tags on their worlds. */
+  /** White planets need a smaller aperture, or snow and salt burn out. It closes and opens slowly, the way eyes do. */
+  private aperture(dt: number): void {
+    const biome = this.place === 'world' ? this.land.site?.ground.biome : undefined, [light, glow] = (biome && !this.land.site?.ground.home && WHITE[biome]) || [1.12, 1], k = 1 - Math.exp(-dt * 2.2), u = this.film.grade.uniforms.uExposure;
+    u.value += (light - u.value) * k; this.film.bloom.threshold += (glow - this.film.bloom.threshold) * k;
+  }
+  private stick(): void { const eye = this.eye(), cam = eye.cam, d = eye.now.dist; for (const l of this.labels.values()) { const p = this.v.copy(l.at).project(cam), on = p.z < 1 && Math.abs(p.x) < 1.15 && Math.abs(p.y) < 1.15; l.el.style.transform = on ? `translate(${(((p.x + 1) / 2) * this.w).toFixed(1)}px,${(((1 - p.y) / 2) * this.h).toFixed(1)}px)` : 'translate(-999px,-999px)'; l.el.classList.toggle('far', d > l.far); } }
+  /**
+   * If the machine cannot keep up, give up things that are hardly seen, one at a time. The picture itself is never made
+   * coarser than the screen: a blurred map is worse than a slow one.
+   */
+  private static readonly STEPS = [{ dpr: 2, lean: false, bloom: true, shadow: 3072, samples: 4 }, { dpr: 1.5, lean: false, bloom: true, shadow: 3072, samples: 4 }, { dpr: 1.25, lean: false, bloom: true, shadow: 2048, samples: 4 }, { dpr: 1, lean: false, bloom: true, shadow: 2048, samples: 4 }, { dpr: 1, lean: true, bloom: true, shadow: 1024, samples: 4 }, { dpr: 1, lean: true, bloom: false, shadow: 1024, samples: 2 }];
+  private level = 0; private readonly times: number[] = []; private quiet = 0; private readonly tried = new Map<number, number>();
+  /** Judge by the ordinary frame, not by the one in which something had to be loaded. */
+  private pace(dt: number): void {
+    if (this.quality !== 'auto') return; this.quiet += dt; if (this.quiet < 1.5) return; this.times.push(dt); if (this.times.length < 80) return; const mid = this.times.sort((a, b) => a - b)[40]; this.times.length = 0;
+    if (mid > 0.034 && this.level < Theatre.STEPS.length - 1) { this.tried.set(this.level, (this.tried.get(this.level) ?? 0) + 1); this.step(this.level + 1); } else if (mid < 0.0185 && this.level > 0 && (this.tried.get(this.level - 1) ?? 0) < 2 && ++this.fast > 5) this.step(this.level - 1);
+  }
+  private step(level: number): void { this.level = level; this.fast = 0; this.quiet = 0; this.times.length = 0; const s = Theatre.STEPS[level]; this.film.bloom.enabled = s.bloom; this.film.smooth(s.samples); this.map.lean = this.land.lean = s.lean; const map = this.sun.light.shadow; if (map.mapSize.x !== s.shadow) { map.mapSize.set(s.shadow, s.shadow); map.map?.dispose(); map.map = null; } this.size(); }
+  use(q: Quality): void { this.quality = q; if (!this.ready) return; this.tried.clear(); this.step(q === 'low' ? 4 : q === 'high' ? 0 : 1); }
+}

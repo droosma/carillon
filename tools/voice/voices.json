@@ -1,0 +1,189 @@
+{
+  "narrator": {
+    "who": "the narrator",
+    "design": "A man in his late fifties with a low, dry, warm voice and a natural British accent. He reads a science fiction story late in the evening, close to the microphone. Unhurried and clear, quietly amused, never theatrical, with small pauses between sentences.",
+    "sample": "The lift goes down for nine minutes. Nobody speaks. Somewhere past the sixth, the hum begins, and you notice that everybody has started to breathe in time with it. Then the doors open, and the light on the other side is blue."
+  },
+  "griet": {
+    "who": "Colonel Haverkamp, sixty, deputy director",
+    "design": "A woman of sixty with a low, even, slightly husky voice. British English with the faintest trace of Dutch. An officer who has never needed to raise her voice. Short sentences, dry, tired, and kind underneath.",
+    "sample": "Sit down, Director. There is coffee, and there is bad news, and I have learned to serve them in that order. The generator will hold until morning. I will not."
+  },
+  "maud": {
+    "who": "Dr Maud Tichelaar, sixty-one, physicist",
+    "design": "A woman of sixty-one with a mature, warm, medium-low voice, quick and lively, with a soft Dutch accent in good British English. A scientist who is delighted by a problem, with a smile in the voice.",
+    "sample": "Oh, listen to that. No, really, listen. It has come down by half a tone since Tuesday, and there is nothing in there that can move. I have not been this happy in years.",
+    "hz": 205
+  },
+  "idris": {
+    "who": "Idris Malouf, forty-four, rescue diver",
+    "design": "A man of forty-four with a deep, steady, slightly rough voice, speaking English with a light Dutch accent. The calm of somebody who has led rescues in the dark. Slow, brief, sure.",
+    "sample": "Hand on the line. Good. Now the next one. We are four, and we will be four at the top as well. Count with me, and keep your light on my boots."
+  },
+  "pilar": {
+    "who": "Pilar Etxeberria, thirty-four, cave explorer",
+    "design": "A woman of thirty-four with a low alto voice, firm and energetic, and a light Spanish accent. Brisk and fearless, matter of fact, always already moving.",
+    "sample": "There is air coming through here, so there is a way through here. Give me the lamp and two minutes. If I start to sing, it is narrow. If I stop, come and get me.",
+    "hz": 195
+  },
+  "teodor": {
+    "who": "Teodor Mazur, fifty-two, engineer",
+    "design": "A man of fifty-two with a gravelly, grumbling voice and a Polish accent. He is fonder of machines than of meetings. Mutters, then warms up.",
+    "sample": "Who has tightened this? A child has tightened this. No, no, leave it, she does not like strangers. There. You hear? That is not a rattle, that is an apology."
+  },
+  "amadou": {
+    "who": "Dr Amadou Sy, forty-one, surgeon",
+    "design": "A man of forty-one with a soft, deep, gentle voice and a light French West African accent. Reassuring and very tired, never in a hurry with a patient.",
+    "sample": "Look at me, not at the arm. The arm is my business. You are going to feel cold, and then you are going to feel foolish, and both of those are good signs."
+  },
+  "odile": {
+    "who": "Odile Kamara, thirty-nine, negotiator",
+    "design": "A woman of thirty-nine with a smooth, precise, medium-low voice and a light French accent. Ironic, elegant, completely in control of the room.",
+    "sample": "They did not say no. They said that the question was badly put, which is a door, and they left it open. Let us be polite, and put a foot in it."
+  },
+  "aafke": {
+    "who": "Aafke Rungholt, twenty-three, born on another world",
+    "design": "A young woman of twenty-three with a clear, open, curious voice of medium height. An unusual old-fashioned lilt that belongs to no country on Earth. Direct, quick to laugh.",
+    "sample": "Is that all the sky you have? It is very blue. At home we ran along the ridge until the second moon was up, and the last one back had to carry the bread.",
+    "hz": 225
+  },
+  "remainder": {
+    "who": "Suun, a scholar cut off from a shared mind",
+    "design": "An ageless, gentle, androgynous voice, slow and exact, as if every word were being looked up before it is spoken. A little sad, very courteous.",
+    "sample": "We were many. I was many. I have not yet found the correct word for being one. It is quiet. You do this all the time, and nobody has told us how you bear it."
+  },
+  "ineluct": {
+    "who": "Ineluct, fifty-eight, once a counter of worlds for an empire",
+    "design": "An androgynous voice in its late fifties, formal, dry and clipped, every sentence finished like an entry in a ledger. Regret held very far down.",
+    "sample": "I counted the wells, the roofs and the children, in that order. It was the correct order. I have since asked myself for whom."
+  },
+  "peg": {
+    "who": "Vesper, a very old and very small maintenance machine",
+    "design": "A small, bright, slightly mechanical voice, very old and very polite. Even rhythm, precise consonants, mild disapproval of dust.",
+    "sample": "This corridor was swept in the year of the long eclipse. It has not been swept since. I make no accusation. I have brought a brush."
+  },
+  "amerce": {
+    "who": "Legate Amerce, an envoy of the empire",
+    "design": "A woman of about fifty with a cold, beautiful, low voice, perfectly polite and very slow. She threatens nobody. She only describes what will happen.",
+    "sample": "You have been very brave, and it has been noted, in ink. I am not here to frighten you. I am here to explain the arithmetic. Please, sit where I can see your hands."
+  },
+  "docket": {
+    "who": "Tavik, nineteen, a runaway courier",
+    "design": "A young man of nineteen with a light tenor voice, clearly male, quick and frightened, that sometimes catches. Honest to a fault. Talks too fast, then stops.",
+    "sample": "I did not read it. I mean, I read the outside. Everybody reads the outside. It has your name on it, and it was not dry yet, and I ran.",
+    "hz": 150
+  },
+  "serjeant": {
+    "who": "Marshal Drace, who leads the assault",
+    "design": "A man of about fifty with a heavy, controlled baritone. Used to being obeyed, and weary of what he is ordered to do.",
+    "sample": "Stand away from the door. I have done this forty times, and I have never enjoyed the noise. I will count to five. I count slowly. Use it."
+  },
+  "warden": {
+    "who": "a warden of the empire",
+    "design": "A man in his thirties with a flat, official voice, slightly muffled as if behind a visor. He recites rules he no longer hears.",
+    "sample": "By order of the crown you are requested to stand still. Persons who stand still will be counted. Persons who do not stand still will be counted afterwards."
+  },
+  "scavenger": {
+    "who": "a scavenger, forty-five",
+    "design": "A woman of forty-five with a low, hoarse, cheerful, rough voice. She haggles for fun and laughs through her nose.",
+    "sample": "That? That is not scrap, darling, that is an heirloom. Fell off a ship. Well, the ship fell off it. Make me an offer before I grow attached.",
+    "hz": 195
+  },
+  "guard": {
+    "who": "a very young throne guard",
+    "design": "A boy of sixteen with a clear, hollow, serious voice. A soldier who has stood at one door all his life. Calm, without hope or fear.",
+    "sample": "I have the hour before dawn. It is the quiet one. Nobody has ever come through this door in my hour. I used to think that was because of me."
+  },
+  "reign": {
+    "who": "a herald of the empire",
+    "design": "An old man with a high, papery, ceremonious voice. He reads out proclamations, and has done so for sixty years.",
+    "sample": "Hear what is owed. Hear by whom. The amount has been written twice, once for the living, and once for whoever comes after them. The throne is in good health."
+  },
+  "longtow": {
+    "who": "a hauler captain, sixty",
+    "design": "A woman of sixty with a slow, dry, weathered voice, talking over a radio. Humorous, in no hurry at all, used to waiting years for an answer.",
+    "sample": "Evening, down there. We are nine days out and we have been nine days out for a while. We carry seed, glass, and gossip. The gossip is fresh. Well. It was."
+  },
+  "colloquy": {
+    "who": "one mind speaking through many bodies",
+    "design": "A calm, neutral, androgynous voice, clear as glass, with no hesitation anywhere. Curious, and faintly superior.",
+    "sample": "We have considered your answer eleven million times. It is wrong, but it is wrong in a way we have not seen before. Please continue. We are taking notes."
+  },
+  "stillwright": {
+    "who": "a builder of silence",
+    "design": "A very low, very soft, very slow voice from a large chest, almost a whisper. Long pauses. It dislikes every sound, its own included.",
+    "sample": "Softly. Please. The walls here are new. They have not learned yet to forget. Put it down. Slower than that."
+  },
+  "unbound": {
+    "who": "somebody who cut off a collar and ran",
+    "design": "A man of forty with a quick, hushed, humorous voice. He is always listening for footsteps, and jokes so as not to hear them.",
+    "sample": "Close the door. No, properly. Good. My name is whatever is on the papers, and the papers are excellent. I made them. Now, who is hungry, and who was followed?"
+  },
+  "haven": {
+    "who": "somebody from Haven, fifty",
+    "design": "A woman of fifty with a warm, round, low and unhurried voice and an old-fashioned northern lilt. She tells things the way people tell them at a long table.",
+    "sample": "My grandmother's grandmother had it from hers. They walked out over the wet sand with the children on their backs, and nobody looked round, because they had promised not to.",
+    "hz": 195
+  },
+  "breathkeeper": {
+    "who": "an old woman who keeps the air going",
+    "design": "An old woman with a thin, breathy, serene voice. She stops for breath in the middle of a sentence, and is never embarrassed by it.",
+    "sample": "One hour each. That is all it asks. You put your hands here, and you walk, and somewhere a child you have never met breathes in. Then somebody walks for you."
+  },
+  "anvil": {
+    "who": "the oldest of the blind smiths, seventy",
+    "design": "A woman of seventy with a deep, resonant, slow voice, who speaks in time with a hammer. She listens harder than she talks.",
+    "sample": "Again. No. You struck it, but you did not mean it. Metal knows. Close your eyes, they are no use here. Now. Again."
+  },
+  "garrison": {
+    "who": "a very old soldier, alone at her post",
+    "design": "A very old woman with a cracked, proud, commanding voice. She barks, and then forgets to stop barking. Nobody has answered her for a long time.",
+    "sample": "Halt, and say the word! You do not know the word. Nobody does. I have forgotten it myself. Come in, then, and wipe your feet, this is a fortress."
+  },
+  "shepherd": {
+    "who": "a herder of storms, thirty",
+    "design": "A woman of thirty with a strong, low, wind-blown, laughing voice, used to calling over thunder.",
+    "sample": "Hold on to the rail, not to me! She is only turning over in her sleep. When she wakes up properly, you will know, because we will be somewhere else.",
+    "hz": 215
+  },
+  "luminary": {
+    "who": "a winged being made partly of light",
+    "design": "A light, airy, high voice that seems to come from slightly above. It treats every sentence as a vote.",
+    "sample": "Some of us say yes. More of us say yes, but later. One of us is asleep. That is a majority, and it is a lovely colour. Shall we show you?"
+  },
+  "custodian": {
+    "who": "an ancient repair machine, the size of a child",
+    "design": "A small, flat, friendly mechanical voice. Slow and literal. It repeats itself when it is worried.",
+    "sample": "This part is broken. That part is also broken. You are not broken. You are standing on the part. Please lift one foot. Thank you. Please lift the other."
+  },
+  "machine": {
+    "who": "the voice of a ship or a building",
+    "design": "A calm, worn, slightly metallic announcement voice, female, very polite. It has said the same things for centuries.",
+    "sample": "Attention, please. The doors on this level will open in nine minutes. They have been about to open for some time. We apologise. Please remain hopeful."
+  },
+  "man": {
+    "who": "a man without a name",
+    "design": "A man of forty-five with an ordinary, plain, middle-pitched voice and a neutral accent. Tired, sensible.",
+    "sample": "Nobody told us you were coming. Nobody tells us much. There is soup, if you do not ask what is in it, and a dry corner by the pump."
+  },
+  "woman": {
+    "who": "a woman without a name",
+    "design": "A woman of forty with an ordinary, plain, medium voice and a neutral accent. Practical, a little guarded.",
+    "sample": "Put that down and tell me who sent you. No? Then put it down and help me lift this. We can be suspicious of each other afterwards."
+  },
+  "child": {
+    "who": "a child of about ten",
+    "design": "A clear, serious child's voice, about ten years old, asking real questions.",
+    "sample": "Does it hurt, when you go through? My brother says it is like being poured. I am not afraid. I only want to know which side your feet come out."
+  },
+  "elder": {
+    "who": "a very old man",
+    "design": "An old man of eighty with a frail, friendly, unhurried voice. He remembers a great deal and is in no hurry to say all of it.",
+    "sample": "I had the key once. I had it for forty years. Then somebody asked me what it opened, and do you know, I had never tried."
+  },
+  "someone": {
+    "who": "a member of the crew who is neither he nor she",
+    "design": "A person of about thirty-five with a medium-pitched, androgynous, relaxed voice and a neutral accent. Alert, friendly, to the point.",
+    "sample": "I have walked round it twice, and it has the same number of sides each time, so that is a start. Stay behind me. If it moves, I want to be able to say that I saw it first."
+  }
+}

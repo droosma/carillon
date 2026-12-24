@@ -1,0 +1,37 @@
+# Working on Carillon
+
+For people and for agents. Read this first, then the ticket, then the files the ticket names.
+
+## The rules that never change
+1. **Everything is our own invention.** Names, people, creatures, ships, art, music, voices, texts and rules. Nothing copied or lightly changed from a film, series,
+   game or book, and no voice that imitates a real person or a known character. `docs/STORY.md`, `docs/WRITING.md` and `docs/ART.md` are binding.
+2. **The public page belongs to the owner.** Nothing goes online without their word: see `docs/RELEASING.md`.
+3. **No personal data** in the game, the texts, the tickets or requests to outside services.
+
+## What the owner wants from the game
+A sharp picture without noise. Everything moves. People "realistic but cartoony". Slow worlds. A gate that is a full circle. Gates connect directly. Fog that thins with
+progress. Science fiction, never "farmery". An address is made of **symbols**, never "frequencies". It plays in the browser, from one link.
+
+## Picking up work
+- Work is in the issues. An **epic** has sub-issues; a ticket that waits for another says so under "Blocked by". Take one that is open, not blocked and not assigned.
+- `needs-decision` means the owner has to choose first. Do not choose for them. `proposal` means the owner has not seen the idea yet: ask before you start.
+- `main` can go online at any moment. What is not finished or not approved stays out of reach of the player there: offered on no screen, or only with an extra word in the address of the page.
+- Assign yourself, make a branch, open a pull request with `Closes #...`. If you learn something the next person needs, put it in the ticket or in `docs/`.
+- Outside the ticket you found something? Make a new ticket and link it.
+
+## Around the code
+Rules in `src/core` (plain data in, plain data out, no drawing), content in `src/content`, screens in `src/ui`, pictures in `src/view`, sound in `src/audio`, models in
+`tools/art`, recordings in `tools/voice`. How the game works: `docs/DESIGN.md`. The clock: `docs/CLOCK.md`.
+
+```
+npm install                       # Node 26: the tools run TypeScript directly
+npm run dev                       # play
+npm run typecheck && npm test     # types, rules and whole campaigns
+node tools/check-content.ts       # texts: 0 errors; 4 warnings are known
+node tools/sim.ts 40 steady standard    # bots play whole campaigns: compare before and after a change of the rules
+sh tools/checks/smoke.sh          # plays the build in dist/ under the rules of the host
+```
+Pictures and play-throughs need a Chromium from Playwright (`npx playwright-core install chromium`), and Linux or WSL: the scripts look for it only there.
+
+A change of the saved data needs a higher `VERSION` and a step in `upgrade()` in `src/core/game.ts`: people have games they want to go on with.
+A recording is found by the exact words of its text: change a text and it falls silent until it is recorded again (`docs/VOICES.md`).

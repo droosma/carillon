@@ -1,0 +1,37 @@
+// Look at models up close. Open with `npm run dev`, or shoot it with tools/shoot.mjs.
+//   ?models=lantern_1,lantern_cap_1   these models in a row, on a plain floor. A prefix shows every model that starts with it: ?models=lantern*
+//   ?biome=lantern                    three whole worlds made from the recipe      &marks=great_bell   with landmarks
+//   ?figures=body_vanguard            people, coloured in like the game does       (same as models, but with coat, skin and hair colours)
+// Shared: &t=0.8 time of day (0 dawn, 0.5 noon, 1 dusk, 1.4 night)  &spin=30 turn it  &zoom=1.5 closer  &pitch=35 camera angle  &shot for stills
+import * as THREE from 'three';
+import { Dust, Sun, makeGiant, makeSky } from '../src/view/space.ts';
+import { Film, ambient } from '../src/view/film.ts';
+import { geometry, loadPack, modelNames } from '../src/view/models.ts';
+import { loadSurfaces, shared, surfaceMaterial } from '../src/view/surface.ts';
+import { compose, type Placed } from '../src/view/diorama.ts';
+import { recipeFor } from '../src/view/recipes/index.ts';
+import { Lamps } from '../src/view/lamps.ts';
+import { Water } from '../src/view/water.ts';
+import type { BiomeId } from '../src/core/ids.ts';
+
+const q = new URLSearchParams(location.search), num = (k: string, d: number) => +(q.get(k) ?? d), t = num('t', 0.74), still = q.has('shot'), spin = (num('spin', 0) * Math.PI) / 180;
+const get = (f: string) => fetch(`/art/${f}`).then(r => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.blob(); });
+const canvas = document.getElementById('c') as HTMLCanvasElement, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, 0.02, 200), film = new Film(canvas, scene, cam); film.size(innerWidth, innerHeight, still ? 1 : Math.min(devicePixelRatio, 2));
+const packs = Object.keys(import.meta.glob('../tools/art/models/*.ts')).map(p => p.split('/').pop()!.replace('.ts', '')); await Promise.all([loadSurfaces(get), ...packs.map(p => get(`${p}.bin`).then(loadPack).catch(e => console.log(`pack ${p}: ${e.message}`)))]);
+scene.environment = ambient(film.renderer); scene.environmentIntensity = 0.5; const sky = makeSky(); scene.add(sky);
+const lamps = new Lamps(); scene.add(lamps.mesh); let reach = 1;
+const mesh = (name: string, mat: THREE.Material) => { const m = new THREE.Mesh(geometry(name), mat); m.castShadow = m.receiveShadow = true; return m; }, waters: Water[] = [];
+if (q.has('biome')) {
+  const mat = surfaceMaterial(), dust = new Dust(); scene.add(makeGiant(), dust.mesh); const biome = q.get('biome') as BiomeId, marks = q.get('marks')?.split(',').map(model => ({ model }));
+  [[0, 0], [1, 0], [0, 1], [-1, 1]].slice(0, num('n', 3)).forEach(([a, b], i) => { const d = compose({ biome, seed: num('seed', 7) + i * 31, marks }), g = new THREE.Group(); g.position.set(1.73205 * (a + b / 2) - 0.87, 0, 1.5 * b - 0.6); const put = (p: Placed) => { const m = mesh(p.model, mat); m.position.set(p.x, p.y, p.z); m.rotation.set(p.rx ?? 0, p.ry, 0); m.scale.setScalar(p.s); g.add(m); return m; }; put(d.tile); d.props.forEach(put); const w = new Water(); put(d.gate).add(w.mesh); waters.push(w); for (const l of d.lights) lamps.add(g.position.x + l.x, l.y, g.position.z + l.z, l.reach, l.color); scene.add(g); if (i === 0) console.log(`${d.props.length} things on the first world, ${[...new Set(d.props.map(p => p.model))].join(', ')}`); }); void recipeFor;
+  reach = 1.9; const p = (num('pitch', 42) * Math.PI) / 180, dist = 6.4 / num('zoom', 1); cam.position.set(Math.sin(spin) * Math.cos(p) * dist, Math.sin(p) * dist, Math.cos(spin) * Math.cos(p) * dist); cam.lookAt(0, -0.05, 0.05);
+} else {
+  const figures = q.has('figures'), want = (q.get('models') ?? q.get('figures') ?? '*').split(','), all = modelNames(), names = want.flatMap(w => (w.endsWith('*') ? all.filter(n => n.startsWith(w.slice(0, -1))) : all.includes(w) ? [w] : (console.log(`no model called ${w}`), [])));
+  const mat = surfaceMaterial(figures ? { slots: { 1: '#c98f68', 2: '#3a2417', 3: '#c2622d', 4: '#f0d9a8', 5: '#b8392f' }, wind: 0 } : {}), list = names.map(n => { const g = geometry(n); g.computeBoundingBox(); return { n, b: g.boundingBox!.clone() }; }); const cell = Math.max(0.05, ...list.map(o => Math.max(o.b.max.x - o.b.min.x, (o.b.max.z - o.b.min.z) * 0.9))) * 1.12, tall = Math.max(...list.map(o => o.b.max.y - Math.max(-0.2, o.b.min.y))), cols = Math.max(1, Math.min(list.length, Math.ceil(Math.sqrt(list.length * Math.max(1, (innerWidth / innerHeight) * (tall / cell) * 0.9))))), rows = Math.ceil(list.length / cols);
+  const depth = Math.max(cell, tall * 1.15), labels: { e: HTMLElement; p: THREE.Vector3 }[] = []; list.forEach((o, i) => { const m = mesh(o.n, mat), x = ((i % cols) - (cols - 1) / 2) * cell, z = (Math.floor(i / cols) - (rows - 1) / 2) * depth; m.position.set(x, -Math.max(-0.3, Math.min(0, o.b.min.y)) * 0, z); m.rotation.y = spin; scene.add(m); const e = document.createElement('i'); e.textContent = o.n; document.body.append(e); labels.push({ e, p: new THREE.Vector3(x, Math.min(0, o.b.min.y) * 0, z + cell * 0.42) }); });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#4a5552', roughness: 1 })); floor.position.y = Math.min(0, ...list.map(o => (o.b.min.y < -0.3 ? o.b.min.y : 0))) - 0.002; floor.receiveShadow = true; scene.add(floor);
+  const w = cols * cell, h = rows * depth, p = (num('pitch', 24) * Math.PI) / 180, fov = Math.tan((cam.fov * Math.PI) / 360), dist = Math.max((h * Math.sin(p) + tall * Math.cos(p)) / 2 / fov, w / 2 / (fov * cam.aspect)) * 1.12 / num('zoom', 1) + depth * 0.4; cam.position.set(0, tall * 0.42 + Math.sin(p) * dist, Math.cos(p) * dist); cam.lookAt(0, tall * 0.42, 0); reach = Math.max(w, h) * 0.75; cam.updateMatrixWorld(); for (const l of labels) { const v = l.p.clone().project(cam); l.e.style.left = `${((v.x + 1) / 2) * innerWidth}px`; l.e.style.top = `${((1 - v.y) / 2) * innerHeight}px`; } console.log(list.map(o => `${o.n} ${(geometry(o.n).index!.count / 3) | 0} tris, ${(o.b.max.y - Math.max(-0.2, o.b.min.y)).toFixed(2)} tall`).join('; '));
+}
+const sun = new Sun(still ? 1536 : 3072, reach * 1.25); scene.add(sun.light, sun.light.target, sun.fill); sun.set(t); const clock = new THREE.Timer(); let frames = 0;
+function frame() { clock.update(); const dt = clock.getDelta(); shared.uTime.value += still ? 0.4 : dt; waters.forEach(w => w.tick(dt)); film.render(dt); if (++frames < 2 || !still) requestAnimationFrame(frame); else (window as any).__ready = true; }
+frame();
