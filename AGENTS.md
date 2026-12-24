@@ -5,7 +5,7 @@ For people and for agents. Read this first, then the ticket, then the files the 
 ## The rules that never change
 1. **Everything is our own invention.** Names, people, creatures, ships, art, music, voices, texts and rules. Nothing copied or lightly changed from a film, series,
    game or book, and no voice that imitates a real person or a known character. `docs/STORY.md`, `docs/WRITING.md` and `docs/ART.md` are binding.
-2. **The public page belongs to the owner.** Nothing goes online without their word: see `docs/RELEASING.md`.
+2. **The public page belongs to the owner.** Nothing goes online without their word: only they publish a release `v*`. See `docs/RELEASING.md`.
 3. **No personal data** in the game, the texts, the tickets or requests to outside services.
 
 ## What the owner wants from the game
@@ -29,7 +29,7 @@ npm run dev                       # play
 npm run typecheck && npm test     # types, rules and whole campaigns
 node tools/check-content.ts       # texts: 0 errors; 4 warnings are known
 node tools/sim.ts 40 steady standard    # bots play whole campaigns: compare before and after a change of the rules
-sh tools/checks/smoke.sh          # plays the build in dist/ under the rules of the host
+sh tools/checks/smoke.sh          # plays the build in dist/ the way GitHub Pages serves it
 ```
 Pictures and play-throughs need a Chromium from Playwright (`npx playwright-core install chromium`), and Linux or WSL: the scripts look for it only there.
 

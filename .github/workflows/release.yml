@@ -1,0 +1,107 @@
+name: release
+
+# Puts a version of the game online at GitHub Pages: https://droosma.github.io/carillon/
+# Only when a release with a tag vMAJOR.MINOR.PATCH is published. Publishing it is the word of the owner: docs/RELEASING.md.
+# A manual run does the same checks and keeps the build for a week, to look at. It puts nothing online.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: check and build
+    # Recordings (voices-*) and copies of what was online (online-*) are releases too. They are not versions of the game.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'v') && !startsWith(github.event.release.tag_name, 'voices'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: The tag is a version on main
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::The tag $TAG is not vMAJOR.MINOR.PATCH"; exit 1; }
+          git merge-base --is-ancestor HEAD origin/main || { echo "::error::The commit of $TAG is not on main"; exit 1; }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: node tools/check-content.ts
+      - name: Voices
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh tools/voice/fetch.sh
+      - run: npm run build
+      - name: Browser for the smoke check
+        run: npx playwright-core install --with-deps chromium
+      - name: Play the first minutes
+        run: sh tools/checks/smoke.sh low
+      - name: Pictures of the smoke check
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke
+          path: .cache/shots
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Keep the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: carillon
+          path: dist
+          retention-days: 7
+      - name: Files for the page
+        if: github.event_name == 'release'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist
+
+  online:
+    name: put online
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  keep:
+    name: keep the files with the release
+    needs: online
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: carillon
+          path: carillon
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          zip -qr "carillon-$TAG.zip" carillon
+          gh release upload "$TAG" "carillon-$TAG.zip" --clobber -R "$GITHUB_REPOSITORY"
