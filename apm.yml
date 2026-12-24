@@ -1,0 +1,14 @@
+name: carillon
+version: 0.1.0
+description: Carillon, a strategy game for the browser
+author: Developer
+targets:
+  - claude
+  - agent-skills
+dependencies:
+  apm:
+    # Keep this equal to the revision that `factory version` prints: the skills name commands of that version.
+    - Xebia/xms-factory#3654c706629a37fdc9d8e62e01be976763dea140
+  mcp: []
+includes: auto
+scripts: {}

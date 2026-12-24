@@ -19,6 +19,16 @@ progress. Science fiction, never "farmery". An address is made of **symbols**, n
 - Assign yourself, make a branch, open a pull request with `Closes #...`. If you learn something the next person needs, put it in the ticket or in `docs/`.
 - Outside the ticket you found something? Make a new ticket and link it.
 
+## With the factory
+[xms-factory](https://github.com/xebia/xms-factory) can work on tickets by itself: a worker builds one ticket in a folder of its own, another model reviews it, and the owner merges. The settings are in
+`factory.toml`. **Only the owner says when it starts.**
+- It takes only open tickets with the label `type:task` that wait for nothing. Without that label a ticket is not for the factory.
+- Never put `type:task` on a ticket with `needs-decision`, `proposal`, `needs-a-person`, `needs-gpu` or `release`, or on one whose plan the owner has not agreed to.
+- Nothing merges without the owner: `approval` stays `"required"`. Nothing goes online: a worker never publishes a release.
+- Commits are not signed in this project (the owner, 2026-12-24): a locked 1Password would stop every worker. In a new copy: `git config commit.gpgsign false`.
+- The raw recordings (`.cache/voice`) are only in the main folder. A worker stays in its own folder, and never touches that one.
+- `apm install` puts the skills and the Chief of Staff in place, once after cloning. `apm.yml` names the version of the factory: change it together with the installed one (`factory version`).
+
 ## Around the code
 Rules in `src/core` (plain data in, plain data out, no drawing), content in `src/content`, screens in `src/ui`, pictures in `src/view`, sound in `src/audio`, models in
 `tools/art`, recordings in `tools/voice`. How the game works: `docs/DESIGN.md`. The clock: `docs/CLOCK.md`.

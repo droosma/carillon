@@ -7,3 +7,15 @@ __pycache__/
 /t0.png
 # Recordings are made by tools/voice and kept with the releases: see docs/VOICES.md
 public/voice/
+
+# xms-factory: this computer only
+/factory.local.toml
+/.factory/local/
+
+# Written by `apm install` from apm.yml. Do not edit or commit
+apm_modules/
+/.agents/skills/
+/.claude/agents/
+/.claude/skills/
+/.github/agents/
+/.github/skills/

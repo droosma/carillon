@@ -1,0 +1,66 @@
+# Configuration of xms-factory for Carillon. Every key is optional: `factory config` shows the values in effect.
+# Local overrides go in factory.local.toml, which is not in git. How the factory works here: AGENTS.md, "With the factory".
+
+[repo]
+remote = "origin"
+main_branch = "main"
+
+[labels]
+# Our epics have had this label from the start.
+goal = "epic"
+
+[select]
+# Only a ticket with the label type:task is work for the factory. Everything else waits for a person.
+claimable_kinds = ["task"]
+unlabeled_is_task = false
+
+[worktrees]
+path_template = "../{repo}.worktrees/slot-{slot}"
+branch_template = "factory/{issue}-{slug}"
+
+[agent]
+harness = "claude"
+model = "sonnet"
+
+[agent.worker]
+# Auto mode instead of the default --dangerously-skip-permissions: workers run unattended on the computer that has the only raw recordings.
+command = ["claude", "-p", "--permission-mode", "auto", "--model", "{model}", "{prompt}"]
+
+[agent.reviewer]
+# Reads only. Another model than the one that wrote the change.
+model = "opus"
+command = ["claude", "-p", "--allowedTools", "Read,Grep,Glob", "--model", "{model}",
+           "Read and follow the review prompt in {prompt_file}."]
+timeout_seconds = 900
+
+[runtime]
+# "none": no panes, so the loop can be started from any terminal. "herdr" shows every worker in a pane.
+launcher = "none"
+wip_limit = 2
+warmup_command = [["apm", "install"], ["npm", "ci"]]
+
+[verify]
+# There are no checks on GitHub for a pull request, so all of these run here before one is opened.
+steps = [
+  { name = "typecheck", run = ["npm", "run", "typecheck"] },
+  { name = "test",      run = ["npm", "test"] },
+  { name = "content",   run = ["node", "tools/check-content.ts"] },
+  { name = "build",     run = ["npm", "run", "build"] },
+]
+
+[submit]
+template = ".factory/templates/pull_request.md"
+title_template = "{issue.title} (#{issue.number})"
+
+[shepherd]
+merge_method = "squash"
+# The owner merges. Do not change this to "bypass_when_green" without their word: that merges without a person.
+approval = "required"
+max_review_rounds = 3
+blocking_severities = ["medium", "high", "critical"]
+
+[update]
+source = "https://github.com/xebia/xms-factory"
+# The other projects on this computer share one installed factory, which follows main. It is updated by hand: `factory update install`.
+channel = "main"
+enforce = false
