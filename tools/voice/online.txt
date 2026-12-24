@@ -1,0 +1,2 @@
+# The voices that go online with the game: the tag of the release that holds voices-public.tar, such as voices-story-1.
+# No tag here: the game goes online without voices, and hides everything about them. Read by tools/voice/fetch.sh.
