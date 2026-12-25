@@ -16,7 +16,7 @@ unlabeled_is_task = false
 
 [worktrees]
 path_template = "../{repo}.worktrees/slot-{slot}"
-branch_template = "factory/{issue}-{slug}"
+branch_template = "factory/{item}-{slug}"
 
 [agent]
 harness = "claude"
@@ -27,9 +27,9 @@ model = "sonnet"
 command = ["claude", "-p", "--permission-mode", "auto", "--model", "{model}", "{prompt}"]
 
 [agent.reviewer]
-# Reads only. Another model than the one that wrote the change.
+# Changes nothing. Another model than the one that wrote the change. It reads its rules with `factory docs show`, so it may run that one command.
 model = "opus"
-command = ["claude", "-p", "--allowedTools", "Read,Grep,Glob", "--model", "{model}",
+command = ["claude", "-p", "--allowedTools", "Read,Grep,Glob,Bash(factory docs show:*)", "--model", "{model}",
            "Read and follow the review prompt in {prompt_file}."]
 timeout_seconds = 900
 
@@ -37,7 +37,8 @@ timeout_seconds = 900
 # "none": no panes, so the loop can be started from any terminal. "herdr" shows every worker in a pane.
 launcher = "none"
 wip_limit = 2
-warmup_command = [["apm", "install"], ["npm", "ci"]]
+# Workers read their rules from the `factory` command itself, so a new folder needs no skills.
+warmup_command = [["npm", "ci"]]
 
 [verify]
 # There are no checks on GitHub for a pull request, so all of these run here before one is opened.
@@ -50,7 +51,7 @@ steps = [
 
 [submit]
 template = ".factory/templates/pull_request.md"
-title_template = "{issue.title} (#{issue.number})"
+title_template = "{item.title} (#{item.number})"
 
 [shepherd]
 merge_method = "squash"
@@ -61,6 +62,6 @@ blocking_severities = ["medium", "high", "critical"]
 
 [update]
 source = "https://github.com/xebia/xms-factory"
-# The other projects on this computer share one installed factory, which follows main. It is updated by hand: `factory update install`.
-channel = "main"
+# Releases only, and by hand. `factory update install` replaces the `factory` command of the whole computer: change apm.yml here at the same time.
+channel = "release"
 enforce = false
