@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { frames } from '../src/view/frames.ts';
+import { seat } from '../src/view/galaxy.ts';
 import { Floor } from '../src/view/life-ground.ts';
+import { RISE } from '../src/view/surface.ts';
 
 /** A floor like that of a planet with things standing about, the same one as in tools/checks/floor.mjs. */
 function floor(seed: number): { f: Floor; r: () => number } {
@@ -38,5 +40,11 @@ describe('the picture', () => {
     for (const t of [50, 100, 150, 200, 5000]) { const now = again!; again = null; now(t); expect(again).not.toBeNull(); }
     expect(drawn).toEqual([0.05, 0.05, 0.1]);
     expect(said).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a gate on the star map', () => {
+  it('ends round its water, whether it is selected, pointed at or neither', () => {
+    for (const mood of [0, 0.6, 1]) expect(seat(0.05, mood) + RISE * mood, `mood ${mood}`).toBeCloseTo(0.05, 6);
   });
 });
