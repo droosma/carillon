@@ -123,9 +123,11 @@ export class Company implements Cast {
   }
 
   // ---- who is there ------------------------------------------------------------------------------------------------------------
+  private last: { in: number; then: () => void } | null = null;
   /** The team steps out of the water one by one. `calm` puts them there at once. */
-  enter(team: Someone[], calm = false): void {
+  enter(team: Someone[], calm = false, through?: () => void): void {
     this.clear(); const { floor } = this; if (!floor.ready) return;
+    if (through && !calm) this.last = { in: 0.4 + (team.length - 1) * 0.55 + 0.7, then: through };
     if (!floor.invaded) this.makeRoom();
     const facing = floor.facing + (floor.invaded ? Math.PI : 0.7); if (!calm) floor.stir();
     team.forEach((c, i) => {
@@ -172,14 +174,14 @@ export class Company implements Cast {
   /** Back through the gate. */
   exit(): void {
     const { floor } = this; if (!floor.ready) return;
-    this.meet(''); floor.stir(); const door = floor.spot(0, 0);
-    [...this.team.values()].forEach((p, i) => { p.fall(false); p.walk(door, { wait: 0.1 + i * 0.3, face: floor.facing + Math.PI, then: () => p.leave() }); });
+    this.last = null; this.meet(''); floor.stir(); const door = floor.spot(0, 0);
+    [...this.team.values()].forEach((p, i) => { p.fall(false); p.walk(door, { wait: 0.3 + i * 0.3, face: floor.facing + Math.PI, then: () => p.leave() }); });
   }
   /** How long the last of them needs to get there, in seconds. */
-  get walking(): number { return this.team.size * 0.3 + 2.1; }
+  get walking(): number { return this.team.size * 0.3 + 2.3; }
   clear(): void {
     this.deeds.stop(); for (const p of [...this.everybody(), ...this.going]) this.root.remove(p.root);
-    this.angle = null; this.team.clear(); this.places.clear(); this.others = []; this.going = []; this.about = '';
+    this.angle = null; this.last = null; this.team.clear(); this.places.clear(); this.others = []; this.going = []; this.about = '';
     if (this.floor.ready) this.floor.clear([]);
   }
 
@@ -206,5 +208,8 @@ export class Company implements Cast {
     };
     ours.forEach((p, i) => face(p, theirs[i % Math.max(1, theirs.length)])); theirs.forEach((p, i) => face(p, ours[i % Math.max(1, ours.length)]));
   }
-  tick(dt: number): void { for (const p of [...this.everybody(), ...this.going]) p.tick(dt); }
+  tick(dt: number): void {
+    if (this.last && (this.last.in -= dt) <= 0) { this.last.then(); this.last = null; }
+    for (const p of [...this.everybody(), ...this.going]) p.tick(dt);
+  }
 }

@@ -3,7 +3,7 @@
 import { FOES } from '../content/foes.ts';
 import { POWERS } from '../content/powers.ts';
 import { addressCost, addressOf, addressPoints } from '../core/address.ts';
-import { rhythm, sixOf } from '../core/symbols.ts';
+import { opening, rhythm, sixOf } from '../core/symbols.ts';
 import { front } from '../core/game.ts';
 import { byId } from '../core/people.ts';
 import { standing, teamOf } from '../core/field.ts';
@@ -19,6 +19,7 @@ import { globeOf, type Hit, type SystemView } from '../view/galaxy.ts';
 import type { Slot } from '../view/cutaway.ts';
 import type { Plot } from '../view/landing.ts';
 import { Theatre } from '../view/theatre.ts';
+import { BLADES } from '../view/gate-shape.ts';
 import { game, onAct, onRefuse, playing, redraw, set, settings, ui } from './session.ts';
 
 export let theatre: Theatre;
@@ -45,6 +46,15 @@ let hurry: (() => void) | null = null;
 const pause = (ms: number): Promise<void> => new Promise(done => { const t = setTimeout(end, settings.calm ? Math.min(ms, 220) : ms); function end() { clearTimeout(t); if (hurry === end) hurry = null; done(); } hurry = end; });
 export const skip = (): boolean => { if (!hurry) return false; hurry(); return true; };
 
+let timers: number[] = [];
+const later = (seconds: number, f: () => void): void => { timers.push(window.setTimeout(f, seconds * 1000)); };
+function gate(lit: number, open: boolean): void { timers.forEach(clearTimeout); timers = []; theatre.land.call(lit, open); }
+async function dial(signs: number[]): Promise<void> {
+  const { lit, open } = opening(signs, settings.calm); gate(0, false); lit.forEach((at, i) => later(at, () => theatre.land.call(Math.min(i + 1, BLADES), false))); await pause(open * 1000);
+  gate(BLADES, true);
+}
+async function through(): Promise<void> { theatre.company.exit(); await pause(theatre.company.walking * 1000); if (!settings.calm) { gate(0, false); await pause(300); } }
+
 // ---- the map ---------------------------------------------------------------------------------------------------------
 export function systemView(s: GameState, w: World): SystemView {
   const home = w.kind === 'home', owned = w.owner && w.owner !== 'earth' && (w.know >= 2 || s.powers[w.owner].met) ? POWERS[w.owner].color : w.station === 1 ? '#d99a5e' : null;
@@ -60,19 +70,19 @@ function show(s: GameState, p: Place, whole = false): void {
   if (w.station === 1 && p.planet === 0) marks.push({ model: 'way_station' }); if (p.rescue) marks.push({ model: 'rescue_flag' }); if (p.owner && p.owner !== 'earth') marks.push({ model: `claim_${p.owner}` });
   const home = w.kind === 'home', land = home ? [] : lands(w, p.planet), plots: Plot[] = home ? [{ q: 0, r: 0, look: 1, land: 'gate', seen: true, core: '' }] : land.map((l, i) => { const b = planet.works.find(k => k.at === i); return { q: CELLS[i][0], r: CELLS[i][1], look: p.look + i * 131, land: l, seen: whole || knows(planet, i), core: l === 'mark' ? old : b ? (b.left > 0 ? 'work_site' : `work_${b.id}`) : '' }; });
   const sky = w.planets.filter((_, k) => k !== p.planet).map(k => globeOf(k)); if (sky.length < 2) sky.push(`globe_giant_${1 + (w.look % 3)}`);
-  theatre.land.show({ home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, marks, sky: sky.slice(0, 2), plots }); theatre.abroad(!!p.coda); theatre.time(0.2 + (((p.look * 7919) % 97) / 97) * 0.72, 9);
+  theatre.land.show({ home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, marks, sky: sky.slice(0, 2), plots }); theatre.abroad(!!p.coda); theatre.time(0.2 + (((p.look * 7919) % 97) / 97) * 0.72, 9); gate(0, false);
 }
 /** Earth as a picture, behind the first screens and the last. `near` 1: all of it, 0.5: the gate. `day`: 0 dawn to 1 dusk, 1.3 night. `dark`: the gate is dead and every lamp is out. */
 export function showHome(near = 1, day = 0.8, drift = 0.02, dark = false): void {
   theatre.company.clear();
   theatre.land.show({ home: true, biome: 'meadow', look: 1, silent: dark, marks: [], sky: ['globe_moon_1'], plots: [{ q: 0, r: 0, look: 1, land: 'gate', seen: true, core: '' }] });
-  theatre.time(day, 9); theatre.drift = settings.calm ? 0 : drift; theatre.toHome(near);
+  theatre.time(day, 9); theatre.drift = settings.calm ? 0 : drift; theatre.toHome(near); gate(0, true);
 }
 /** The gate below the throne, with its guards in line. */
 export function showThrone(s: GameState, day: number): void {
   const at = s.worlds[s.powers.escheat.seat];
   show(s, { ...placeOf(at, 0), feature: 'seat', owner: 'escheat', silent: false }, true);
-  theatre.time(day, 9); theatre.company.parade('night_guard', 8); theatre.drift = settings.calm ? 0 : 0.012; theatre.toWorld(1.2);
+  theatre.time(day, 9); theatre.company.parade('night_guard', 8); gate(0, true); theatre.drift = settings.calm ? 0 : 0.012; theatre.toWorld(1.2);
 }
 /** Every system we know, from far away, and a light that goes round them from one to the next. Gives back how to stop it. */
 export function showLattice(s: GameState): () => void {
@@ -83,7 +93,7 @@ export function showLattice(s: GameState): () => void {
 }
 let landed = '';
 /** The team is standing there. `calm`: they were there already. */
-function land(s: GameState, calm: boolean): void { const f = s.field!; landed = `${f.world}:${f.planet}:${s.stats.openings}`; show(s, standing(s)); theatre.company.enter(teamOf(s).map(c => c), calm); theatre.toWorld(); meet(s); for (const c of teamOf(s)) if (c.hp <= 0) theatre.company.react(c.id, 'down'); }
+function land(s: GameState, calm: boolean): void { const f = s.field!; landed = `${f.world}:${f.planet}:${s.stats.openings}`; show(s, standing(s)); if (!calm) gate(BLADES, true); theatre.company.enter(teamOf(s).map(c => c), calm, () => theatre.land.call(0, false)); theatre.toWorld(); meet(s); for (const c of teamOf(s)) if (c.hp <= 0) theatre.company.react(c.id, 'down'); }
 export const faceOf = (run: SceneRun): string => nodeOf(run)?.face ?? sceneOf(run.scene)?.face ?? '';
 const CROWD = { plain: 3, crowd: 5, elite: 2, boss: 1 };
 const strong = (foe: FoeId): number => (foe === 'serjeant' ? 3 : CROWD[FOES[foe].kind]);
@@ -148,13 +158,14 @@ export function leapTo(from: number, to: number, planet: number): void {
 /** Out of one gate and into the next. */
 const onwards = (from: World): Promise<void> => act1(async () => {
   const s = game(), f = s.field!, w = s.worlds[f.world]; if (w === from) { sound.step(); await pause(300); } else {
-    const signs = addressOf(s, w, from); if (theatre.place !== 'map') theatre.toMap(from.q, from.r, 3.6); theatre.map.update(systems(s), true); theatre.map.hub = from.i; theatre.map.ring(from.i, 1); theatre.map.course(from.i, w.i, '#bfe8dc'); sound.gate(signs); calling(signs, standing(s).name); theatre.toPlanet(w.i, f.planet); await pause(1950); theatre.map.ring(w.i, 1.1); await pause(420);
+    const signs = addressOf(s, w, from); if (theatre.place !== 'world') theatre.toWorld(1.35); sound.gate(signs); calling(signs, standing(s).name); await dial(signs); await through();
+    theatre.toMap(from.q, from.r, 3.6); theatre.map.update(systems(s), true); theatre.map.hub = from.i; theatre.map.ring(from.i, 1); theatre.map.course(from.i, w.i, '#bfe8dc'); theatre.toPlanet(w.i, f.planet); await pause(1950); theatre.map.ring(w.i, 1.1); await pause(420);
   }
   theatre.dark(true); await pause(300); theatre.map.course(0, null); land(s, settings.calm); sound.place(standing(s).biome); theatre.dark(false); await pause(900);
 });
 /** Home again. */
 export const homeward = (found: number[]): Promise<void> => act1(async () => {
-  theatre.company.exit(); const back = addressOf(game(), game().worlds[0], game().worlds[ui.from]); sound.gate(back); calling(back, 'Earth'); await pause(theatre.company.walking * 1000); theatre.dark(true); await pause(280); theatre.company.clear(); landed = ''; theatre.map.course(0, null); const s = game(), at = found.length ? s.worlds[found[0]] : null; theatre.toMap(0, 0, 7.4); theatre.dark(false); sound.place('map'); theatre.map.update(systems(s), false); await pause(500); if (at) { for (const i of found) theatre.map.ring(i, 0.7, '#ffe2b4'); sound.found(found.map(i => addressOf(s, s.worlds[i]))); await pause(500); }
+  const back = addressOf(game(), game().worlds[0], game().worlds[ui.from]); sound.gate(back); calling(back, 'Earth'); await dial(back); await through(); theatre.dark(true); await pause(280); theatre.company.clear(); landed = ''; theatre.map.course(0, null); const s = game(), at = found.length ? s.worlds[found[0]] : null; theatre.toMap(0, 0, 7.4); theatre.dark(false); sound.place('map'); theatre.map.update(systems(s), false); await pause(500); if (at) { for (const i of found) theatre.map.ring(i, 0.7, '#ffe2b4'); sound.found(found.map(i => addressOf(s, s.worlds[i]))); await pause(500); }
 });
 
 const tone = (list: Change[], id: string, s: GameState): 'down' | null => { const c = byId(s, id); void list; return c && c.hp <= 0 ? 'down' : null; };

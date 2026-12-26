@@ -34,6 +34,7 @@ const STEPS = [0, 2, 4, 7, 9];
 export const toneOf = (sign: number): number => 41 + 12 * Math.floor(sign / 5) + STEPS[sign % 5];
 /** When each stroke of a call falls, in seconds: somebody walking round an arch with a mallet. Every address starts at another place in it. */
 export function rhythm(signs: number[]): number[] { const lilt = [0.33, 0.25, 0.31, 0.27], turn = signs[0] ?? 0; let t = 0; return signs.map((_, i) => { const at = t; t += lilt[(i + turn) % 4] + (i === signs.length - 2 ? 0.12 : 0); return at; }); }
+export function opening(signs: number[], calm = false): { lit: number[]; open: number } { const lit = calm ? signs.map(() => 0) : rhythm(signs); return { lit, open: lit.at(-1) ?? 0 }; }
 
 // ---- what is behind the numbers ------------------------------------------------------------------------------------------
 /** Why it takes a computer: we see a star as it was, and it has not stood still since. */
