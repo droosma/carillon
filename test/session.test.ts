@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, begin, change, comeBack, elapse, game, goOnHere, loadText, planning, saveText, saveTo, tellNews, ui, undo, undoName } from '../src/ui/session.ts';
 import { still } from '../src/ui/beat.ts';
-import { back, openWorld, toggleSeat } from '../src/ui/map.tsx';
+import { back, choosePlanet, openWorld, putPlan, toggleSeat } from '../src/ui/map.tsx';
 import { signals } from '../src/core/address.ts';
 import { survey } from '../src/core/map.ts';
 import { now } from '../src/core/time.ts';
@@ -53,6 +53,9 @@ describe('the clock while a system is open', () => {
   it('goes on when a signal is opened', () => { openWorld(signals(game())[0].i); expect(ui.plan).toBeNull(); goesOn(); });
   it('goes on when another planet of it is chosen', () => { openWorld(near); openWorld(near, 1); expect(ui.plan!.planet).toBe(1); goesOn(); });
   it('waits once a crew member is taken off the team', () => { openWorld(near); change_team(); waits(); });
+  it('waits once the approach is changed', () => { openWorld(near); putPlan({ approach: 'quiet' }); expect(ui.plan!.approach).toBe('quiet'); waits(); });
+  it('waits once a kit is packed', () => { openWorld(near); putPlan({ kits: [game().kits[0]] }); waits(); });
+  it('goes on when another planet is chosen after a change', () => { openWorld(near); change_team(); waits(); choosePlanet(1); expect(ui.plan!.planet).toBe(1); goesOn(); });
   it('goes on once the panel is closed', () => { openWorld(near); change_team(); back(); goesOn(); });
   it('goes on when another system is opened after that', () => { openWorld(near); change_team(); openWorld(far); expect(ui.plan!.world).toBe(far); goesOn(); });
   it('goes on with the setting off', () => { change({ wait: false }); try { openWorld(near); change_team(); expect(ui.plan!.own).toBe(true); goesOn(); } finally { change({ wait: true }); } });
