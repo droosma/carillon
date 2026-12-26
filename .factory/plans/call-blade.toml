@@ -1,0 +1,756 @@
+# The call blade (#65). Written on 2026-12-26 while the owner slept, on their word "make the choice you think you can make".
+# Nothing in here is work until the owner has approved the page of this file.
+
+[[slice]]
+key = "blade"
+title = "A team needs the call blade to open the way home"
+body = """
+### Capability and user flow
+Every gate but ours has a **call blade**: one blade of the same alloy that stands apart from the wheel, half sunk in the ground. With it a team opens the gate from the other side. There is no other way to open it from there.
+
+1. The player sees it on every planet, beside the gate. When the team opens the gate, light climbs the blade.
+2. In a fight, some enemies go for it. The fight screen shows how much more it can take. "Hold the perimeter" keeps it safe.
+3. When it is broken, the team stands at a shut gate and the player chooses: mend it, have the base open the gate, or wait for the reactor.
+4. It stays broken for a while. The map and the mission planner say so before anybody goes there again.
+
+### Context and background
+The owner, playing 0.2.0: there has to be something near the gate that opens it, it has to be defended, or there is no way back (#65). And: it is an integral part of the game and of how a gate works; every gate has one already; only Earth has a computer, so only there an address has to be calculated.
+
+Today a team can always leave: `comeHome` and `leave` in `src/core/field.ts` ask for nothing.
+
+### Design and constraints
+Chosen for the owner, to be confirmed with this plan:
+
+- **Name and look.** "Call blade". One curved blade as tall as a person, leaning towards its gate. No panel, no pedestal, no symbols, no buttons: those belong to a famous gate series (`docs/WRITING.md`, `docs/ART.md`). The story already has a gate blade alone on a hill, "using itself as an antenna" (`src/content/scenes/coda.ts`).
+- **Ours never had one.** The rock round our gate was whole when it was found. Nobody knows why it has none. That is why we need a computer. It was not lost, stolen or broken.
+- **There is always a way home.** No state of the game may leave a team without one.
+- **An outpost looks after it.** Where one of us lives beside the gate, it cannot be broken.
+- **Custodians mend it** in three weeks, by a schedule nobody else has read. They never harm it.
+- **Fights that belong to the story leave it alone**, and so do attacks on our base: we have none.
+- **`main` can go online at any moment.** So nothing can break a blade until the last task, `BAL.blade.hits`, which stays 0 until every screen is there.
+- Rules in `src/core` without drawing; numbers in `src/content/balance.ts`; a change of the saved data raises `VERSION`.
+- New texts are silent until they are recorded. Do not change existing texts: their recordings are found by the exact words.
+
+### Out of scope
+- The battles on a hex grid. There the blade stands on the map, has to be held, and the enemy can call more of its own with it: that goes into `docs/BATTLES.md` for #14, #16 and #17.
+- Going on to gates without an address: the tasks `near.*` in this plan.
+- Written situations about the blade, sound of its own, recordings.
+- Antiphon (#22). It stands beside a gate of the Coda and will use the blade there.
+
+### Slice acceptance criteria
+- [ ] A team whose call blade is broken gets home in each of the three ways, and always has at least one.
+- [ ] The player can see that a blade is in danger before it breaks, and that it is broken before sending a team there.
+- [ ] `node tools/sim.ts 40 steady standard` finishes, with 1 to 3 broken blades a campaign.
+- [ ] Slice audit is complete with findings resolved or tracked.
+"""
+
+[[slice.task]]
+key = "blade.state"
+type = "feat"
+scope = "core"
+title = "remember whether the call blade of a planet is whole"
+risk = "medium"
+body = """
+### What to build
+The state of the call blade and four small functions, in a new `src/core/blade.ts`. Files: `src/core/blade.ts`, `src/core/types.ts` (`Planet`), `src/core/game.ts` (`VERSION`, `upgrade`), `src/content/balance.ts`, `test/blade.test.ts`.
+
+Nothing breaks a blade yet, and nothing looks at it. Out of scope: fights, going home, screens.
+
+### Value
+Everything else in this slice asks these functions. The saved game can hold a broken blade.
+
+### Program design
+```ts
+// src/core/types.ts, in Planet
+/** The call blade is broken until this moment, in seconds since the start. Left out: it is whole. */ blade?: number;
+
+// src/content/balance.ts, in BAL
+/** The call blade. mend: weeks until a Custodian has put it right. hits: how much it takes in a fight, 0 = nothing goes for it. strain: for everybody, when they wait. waitMost: seconds. */
+blade: { mend: 3, hits: 0, strain: 1, waitMost: 180 },
+
+// src/core/blade.ts
+/** Every gate but ours has one. */
+export const hasBlade = (w: World): boolean => w.kind === 'world';
+/** One of us lives beside this gate and looks after it. */
+export const kept = (w: World, planet: number): boolean => w.station === 1 && planet === 0;
+export const bladeOut = (s: GameState, w: World, planet: number): boolean;
+/** Seconds until it is whole again. 0 when it is. */
+export const bladeBack = (s: GameState, w: World, planet: number): number;
+export function breakBlade(s: GameState, w: World, planet: number): void;   // planet.blade = now(s) + weeks(BAL.blade.mend); does nothing where it is kept
+export function mendBlade(w: World, planet: number): void;                  // removes the field
+```
+`now` and `weeks` are in `src/core/time.ts`. `VERSION` becomes the next free number (8 today), with a step in `upgrade()` that only raises the version: a planet without the field has a whole blade.
+
+### Test plan
+`test/blade.test.ts`, plain rules, no browser:
+- a new game: `bladeOut` is false for every planet of every system, and for home
+- `breakBlade(s, w, 0)`: `bladeOut` true, `bladeBack` equals `weeks(3)`; planet 1 of the same system is still whole
+- after `skip(s, weeks(3))` (`test/helpers.ts`): whole again
+- `w.station = 1`: `breakBlade` on planet 0 does nothing; on planet 1 it does
+- a save of version 7 loads: `upgrade(s)` is true and the version is the new one
+- `JSON.parse(JSON.stringify(s))` keeps a broken blade
+- Commands: `npm run typecheck && npm test`
+
+### Proof
+No visible change: nothing uses it yet. Paste the output of `npx vitest run test/blade.test.ts`.
+"""
+acceptance = [
+  "`npx vitest run test/blade.test.ts` passes, with the six cases of the test plan",
+  "A saved game of version 7 loads",
+  "`node tools/sim.ts 40 steady standard` prints the same as before the change",
+]
+
+[[slice.task]]
+key = "blade.home"
+type = "feat"
+scope = "core"
+title = "ask for a way out when the call blade is broken"
+risk = "medium"
+blocked_by = ["blade.state"]
+body = """
+### What to build
+A team that wants to leave a planet whose call blade is broken stops at the shut gate, and the player chooses one of three ways out. Files: `src/core/field.ts` (`leave`, `finish`, new `waysOut` and `openGate`), `src/core/types.ts` (`Expedition`), `src/core/game.ts` (`Command`, `run`), `test/blade.test.ts`.
+
+Nothing breaks a blade in play yet, so no player can get here. Out of scope: screens, fights.
+
+### Value
+The blade means something: without it there is no way to open the gate from there. And nobody is ever stuck for good.
+
+### Program design
+```ts
+// types.ts, Expedition
+step: 'scene' | 'clash' | 'between' | 'gate' | 'shut' | 'over';   // shut: the call blade is broken, how do we get out?
+/** Somebody has already tried to mend the blade here. */ tried?: true;
+/** The gate has been opened for them. */ opened?: true;
+
+// game.ts, Command
+| { do: 'open_gate'; how: 'mend' | 'home' | 'wait'; lead?: string }
+
+// field.ts
+export interface WayOut { how: 'mend' | 'home' | 'wait'; reply: Reply; /** Who could mend it, best first. */ who?: Odds[]; /** Seconds the base needs. */ wait?: number }
+export function waysOut(s: GameState): WayOut[];
+export function openGate(s: GameState, how: WayOut['how'], lead?: string): Reply;
+```
+**Where it stops.** At the start of `leave`: when somebody can stand, `!f.opened`, and `bladeOut(...)`, set `f.routed = routed`, `f.step = 'shut'` and return. `finish` skips the choice to go on while the blade is out. `goHome` stays as it is: when nobody can stand, they are fetched, as now.
+
+| way | when | what it does |
+|---|---|---|
+| mend | once per place, and not when they were driven back ("They are still standing round it.") | a check on `craft`, `diff: 0`, tags `tech` and `lattice`, with `leads` and `rollBand` from `checks.ts`. Triumph or success: `mendBlade`, then `finish`, so going on is possible again. Setback: it works this once (`opened`), stays broken, and the leader gets 1 strain. Failure: 1 strain, and the other two ways are left |
+| home | a gate window is charged | `s.openings--`, Echo as for a Quiet activation, `s.stats.openings++`, `opened`, then `leave` |
+| wait | no window is charged | everybody `BAL.blade.strain`; `s.owed += Math.min(nextWindow(s), BAL.blade.waitMost)`; `s.charge = 0`; Echo and the rest as "home" |
+
+People who are down get weaker: mend and wait each add one to `f.down[id]`, as pressing on does. Clear `tried` and `opened` in `goOn`.
+
+### Test plan
+In `test/blade.test.ts`, with the helper `atGate` copied from `test/onward.test.ts` and `breakBlade` called by hand:
+- `come_home` with a broken blade: `step` is `'shut'`, nobody is home yet; with a whole one: unchanged
+- home: one window less, then the report; refused without a window
+- wait: refused while a window is charged; without one everybody gets 1 strain, `owed` grows by at most 180, `charge` is 0, then the report; also when the reactor gives no windows at all
+- mend with a forced success (try seeds until the band fits): the blade is whole and the team may go on; setback: home, still broken; failure: `mend` is refused after it, another way is open
+- driven back: `mend` is refused
+- for 200 seeds with a random team, and any number of windows: at least one way has `reply.ok`
+- somebody is down: their `f.down` rises by one with mend and wait, not with home
+- nobody can stand: the trip ends without the question
+- Commands: `npm run typecheck && npm test`
+
+### Proof
+No screen yet. Paste the output of `npx vitest run test/blade.test.ts`.
+"""
+acceptance = [
+  "`npx vitest run test/blade.test.ts` passes, including the case with 200 seeds",
+  "`npx vitest run test/onward.test.ts` passes without changes",
+  "`node tools/sim.ts 40 steady standard` prints the same as before the change",
+]
+
+[[slice.task]]
+key = "blade.fight"
+type = "feat"
+scope = "core"
+title = "let enemies go for the call blade"
+risk = "medium"
+blocked_by = ["blade.home"]
+body = """
+### What to build
+In a fight on a planet some enemies go for the call blade. Files: `src/core/clash.ts` (`newClash`, `fight`), `src/core/field.ts` (`fieldChoose`, `fieldFight`), `src/core/defs.ts` and `src/core/types.ts` (`FoeDef`, `Clash`), `src/content/foes.ts`, `test/blade.test.ts` (one more than the usual five, each with a line or two).
+
+It stays switched off: `BAL.blade.hits` is 0. The task "break call blades in play" switches it on.
+
+### Value
+The blade has to be defended. That gives "Hold the perimeter" a reason.
+
+### Program design
+```ts
+// FoeDef
+/** Goes for the call blade: to keep us here, for its metal, or for its light. */ blade?: true;
+// Clash
+/** What the call blade can still take. Left out: nobody goes for it. */ blade?: number;
+// ClashOptions
+/** How much the call blade takes. 0: it is out of this. */ blade?: number;
+```
+`blade: true` for `bailiffs`, `removal_men`, `serjeant`, `night_guard`, `salvors`, `lamp_eaters`, `grazer_bull`. Never for `jack` and `jack_shift`: Custodians look after it.
+
+`fieldChoose` passes `blade: BAL.blade.hits`, or 0 when: the scene is part of the story (`f.run.episode`), one of us lives there (see `blade.ts`), or the blade is already out. `raidClash` in `week.ts` passes nothing.
+
+In `fight`, after the band is known, for every tactic except `hold`: a setback takes 1, a failure takes 2. Say so as a change with kind `'blade'`: "The call blade is hit", or at 0 "The call blade is broken. Nobody opens this gate from here". A fight that ends as `driven` or `lost` breaks it as well. `fieldFight` then calls `breakBlade`.
+
+### Test plan
+In `test/blade.test.ts`, with `blade: 2` handed to `newClash`:
+- failure with `flank`: 2 -> 0, the blade of that planet is out; setback: 2 -> 1; success: 2
+- failure with `hold`: stays 2
+- `driven`: out
+- against `jack`, in a raid, in a story scene, beside an outpost: `c.blade` is undefined
+- `forecast` gives the same number with and without a blade
+- with `BAL.blade.hits` at 0 no fight has a blade
+- Commands: `npm run typecheck && npm test`
+
+### Proof
+Switched off, so nothing to see. Paste the output of `npx vitest run test/blade.test.ts`.
+"""
+acceptance = [
+  "`npx vitest run test/blade.test.ts` passes, with the cases of the test plan",
+  "`BAL.blade.hits` is still 0, and `node tools/sim.ts 40 steady standard` prints the same as before the change",
+]
+
+[[slice.task]]
+key = "blade.screen"
+type = "feat"
+scope = "ui"
+title = "show the three ways out at a shut gate"
+risk = "low"
+blocked_by = ["blade.home"]
+body = """
+### What to build
+The screen for `f.step === 'shut'`. Files: new `src/ui/blade.tsx`, `src/ui/scene.tsx` (one line in the field screen, beside `AtGate`), `src/ui/stage.ts` (`onAct`: `open_gate` moves the camera and the people the way `come_home` does), `src/ui/onward.css` if it needs anything.
+
+Out of scope: rules, the fight screen, the look of the blade on the planet.
+
+### Value
+The player understands why the team cannot leave, and what each way out costs, before choosing.
+
+### Program design
+```tsx
+export function ShutGate({ s, f }: { s: GameState; f: Expedition })   // same frame as AtGate in onward.tsx: header, Haul, Team
+// waysOut(s) gives the rows. Each row: name, what it costs, and the reason when it is not possible.
+// act({ do: 'open_gate', how, lead })
+```
+Title: "The gate stays shut". Text: "The call blade is broken. Without it nobody opens this gate from here."
+
+| row | label | second line |
+|---|---|---|
+| mend | Mend the blade | the chance, with the face of who leads; press the face for somebody else, as in `Tactics` in `fight.tsx`. "Once. If it fails, they are shaken." |
+| home | Have the base open the gate | "Takes a charged gate window" |
+| wait | Wait for the reactor | "Takes {span(wait)}. Everybody gets more tired." |
+
+Somebody is down: say that waiting makes it worse, with the odds from `survival(s, c, 1)`. Rows that are not possible stay visible, with the reason, as buttons do elsewhere (`no=`). Keys 1, 2 and 3; Enter is the first way that is possible, except `mend`. Follow `docs/WRITING.md` for the words: plain, no jargon.
+
+### Test plan
+- every row of `waysOut` is on the screen; a row with `reply.ok === false` shows its `why` and does nothing
+- after `home` the report opens; after a mended blade the team is at the gate, or on its way home
+- keyboard: 1, 2, 3, Enter; the focus is visible
+- no sideways scroll at 390 px wide
+- Commands: `npm run typecheck && npm test && node tools/check-content.ts`
+
+### Proof
+Screen: the shut gate with all three rows, once with a charged window and once without.
+Capture: start `npm run dev`, open the page, and in the console `__c.begin(11,3)`, empty `s.queue`, `__c.openWorld(i)` for a system next to Earth, `__c.act({do:'launch', ...__c.ui.plan})`. That much was tried. Then set `s.field.step = 'shut'`, give `s.worlds[s.field.world].planets[s.field.planet].blade` a moment far ahead, and call `__c.set({})`. `tools/shoot.mjs` makes the picture.
+Fallback: when no browser runs, paste the output of the tests and one line with the reason.
+"""
+acceptance = [
+  "The screen shows mend, home and wait with their cost, and the reason for each one that is not possible",
+  "Each of the three can be chosen with the mouse and with the keys 1, 2 and 3",
+  "`npm run typecheck && npm test` passes",
+]
+
+[[slice.task]]
+key = "blade.score"
+type = "feat"
+scope = "ui"
+title = "show in a fight how the call blade is doing"
+risk = "low"
+blocked_by = ["blade.fight"]
+body = """
+### What to build
+The fight screen shows what the call blade can still take, and which tactic keeps it safe. Files: `src/ui/fight.tsx` (`Score`, `Tactics`), `src/ui/icons.tsx` (one icon, a single curved blade), `src/ui/style.css`.
+
+Out of scope: rules, attacks on the base (there is no blade there).
+
+### Value
+The player sees the danger before it is too late, and can choose to protect the blade.
+
+### Program design
+In `Score`, only when `c.blade !== undefined`, beside "Their resolve" and "Rounds left":
+```tsx
+<span class="blade">Call blade <Dots n={c.blade} of={BAL.blade.hits} class="blade" /></span>
+```
+At 0 it says "Call blade broken". Tip: "They are after the blade that opens the gate. A setback damages it, a failure breaks it. Hold the perimeter keeps it safe."
+
+In `Tactics`, only when `c.blade`: the line of what a failure costs gets "and the call blade breaks" for every tactic but `hold`; `hold` gets "The call blade is safe". Colour is never the only sign. Changes with kind `'blade'` get the new icon in `Changes`.
+
+### Test plan
+- a fight without `c.blade` looks exactly as before
+- 2, 1 and 0 each show, with words
+- the line under `hold` differs from the others
+- it fits at 390 px wide, and with large text
+- Commands: `npm run typecheck && npm test`
+
+### Proof
+Screen: a fight with a blade at 2, at 1 and broken.
+Capture: `npm run dev`; land as in the task "show the three ways out at a shut gate"; then start a fight from a scene, or set `s.field.clash` with `newClash(s, 'bailiffs', { danger: 1, blade: 2 })` from `/src/core/clash.ts`, `s.field.step = 'clash'` and `__c.set({})`.
+Fallback: when no browser runs, paste the output of the tests and one line with the reason.
+"""
+acceptance = [
+  "A fight with a call blade shows what it can still take, in dots and in words",
+  "Hold the perimeter says that the blade is safe; the other tactics say that a failure breaks it",
+  "A fight without a call blade looks as before",
+]
+
+[[slice.task]]
+key = "blade.known"
+type = "feat"
+scope = "ui"
+title = "say on the map and in the help what the call blade is and where it is broken"
+risk = "low"
+blocked_by = ["blade.home"]
+body = """
+### What to build
+Three places that tell the player about the call blade. Files: `src/ui/map.tsx` (`SystemPanel`), `src/ui/menu.tsx` (the word list), `src/ui/address.tsx` (the hint about signals and addresses).
+
+Out of scope: the picture on the planet, advice from Haverkamp, spoken texts.
+
+### Value
+Nobody walks into a shut gate without having been told. And the player learns why only Earth calculates addresses.
+
+### Program design
+- **Planner.** When `bladeOut(s, w, plan.planet)`: a line above the button that sends the team: "The call blade there is broken, for another {span(bladeBack(...))}. The way home costs a gate window, a repair, or time." The team may still go.
+- **Word list**, in the group with "Gate": `Call blade`: "One blade that stands apart from every gate but ours. With it a team opens the gate from the other side. Some enemies go for it. Where we have an outpost it is looked after." Also found under: controller, way home, open the gate.
+- **Research screen**, the hint in `address.tsx`: add one sentence at the end: "Only we have to: every other gate has a call blade that does it by itself." Leave the rest of the hint as it is.
+
+Check in `tools/voice` and `docs/VOICES.md` whether a text you touch is spoken. If it is, put the new sentence in an element of its own.
+
+### Test plan
+- planner with a broken blade: the line is there, and the button still works; whole: no line; another planet of the same system: no line
+- the word list finds "controller"
+- Commands: `npm run typecheck && npm test && node tools/check-content.ts` (0 errors, 4 known warnings)
+
+### Proof
+Screen: the planner of a system with a broken blade, and the entry in the word list.
+Capture: `npm run dev`; `__c.begin(11,3)`, empty `s.queue`, set `planets[0].blade` of a system next to Earth to a moment far ahead, `__c.openWorld(i)`.
+Fallback: when no browser runs, paste the output of the tests and one line with the reason.
+"""
+acceptance = [
+  "The planner says that a blade is broken and for how long, and the team can still be sent",
+  "The word list has Call blade, and finds it under controller",
+  "The research screen says that only Earth has to calculate addresses",
+]
+
+[[slice.task]]
+key = "blade.bots"
+type = "feat"
+scope = "tools"
+title = "teach the bots to leave through a shut gate"
+risk = "low"
+blocked_by = ["blade.fight"]
+body = """
+### What to build
+The bots that play whole campaigns answer the question at a shut gate, and the report counts it. Files: `tools/bot.ts` (`field`, new `wayOut`), `tools/sim.ts` (`Row`, the report), `test/blade.test.ts`.
+
+Out of scope: numbers in `balance.ts`.
+
+### Value
+Without this every campaign with a broken blade would crash, in the tests too (`test/campaign-*.test.ts`). With it we can see what the blade does to the game.
+
+### Program design
+```ts
+/** Out through a shut gate. A window when there is one to spare, a repair when the odds are good, and otherwise patience. */
+function wayOut(s: GameState, style: Style, r: () => number): Command
+```
+`random` takes any way that is possible. The others: mend from 65% on, or from 50% when nobody is down and no window is charged; else home; else wait. In `field`: `if (f.step === 'shut') { act(wayOut(s, style, r)); return; }`, before the last lines, which expect a scene.
+
+The report gets one line after "fights": `blades    N broken a campaign   mended N   opened from home N   waited N`.
+
+### Test plan
+- break the blade of the planet where the team stands every time it lands (in the test), and play seeds 1 to 5 with each of the three styles: each campaign ends, none throws
+- a normal run: the line says 0 broken
+- Commands: `npm test`, `node tools/sim.ts 40 steady standard`
+
+### Proof
+Paste the report of `node tools/sim.ts 40 steady standard`, and the output of `npx vitest run test/blade.test.ts`.
+"""
+acceptance = [
+  "Fifteen campaigns in which every blade is broken end without an error",
+  "`node tools/sim.ts 40 steady standard` prints the line about blades, and is otherwise the same as before",
+]
+
+[[slice.task]]
+key = "blade.model"
+type = "feat"
+scope = "art"
+title = "sculpt the call blade"
+risk = "low"
+body = """
+### What to build
+Two models in `tools/art/models/gate.ts`: `call_blade` and `call_blade_out` (broken). Nothing shows them yet, except the viewer.
+
+Out of scope: placing them, light that moves.
+
+### Value
+The thing the whole slice is about has a shape of its own, that nobody takes for something from a film.
+
+### Program design
+It is a blade of the same wheel, so use what is there. This was tried in a sketch, and it reads well:
+```ts
+// one blade of the wheel, standing on its tail, tip up, leaning towards the gate on its +x side
+const call = (c: Cast, from = -1, to = 2, rough = 0): Shape =>
+  turn(move(turn(move(wheel(c, [0], from, to, rough), 0, -OPENING.y, 0), 0, 0, 90), 0.44, 0.2, 0), 0, 0, -9);
+```
+About 0.5 high where the wheel is 0.9. The lowest fifth is in the ground, with broken rock round its foot (`shard`). Finish: `sheen()`.
+
+`call_blade_out`: the same blade broken through at about 0.56 (`from`, `to` and `rough` make a torn end), with the piece on the ground beside it. It has **no light at all**: `wheel` always adds its line and its lens, so give it a way to leave them out. In the sketch the light of the big wheel looked torn at the tip; the fatter line of `small` should not.
+
+- At most 1000 triangles each, origin on the ground, front towards +z, as the gate.
+- **Not** a panel, a pedestal, a bowl or a table. No symbols, no buttons, no crystals, nothing red.
+
+Export the height at which a hand would touch it in `src/view/gate-shape.ts` when that helps the next task.
+
+### Test plan
+- `npm run build` builds the models; the build prints their triangles: at most 1000
+- in the viewer: from the front, from the side and from above it reads as one blade of that gate
+- Commands: `npm run typecheck && npm test && npm run build`
+
+### Proof
+A picture of both models beside `gate_small`: `node tools/shoot.mjs --size=1000x600 out.png '/dev/view.html?shot&models=call_blade*'` (see `docs/ART.md`), and the triangles.
+Fallback: when no browser runs, paste the output of the build and one line with the reason.
+"""
+acceptance = [
+  "`call_blade` and `call_blade_out` are in the build, with at most 1000 triangles each",
+  "The picture shows one curved blade of the same metal as the gate, without panel, symbols or buttons",
+]
+
+[[slice.task]]
+key = "blade.place"
+type = "feat"
+scope = "view"
+title = "stand the call blade beside every gate on a planet"
+risk = "low"
+blocked_by = ["blade.model", "#64"]
+body = """
+### What to build
+Every planet shows the call blade near its gate. Files: `src/view/diorama.ts` (`Diorama`, `compose`), `src/view/landing.ts` (`build`), `src/view/floor.ts` when people would walk through it, `test/picture.test.ts`.
+
+Not at home: our gate never had one (`homeTile`). Out of scope: broken blades, light, the star map (too small to see there).
+
+### Value
+The player sees at every gate the thing that opens it.
+
+### Program design
+```ts
+export interface Diorama { /* ... */ gate: Placed; /** One blade that stands apart. Not at home. */ blade?: Placed; }
+```
+Choose its place **after** everything else and without calling the random numbers of `compose` (`r()`): use a `maker` of its own, from `look.seed`. Otherwise every planet in every running game looks different. Try spots at 0.17 to 0.26 from the gate, in front of it and to a side, on flat ground, free of props and not in the first four `spots` where people stand; take the flattest. When none is free, take the one with the least in the way. It leans towards the gate, and has the scale of the gate (`gs`).
+
+`landing.ts`: `if (art.blade) put(art.blade, piece.at, 0)`, next to the gate.
+
+### Test plan
+In `test/picture.test.ts`, for all biomes and 40 seeds each:
+- `compose` gives the same `tile`, `props`, `gate`, `lights` and `spots` as before the change (compare with a snapshot made on `main`)
+- the blade is 0.17 to 0.26 from the gate, on the tile, and at least 0.05 from every prop, in at least 95% of the cases
+- `homeTile()` has none
+- `node tools/checks/floor.mjs` as before
+- Commands: `npm run typecheck && npm test`
+
+### Proof
+Pictures of three planets of different kinds by day, with the blade in view: `node tools/shoot.mjs --size=1000x600 out.png '/dev/view.html?shot&biome=lantern'` (see `docs/ART.md`), or a landing in the game.
+Fallback: when no browser runs, paste the output of the tests and one line with the reason.
+"""
+acceptance = [
+  "`npx vitest run test/picture.test.ts` passes: the blade has a free place, and nothing else on any planet has moved",
+  "Our own gate has no call blade",
+]
+
+[[slice.task]]
+key = "blade.glow"
+type = "feat"
+scope = "view"
+title = "light the call blade when it opens the gate, and show a broken one"
+risk = "low"
+blocked_by = ["blade.place", "blade.screen"]
+body = """
+### What to build
+The call blade shows what it does. Files: `src/view/landing.ts` (`Ground`, `show`, `ring`, `tick`), `src/ui/stage.ts` (`land`, `homeward`, `onwards`), `src/view/surface.ts` when the light needs it.
+
+- Whole: its line of light is dim. When the team opens the gate from there, to go home or to go on, light climbs the blade in seven steps, with the bells of the address, and only then does the water rise.
+- Broken: `call_blade_out` stands there instead, dark. When the base opens the gate from home, the water rises without it.
+
+Out of scope: sound of its own, people who walk up to it.
+
+### Value
+Everybody can see that the blade opens the gate, and that a broken one does not.
+
+### Program design
+```ts
+export interface Ground { /* ... */ /** The call blade is broken. */ mute?: boolean }
+/** Light climbs the call blade: 0 dark, 1 to the tip. Follows the bells of the address. */
+call(part: number): void
+```
+`rhythm(signs)` in `stage.ts` has the moments of the bells. #64 keeps the gate dark until its address is complete: use what it made for that, and do not add a second clock. `mute` is part of the key in `show`, so a blade that breaks during a visit changes at once. In calm mode (`settings.calm`) the light comes on in one step.
+
+### Test plan
+- `ground.mute` picks the broken model; a change of it alone builds the planet again
+- `call(0)`, `call(3 / 7)` and `call(1)` give a light that rises, never above 1
+- going home with a whole blade: the blade is lit to the tip before the water moves
+- going home with `opened` from the base: the blade stays dark
+- Commands: `npm run typecheck && npm test`
+
+### Proof
+Three pictures of one planet: whole at rest, halfway through the call, and broken. Land as in the task "show the three ways out at a shut gate".
+Fallback: when no browser runs, paste the output of the tests and one line with the reason.
+"""
+acceptance = [
+  "Light climbs the blade with the symbols of the address, and the water rises after the last one",
+  "A broken blade is dark and looks broken",
+  "`npm run typecheck && npm test` passes",
+]
+
+[[slice.task]]
+key = "blade.on"
+type = "feat"
+scope = "core"
+title = "break call blades in play"
+risk = "medium"
+blocked_by = ["blade.fight", "blade.screen", "blade.score", "blade.known", "blade.bots", "blade.glow"]
+body = """
+### What to build
+Switch it on: `BAL.blade.hits` from 0 to 2 in `src/content/balance.ts`, and set the numbers of `BAL.blade` so that it matters without ruining a campaign. Files: `src/content/balance.ts`, `test/blade.test.ts`. Change `clash.ts` only when the numbers alone cannot do it.
+
+This is the moment at which players meet the blade.
+
+### Value
+From here on it has to be defended.
+
+### Program design
+No interface changes. What the bots should show, over 40 campaigns each (before this plan: 7.3 fights a campaign and 93% won, 0.1 people lost, 83% `rounds` and 18% `high_water`, for `steady standard`):
+
+| | target |
+|---|---|
+| broken blades a campaign, `steady standard` | 1 to 3 |
+| the same, `eager standard` | 2 to 5 |
+| fights won | at most 3 points lower |
+| people lost a campaign | at most 0.3 more |
+| weeks, endings | about the same |
+
+Turn the numbers in this order: `hits` (1 or 2), then which enemies go for it (`foes.ts`), then `mend`.
+
+### Test plan
+- `node tools/sim.ts 40 steady standard`, `40 eager standard`, `40 steady hard`: within the targets
+- all campaign tests pass, for all three styles
+- `node tools/soak.mjs` for seeds 5 and 9 without errors
+- in the test: with the numbers as they are, a fight with wardens on a planet has a blade, one with a Custodian has none
+- Commands: `npm run typecheck && npm test && node tools/check-content.ts && npm run build`
+
+### Proof
+Paste the three reports, next to the same three from before the change. One picture of a real fight with the blade in danger, reached by playing.
+Fallback: when no browser runs, the reports are enough, with one line that gives the reason.
+"""
+acceptance = [
+  "`node tools/sim.ts 40 steady standard` shows 1 to 3 broken blades a campaign, and at most 0.3 more people lost than before",
+  "`npm test` passes, with the campaigns of all three styles",
+  "`npm run build` passes",
+]
+
+[[slice.task]]
+key = "blade.docs"
+type = "docs"
+title = "describe the call blade"
+role = "docs"
+blocked_by = ["blade.state", "blade.home", "blade.fight", "blade.screen", "blade.score", "blade.known", "blade.bots", "blade.model", "blade.place", "blade.glow", "blade.on"]
+body = """
+### What to build
+Update the documents that this slice changes. This project has no Codex or Manual: its documents are in `docs/`.
+- `docs/DESIGN.md`: a section "The call blade" after "From gate to gate": who has one, what breaks it, the three ways out with their cost, outposts, Custodians, the numbers. Correct "From gate to gate" and "Addresses" where they now say too much.
+- `docs/STORY.md`: the row **call blade** in "Words the player sees", and two sentences under Carillon Base: ours never had one, the rock was whole, nobody knows why. In the Coda they are of pale metal, like the gates there.
+- `docs/BATTLES.md`: in a battle the blade stands on the map near the gate and has to be held; an enemy who holds it can call more of its own; the numbers of today's fights are the start.
+- `docs/ART.md`: the two models, and that it is never a panel with symbols.
+
+Do not document what the slice does not change.
+
+### Value
+Whoever writes the next text, picture or battle knows what the blade is.
+
+### Program design
+Documentation only. No code or interface changes.
+
+### Test plan
+- each number in the text is the one in `src/content/balance.ts`
+- each function that the text names exists
+- `node tools/check-content.ts` ends with 0 errors
+- no tests on wording
+
+### Proof
+List the documents that changed, and paste the last line of `node tools/check-content.ts`.
+"""
+acceptance = [
+  "The four documents describe the call blade as it works in the code",
+  "`node tools/check-content.ts` ends with 0 errors",
+]
+
+[[slice.task]]
+key = "blade.audit"
+type = "refactor"
+title = "audit the call blade"
+blocked_by = ["blade.docs", "blade.state", "blade.home", "blade.fight", "blade.screen", "blade.score", "blade.known", "blade.bots", "blade.model", "blade.place", "blade.glow", "blade.on"]
+body = """
+### What to build
+Audit the finished slice and repair small things. Larger ones become tickets of their own, and the slice stays open until they are settled.
+
+### Value
+The blade fits the rest of the game, and nobody can get stuck.
+
+### Program design
+No interface changes unless a small repair needs one. Look at:
+- one source of truth: only `src/core/blade.ts` decides whether a blade is out
+- no way to be stuck: every place that sets `f.step`, with a broken blade and 0 windows
+- old saves: a game of version 7 in the middle of a mission, a fight and a stop at a gate
+- double code between `blade.tsx`, `onward.tsx` and `fight.tsx`
+- tests that check behaviour, not words
+- the rules of `AGENTS.md`: our own invention, nothing of a famous gate series
+- the documents of the docs task against the code
+
+### Test plan
+Run `npm run typecheck && npm test && node tools/check-content.ts && npm run build && sh tools/checks/smoke.sh`. Play one campaign with `node tools/soak.mjs`.
+
+### Proof
+List what was found, what was repaired and which tickets were made. Nothing visible changes otherwise.
+"""
+acceptance = [
+  "The audit is complete and its findings are repaired or have a ticket",
+  "`npm run typecheck && npm test && node tools/check-content.ts && npm run build` passes",
+]
+
+# ---- from another gate, no computer is needed -----------------------------------------------------------------------------------------
+
+[[task]]
+key = "near.rules"
+type = "feat"
+scope = "core"
+title = "let a call blade reach the gates near it without an address"
+risk = "medium"
+blocked_by = ["blade.fight"]
+body = """
+### What to build
+A team at another gate can go on to a neighbouring system that we hear but have no address for (`know === 1`). Files: `src/core/field.ts` (new `nearby`; `onReply`, `goOn`), `src/core/address.ts` (new `learned`), `test/onward.test.ts`.
+
+`onward(s)` stays as it is, so no screen offers this yet: the task "offer the gates near by" does. Out of scope: screens, bots.
+
+### Value
+The owner: only Earth has a computer, so only there an address has to be calculated. This makes that true: a call blade knows the gates round it. It gives a reason to go on from the edge of the map, into something nobody has looked at, instead of paying Research.
+
+### Program design
+```ts
+// field.ts
+/** Gates that the call blade here knows although we have no address for them: signals in the six hexagons round this system. */
+export function nearby(s: GameState): Place[]
+// address.ts
+/** This address is known now, however we came by it. Takes it out of the computer. */
+export function learned(s: GameState, w: World): void
+```
+- `neighbours(w.i)` in `src/core/hex.ts`; only `kind === 'world'`, `know === 1`, not `silent`, not `withheld`, `connects`, and only their first planet. None when the blade here is out.
+- `closed` refuses `know < 2` with "We have no address for that signal". `onReply` lets it pass when the place is in `nearby(s)`. Launching from Earth keeps refusing.
+- `goOn` to such a place first calls `learned`: `know = 2`, the hearing of its neighbours as in `calculate`, out of `s.computer.list`, `s.computer.points` removed. Use it in `calculate` too, so that there is one way to learn an address.
+- Price, strain and Echo as for any other stop.
+- In the Coda it works the same between its own systems. Never from one galaxy to the other.
+
+### Test plan
+- at a gate next to a signal: `nearby` has it, `onward` does not; `launchReply` still refuses
+- `go_on` to it: ok, `know` is 2 on arrival and 3 after the mission; its neighbours are heard
+- the computer was working on it: it is out of the line, and the next one goes on
+- two hexagons away, silent, withheld, the other galaxy, blade out: refused
+- the tests that are there pass unchanged
+- Commands: `npm run typecheck && npm test`
+
+### Proof
+No screen offers it yet. Paste the output of `npx vitest run test/onward.test.ts test/address.test.ts`.
+"""
+acceptance = [
+  "`npx vitest run test/onward.test.ts test/address.test.ts` passes, with the cases of the test plan",
+  "`node tools/sim.ts 40 steady standard` prints the same as before the change",
+]
+
+[[task]]
+key = "near.bots"
+type = "feat"
+scope = "tools"
+title = "let the bots go on to a gate nobody has looked at"
+risk = "low"
+blocked_by = ["near.rules", "blade.bots"]
+body = """
+### What to build
+The bots sometimes use `nearby`, so that we see what it does to the game. Files: `tools/bot.ts` (`farther`), `tools/sim.ts` (one number in the line "journeys").
+
+Out of scope: numbers in `balance.ts`.
+
+### Value
+Going to a place without an address saves Research. Before players get it we want to know how much.
+
+### Program design
+A player does not know the danger or the kind of planet there, so a bot may not look at them either: judge every such place as danger "one more than here", with `rough` of an ordinary planet. `steady` goes when the team is whole, has at most 1 strain and nobody at home could go; `eager` up to 2 strain; `random` any.
+
+"journeys" gets: `to a gate without an address N times a campaign`.
+
+### Test plan
+- the campaign tests pass for all three styles
+- `node tools/sim.ts 40 steady standard` before and after. Report: addresses calculated, topics finished, worlds, people lost
+- when topics finished rise by more than 2, or people lost by more than 0.3: write it in the change and in #65; do not change the balance here
+- Commands: `npm test`, `node tools/sim.ts 40 steady standard`, `node tools/sim.ts 40 eager standard`
+
+### Proof
+Paste the reports from before and after.
+"""
+acceptance = [
+  "`node tools/sim.ts 40 steady standard` shows how often a bot went on to a gate without an address",
+  "`npm test` passes, with the campaigns of all three styles",
+]
+
+[[task]]
+key = "near.screen"
+type = "feat"
+scope = "ui"
+title = "offer the gates near by when a team stands at a gate"
+risk = "low"
+blocked_by = ["near.bots", "blade.on"]
+body = """
+### What to build
+"Where to?" also lists the signals that the call blade here reaches. Files: `src/ui/onward.tsx` (`AtGate`, `Leap`, `chooseStop`), `src/ui/stage.ts` (`leapTo`), `src/core/field.ts` (`finish`: stop at the gate also when only such a place is in reach), `src/ui/onward.css`.
+
+This is the moment at which players get it.
+
+### Value
+The player can go where nobody has looked, and knows what they do not know.
+
+### Program design
+- `[...onward(s), ...nearby(s)]`, the unknown ones last. The row says "Signal 17" (the number as on the research screen), the distance, and "no address: the call blade knows the way".
+- **Give nothing away.** No name, kind of planet, danger, chance, asks, owner or feature. Where a number would stand: "unknown". The button shows no symbols before the gate is open, and `leapTo` plays no bells of that address.
+- Tip: "Nobody has looked at this. Only the gate knows what is there."
+- `AtGate`: when there is such a place: "The call blade here also knows gates that we have no address for."
+- On the way there, `calling` shows the seven symbols as they are sent, as always: now they are ours.
+
+Also correct here: the text in the Coda says that only its first gate reaches home. Whether that is a rule is a ticket of its own; do not change it.
+
+### Test plan
+- a gate beside a signal: it is in the list, with nothing about it but its number and distance; search the page for its name: not there
+- choosing it on the map works as from the list
+- after the visit it is an ordinary system with a name
+- no signal near: the screen is as before
+- with only a signal in reach the team stops at the gate, and may still go home
+- no sideways scroll at 390 px wide
+- Commands: `npm run typecheck && npm test && node tools/check-content.ts`
+
+### Proof
+Screen: "Where to?" with one ordinary system and one signal, and the same signal chosen.
+Capture: `npm run dev`, land on a system at the edge of what we know (see the task "show the three ways out at a shut gate"), play to the gate.
+Fallback: when no browser runs, paste the output of the tests and one line with the reason.
+"""
+acceptance = [
+  "A signal next to the gate where the team stands can be chosen, and the screen tells nothing about it that we do not know",
+  "Without such a signal the screen is as before",
+  "`npm run typecheck && npm test` passes",
+]
