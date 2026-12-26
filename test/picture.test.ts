@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { gone, Piece } from '../src/view/figures.ts';
 import { frames } from '../src/view/frames.ts';
 import { Floor } from '../src/view/life-ground.ts';
+import { loadMoves } from '../src/view/moves.ts';
+import { surfaceMaterial } from '../src/view/surface.ts';
 
 /** A floor like that of a planet with things standing about, the same one as in tools/checks/floor.mjs. */
 function floor(seed: number): { f: Floor; r: () => number } {
@@ -38,5 +43,56 @@ describe('the picture', () => {
     for (const t of [50, 100, 150, 200, 5000]) { const now = again!; again = null; now(t); expect(again).not.toBeNull(); }
     expect(drawn).toEqual([0.05, 0.05, 0.1]);
     expect(said).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('leaving', () => {
+  beforeAll(() => loadMoves(new Blob([readFileSync('public/art/moves.bin')])));
+  /** A figure without a model: one mesh, and a skeleton that does nothing. */
+  function somebody(shared: THREE.Material): { piece: Piece; mesh: THREE.Mesh; body: THREE.Group } {
+    const body = new THREE.Group(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), shared);
+    mesh.castShadow = true; body.add(mesh); body.userData.actor = { tick: () => {}, play: () => {}, pace: () => {}, doing: 'walk' };
+    return { piece: new Piece('somebody', body, 0.5), mesh, body };
+  }
+  const worn = (mesh: THREE.Mesh) => (mesh.material as THREE.Material).userData as { uFade: { value: number }; uLeave: { value: THREE.Vector4 } };
+
+  it('takes a second', () => {
+    expect([gone(0), gone(0.5), gone(3)]).toEqual([0, 0.5, 1]);
+  });
+  it('fades without getting smaller, on a material of their own', () => {
+    const shared = surfaceMaterial({ figure: true }), { piece, mesh, body } = somebody(shared);
+    piece.leave(); piece.tick(0.25);
+    expect(mesh.material).not.toBe(shared);
+    expect(worn(mesh).uFade.value).toBe(0.25);
+    expect(mesh.castShadow).toBe(true);
+    piece.tick(0.5);
+    expect(mesh.castShadow).toBe(false);
+    piece.tick(0.5);
+    expect(body.visible).toBe(false);
+    expect(body.scale.x).toBe(0.5);
+    expect(shared.userData.uFade.value).toBe(0);
+    piece.release();
+    expect(mesh.material).toBe(shared);
+    expect(mesh.castShadow).toBe(true);
+  });
+  it('takes what they carry with them', () => {
+    const shared = surfaceMaterial({ figure: true }), { piece, mesh, body } = somebody(shared);
+    const tool = new THREE.Mesh(new THREE.BufferGeometry(), shared), other = new THREE.Mesh(new THREE.BufferGeometry(), surfaceMaterial({ figure: true }));
+    body.add(tool, other); piece.leave(); piece.tick(0.5);
+    expect(tool.material).toBe(mesh.material);
+    expect([worn(tool).uFade.value, worn(other).uFade.value]).toEqual([0.5, 0.5]);
+  });
+  it('through a door ends at its water, and is not faded on the way there', () => {
+    const { piece, mesh, body } = somebody(surfaceMaterial({ figure: true }));
+    piece.put(new THREE.Vector3(0, 0, 1), 0); piece.walk(new THREE.Vector3(0, 0, -0.4));
+    piece.leave({ at: new THREE.Vector3(), way: new THREE.Vector3(0, 0, -1) });
+    expect(worn(mesh).uLeave.value.toArray()).toEqual([0, 0, -1, 0]);
+    piece.tick(0.1);
+    expect(worn(mesh).uFade.value).toBe(0);
+    for (let i = 0; i < 100 && !piece.resting; i++) piece.tick(0.1);
+    expect(mesh.castShadow).toBe(false);
+    for (let i = 0; i < 11; i++) piece.tick(0.1);
+    expect(body.visible).toBe(false);
+    expect(body.scale.x).toBe(0.5);
   });
 });

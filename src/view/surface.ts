@@ -16,6 +16,9 @@ const list = (f: (i: (typeof info)[number]) => number) => `float[${N}](${info.ma
 const HEAD = /* glsl */ `
 uniform float uTime, uNight; uniform vec3 uSun, uSunColor; uniform highp sampler2DArray uColour, uDetail; uniform vec3 uSlot[8]; uniform vec3 uFlat; uniform float uGhost;
 varying vec3 vObj, vObjN, vTint; varying vec4 vWeights, vMore; flat varying vec4 vPal; varying vec3 vC0, vC1, vC2; varying float vAo, vGlow; varying vec4 vState;
+#ifdef FIGURE
+uniform vec4 uLeave; uniform float uFade; varying vec3 vWorld;
+#endif
 #ifdef PERSON
 varying vec4 vFace; uniform vec4 uAct; uniform sampler2D uFaces;
 #endif
@@ -30,7 +33,7 @@ export interface SurfaceOptions { /** For people: a little light of their own an
 export function surfaceMaterial(o: SurfaceOptions = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1 });
   const slot = Array.from({ length: 8 }, (_, i) => new THREE.Color(i && o.slots?.[i as 1] !== undefined ? o.slots[i as 1]! : 0xffffff));
-  const own = { uSlot: { value: slot }, uFlat: { value: new THREE.Vector3(o.scale ?? 1, o.wind ?? 1, 0) }, uGhost: { value: 0 }, uAct: { value: new THREE.Vector4() } };
+  const own = { uSlot: { value: slot }, uFlat: { value: new THREE.Vector3(o.scale ?? 1, o.wind ?? 1, 0) }, uGhost: { value: 0 }, uAct: { value: new THREE.Vector4() }, uLeave: { value: new THREE.Vector4() }, uFade: { value: 0 } };
   m.userData = own; if (o.states) m.defines = { ...m.defines, STATES: '' }; if (o.starlit) m.defines = { ...m.defines, STARLIT: '' }; if (o.figure) m.defines = { ...m.defines, FIGURE: '' }; if (o.person) m.defines = { ...m.defines, PERSON: '' };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, shared, own, { uFaces: faces });
@@ -70,12 +73,21 @@ vC0 = normalize(toView[0]); vC1 = normalize(toView[1]); vC2 = normalize(toView[2
 #endif
 float sway = aMore.y * uFlat.y; transformed.x += sway * .012 * sin(uTime * 1.3 + phase + position.y * 7.); transformed.z += sway * .009 * cos(uTime * 1.1 + phase * 1.3 + position.y * 6.);`);
     sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+#ifdef FIGURE
+  vWorld = (modelMatrix * vec4(transformed, 1.)).xyz;
+#endif
 #ifdef STATES
   mvPosition = viewMatrix * (vec4(0., lift, 0., 0.) + modelMatrix * instanceMatrix * vec4(transformed, 1.)); gl_Position = projectionMatrix * mvPosition;
 #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}
 vec3 dirt; float gRough, gMetal, vGlowEye = 0.; vec3 gNormal, gAlbedo;
 vec3 srgbIn(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
+/* somebody who is leaving: nothing past the water of the door, and ever fewer points, in a pattern that stays put on the screen so that nothing has to be sorted */
+void leaving() {
+#ifdef FIGURE
+  if (dot(uLeave.xyz, vWorld) > uLeave.w || fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < uFade) discard;
+#endif
+}
 void surface() {
   vec3 n = normalize(vObjN), a = pow(abs(n), vec3(5.)); a /= a.x + a.y + a.z;
   vec3 p = vObj * uFlat.x, dx = dFdx(p), dy = dFdy(p); vec3 col = vec3(0.), bend = vec3(0.); float rough = 0., metal = 0., sum = 0.;
@@ -104,7 +116,7 @@ void surface() {
 #endif
   gAlbedo = mix(gAlbedo, vec3(dot(gAlbedo, vec3(.3, .55, .15))) * vec3(.62, .66, .74) + .012, vState.x * .94); gAlbedo = mix(gAlbedo, vec3(.030, .042, .050) * (.6 + dot(gAlbedo, vec3(.8))), vState.y); vec3 on = normalize(n + bend * 1.7); gNormal = normalize(vC0 * on.x + vC1 * on.y + vC2 * on.z);
 }`)
-      .replace('#include <map_fragment>', 'surface(); diffuseColor.rgb = gAlbedo;')
+      .replace('#include <map_fragment>', 'leaving(); surface(); diffuseColor.rgb = gAlbedo;')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = gMetal;')
       .replace('#include <normal_fragment_maps>', 'normal = gNormal; if (!gl_FrontFacing) normal = -normal;')
@@ -131,6 +143,14 @@ totalEmissiveRadiance += vec3(vGlowEye);
   };
   m.customProgramCacheKey = () => `surface${o.states ? '-states' : ''}${o.starlit ? '-starlit' : ''}${o.figure ? '-figure' : ''}${o.person ? '-person' : ''}`;
   return m;
+}
+/** The same material with a door and a fade of its own, for one who is leaving. Everything else stays shared, so the face and the lights go on. */
+export function leavingCopy(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const copy = new THREE.MeshStandardMaterial().copy(m), own = { uLeave: { value: new THREE.Vector4() }, uFade: { value: 0 } };
+  copy.defines = { ...m.defines }; copy.userData = { ...m.userData, ...own };
+  copy.onBeforeCompile = (sh, r) => { m.onBeforeCompile(sh, r); Object.assign(sh.uniforms, own); };
+  copy.customProgramCacheKey = () => m.customProgramCacheKey();
+  return copy;
 }
 /** Depth material for shadows, so swaying things cast swaying shadows is not worth the cost: plain depth is used. */
 
