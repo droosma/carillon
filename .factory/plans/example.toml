@@ -1,26 +1,26 @@
 # A design plan: Goal > Slice > Task, or standalone Slice and Task roots.
-# Create the issues with
-#   factory plan apply .factory/plans/example.toml --dry-run
+# Show the plan to the operator, then create the work items, with
+#   factory plan render .factory/plans/example.toml
 #   factory plan apply .factory/plans/example.toml --approve <digest>
 #
 # Size minimums: a slice needs at least 4 implementation tasks (its final
-# auditor task is not counted), and a goal needs at least 4 slices. With
+# audit task is not counted), and a goal needs at least 4 slices. With
 # fewer, use standalone tasks linked with blocked_by instead of a parent.
 #
 # Every slice needs exactly one task with role = "docs". The docs task is not
 # counted toward the minimum, must be blocked_by every implementation task, and
-# the auditor must be blocked_by the docs task.
+# the audit task must be blocked_by the docs task.
 #
 # Every goal needs exactly one audit task: a [[goal.task]] blocked_by every
 # slice of the goal. It is the only task that may sit directly under a goal.
 # Plan apply labels every slice audit and goal audit task with type:audit.
 #
 # A task has a changeset by default. Set changeset = false on a task that needs
-# no changeset (docs, test, ci, chore or refactor only). The pull request of
+# no changeset (docs, test, ci, chore or refactor only). The change of
 # that task gets the no-changeset label. A feat or fix task cannot set it.
 #
 # The later slices and tasks omit their bodies to keep this example short. A
-# real plan gives every goal, slice and task the sections of its issue template.
+# real plan gives every goal, slice and task the sections of its work item template.
 
 [[goal]]
 type = "feat"
@@ -99,7 +99,7 @@ pub fn validate_signin(form: &SignInFormData) -> Result<(), SignInError>
 - Isolation: handler tests use a fake `CredentialService`.
 - Command: `cargo test -p web-app signin`
 
-### PR proof
+### Proof
 Screen: `/signin`, both the default form and the inline validation error state.
 Capture route: `<capture command for the /signin page>` run against the dev server, then upload and embed the PNG.
 Data: an empty email field and a malformed email, with the fake `CredentialService` from the test fixtures.
@@ -134,7 +134,7 @@ Credential checks stay behind the port, so handlers remain testable without a re
 - Isolation: handler tests use a fake `CredentialService`.
 - Command: `cargo test -p web-app signin`
 
-### PR proof
+### Proof
 Text output is enough. Paste the output of `cargo test -p web-app signin`, which lists the three cases and their results.
 """
 acceptance = [
@@ -165,7 +165,7 @@ No interface changes. `POST /signin` writes the `HttpOnly` cookie through the ex
 - Isolation: handler tests use a fake `CredentialService`.
 - Command: `cargo test -p web-app signin`
 
-### PR proof
+### Proof
 Text output is enough. Paste the output of `curl -i -X POST http://localhost:3000/signin` with the valid fake credentials. It must show the `Set-Cookie` header and the redirect on valid sign-in.
 """
 acceptance = [
@@ -195,7 +195,7 @@ Add the error message to the form template context. The password field is always
 - The response body never contains the submitted password.
 - Command: `cargo test -p web-app signin`
 
-### PR proof
+### Proof
 Screen: `/signin`, the inline error state with the email still filled.
 Capture route: `<capture command for the /signin page>` run against the dev server, then upload and embed the PNG.
 Data: a malformed email in the form, with the fake `CredentialService` from the test fixtures.
@@ -227,7 +227,7 @@ Documentation only; no code or interface changes.
 ### Test plan
 Confirm the note matches the `Set-Cookie` header captured in the session task's test output.
 
-### PR proof
+### Proof
 Text output is enough. Paste the output of `factory docs check` and list the pages that changed.
 """
 acceptance = ["Session cookie behaviour is documented"]
@@ -236,14 +236,14 @@ acceptance = ["Session cookie behaviour is documented"]
 type = "refactor"
 scope = "web-app"
 key = "auth.audit"
-title = "Audit password sign-in feature"
+title = "Audit password sign-in slice"
 blocked_by = ["auth.form", "auth.credentials", "auth.session", "auth.errors", "auth.docs"]
 body = """
 ### What to build
-Audit the completed password sign-in feature and fix small findings.
+Audit the completed password sign-in slice and fix small findings.
 
 ### Value
-The feature fits the application and is ready to complete.
+The slice fits the application and is ready to complete.
 
 ### Program design
 No interface changes unless small audit fixes require cleanup. Review integration
@@ -253,12 +253,12 @@ clear, consistently named module interfaces. Check that the docs task updated ea
 ### Test plan
 Check that tests exercise real behavior rather than prose or ineffective mocks.
 Fix small findings here; create follow-up tasks for larger findings and keep the
-feature incomplete until they are resolved. Run `cargo test -p web-app`.
+slice incomplete until they are resolved. Run `cargo test -p web-app`.
 
-### PR proof
+### Proof
 Internal audit task; if no user-facing output changes, state why proof is not applicable.
 """
-acceptance = ["The feature audit is complete and its findings are resolved or tracked"]
+acceptance = ["The slice audit is complete and its findings are resolved or tracked"]
 
 [[goal.slice]]
 type = "feat"
@@ -432,7 +432,7 @@ No interface changes unless small audit fixes require cleanup.
 ### Test plan
 Run `cargo test -p web-app signin` and `cargo test -p web-app reset`. Create follow-up tasks for larger findings.
 
-### PR proof
+### Proof
 Internal audit task; if no user-facing output changes, state why proof is not applicable.
 """
 acceptance = ["The goal audit is complete and its findings are resolved or tracked"]
