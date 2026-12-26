@@ -5,6 +5,7 @@ import { onward, onReply, launchReply, tripCost } from '../src/core/field.ts';
 import { newGame, run } from '../src/core/game.ts';
 import { codaGate, placeOf, survey } from '../src/core/map.ts';
 import type { GameState, World } from '../src/core/types.ts';
+import { atGateText } from '../src/ui/onward.tsx';
 
 /** A team of three that has just done what it came for, at the gate of a system next to Earth. */
 function atGate(seed = 5): GameState {
@@ -38,6 +39,12 @@ describe('from gate to gate', () => {
   it('never carries anybody on a first mission past the gate', () => { const s = newGame(5); const w = s.worlds[s.flags.first_world]; run(s, { do: 'launch', world: w.i, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] }); done(s); expect(s.field!.step).toBe('over'); });
 });
 describe('between two galaxies', () => {
+  it('says at a gate how the way home really goes', () => {
+    const s = newGame(11, 'standard', true), gate = codaGate(s)!, beyond = s.worlds.find(w => w.coda && w !== gate)!, ours = s.worlds[s.flags.first_world];
+    expect(atGateText(s, ours)).toBe('One address leads home. But a gate answers to any address, and there are others in the book.');
+    expect(atGateText(s, gate)).toBe('From here a single call reaches home, and only from here. But every other gate of this galaxy answers too.');
+    expect(atGateText(s, beyond)).toBe('Home is two calls away: back to the first gate, and on from there. Every other gate of this galaxy answers too.');
+  });
   it('there is one way across: our gate and the first one there', () => {
     const s = newGame(11, 'standard', true); s.study.done.push('long_ring'); s.stats.trips = 9; s.res.supply = 200; const gate = codaGate(s)!, all = s.worlds.filter(w => w.coda), team = s.crew.slice(0, 3); for (const w of all) w.know = 2;
     expect(launchReply(s, placeOf(gate), team, []).ok).toBe(true); const beyond = all.find(w => w !== gate)!, r = launchReply(s, placeOf(beyond), team, []); expect(r.ok).toBe(false); expect(r.ok ? '' : r.why).toContain(gate.name); expect(reachable(s).some(p => p.i === beyond.i)).toBe(false); expect(reachable(s).some(p => p.i === gate.i)).toBe(true);
