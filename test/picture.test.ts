@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Company } from '../src/view/company.ts';
 import { gone, Piece } from '../src/view/figures.ts';
+import type { Floor as Stage } from '../src/view/floor.ts';
 import { frames } from '../src/view/frames.ts';
 import { Floor } from '../src/view/life-ground.ts';
 import { loadMoves } from '../src/view/moves.ts';
@@ -94,5 +96,52 @@ describe('leaving', () => {
     for (let i = 0; i < 11; i++) piece.tick(0.1);
     expect(body.visible).toBe(false);
     expect(body.scale.x).toBe(0.5);
+  });
+
+  /** A company on bare, level ground, with the gate at the middle and its front towards +z. */
+  function company(): Company {
+    const stage = { gain: 1, scene: new THREE.Scene(), ready: true, size: 0.5, facing: 0, spot: (x: number, z: number) => new THREE.Vector3(x, 0, z), height: () => 0, stir: () => {}, clear: () => {} };
+    return new Company(stage as unknown as Stage);
+  }
+  function standing(x: number, z: number): { piece: Piece; body: THREE.Group } {
+    const { piece, body } = somebody(surfaceMaterial({ figure: true }));
+    piece.put(new THREE.Vector3(x, 0, z), 0); return { piece, body };
+  }
+
+  it('knows how long a walk still takes, the wait included', () => {
+    const { piece } = standing(0, 1), { piece: waiting } = standing(0, 1), to = new THREE.Vector3();
+    expect(piece.due).toBe(0);
+    piece.walk(to); waiting.walk(to, { wait: 2 });
+    expect(waiting.due).toBeCloseTo(piece.due + 2);
+    const all = waiting.due;
+    waiting.tick(0.5);
+    expect(waiting.due).toBeCloseTo(all - 0.5);
+    for (let i = 0; i < 1000 && !waiting.resting; i++) waiting.tick(0.1);
+    expect(waiting.due).toBe(0);
+  });
+  it('is over for the team when the last of them has arrived', () => {
+    const c = company(), first = standing(0, 1).piece, last = standing(0.3, 1).piece;
+    c['team'].set('first', first); c['team'].set('last', last); c.exit();
+    expect(last.due).toBeGreaterThan(first.due);
+    expect(c.walking).toBeCloseTo(last.due + 0.1);
+    for (let t = c.walking; t > 0; t -= 0.05) c.tick(0.05);
+    expect([first.resting, last.resting]).toEqual([true, true]);
+    expect(c.walking).toBeCloseTo(0.1);
+  });
+  it('turns those who are dismissed away from the team, and fades them', () => {
+    const c = company(), { piece, body } = standing(0, 2);
+    c['team'].set('ours', standing(0, 1).piece); c['others'].push(piece); c['about'] = 'them';
+    c.meet('');
+    for (let i = 0; i < 100; i++) c.tick(0.05);
+    expect(piece.root.position.z).toBeCloseTo(2.3);
+    expect(body.visible).toBe(false);
+  });
+  it('lets those who are swept out go on into the water when they are dismissed', () => {
+    const c = company(), { piece, body } = standing(0, 2);
+    c['team'].set('ours', standing(0, 1).piece); c['others'].push(piece); c['about'] = 'them';
+    c.sweep(); c.tick(0.5); c.meet('');
+    for (let i = 0; i < 200; i++) c.tick(0.05);
+    expect(piece.root.position.z).toBeLessThan(0);
+    expect(body.visible).toBe(false);
   });
 });
