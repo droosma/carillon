@@ -4,7 +4,7 @@ import { addressOf } from '../src/core/address.ts';
 import { breakBlade, mendBlade } from '../src/core/blade.ts';
 import { onward, optionViews, stageOf } from '../src/core/field.ts';
 import { run } from '../src/core/game.ts';
-import { survey } from '../src/core/map.ts';
+import { codaGate, hearCoda, survey } from '../src/core/map.ts';
 import { opening } from '../src/core/symbols.ts';
 import type { GameState } from '../src/core/types.ts';
 import { loadRest, openTheatre, sync } from '../src/ui/stage.ts';
@@ -103,5 +103,17 @@ describe('the call blade', () => {
     breakBlade(s, s.worlds[s.field!.world], s.field!.planet); heard.list.length = 0; sync();
     expect(heard.list.find(h => h.what === 'land.show')!.args[0]).toMatchObject({ mute: true });
     heard.list.length = 0; sync(); expect(named('land.show')).toBe(-1);
+  });
+});
+
+describe('the planet a team stands on', () => {
+  it('has pale metal at its gate in the Coda, and only there', async () => {
+    const shown = async (coda: boolean): Promise<unknown> => {
+      const { s, launch } = ready(); hearCoda(s); const far = codaGate(s)!; far.know = 2; heard.list.length = 0;
+      expect(act({ ...launch, world: coda ? far.i : launch.world, team: [...launch.team], kits: [] }).ok).toBe(true); await vi.advanceTimersByTimeAsync(30000);
+      return (heard.list[named('land.show')].args[0] as { pale: boolean }).pale;
+    };
+    expect(await shown(true)).toBe(true);
+    expect(await shown(false)).toBe(false);
   });
 });

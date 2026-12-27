@@ -39,6 +39,8 @@ a keypad. Two models in `tools/art/models/gate.ts`:
 
 `compose` in `src/view/diorama.ts` stands it beside every gate on a planet, not at home. `src/view/landing.ts` swaps in the broken one and lights the whole one.
 
+In the Coda the metal of a gate and of a call blade is pale, worn ivory-grey. It is not a second model: `uPale` on the material recolours the `bronze` alloy, and the lines and lights stay as they are.
+
 ## Units
 
 One world tile is a hexagon with corner radius 0.87, corners along z, about 1.5 wide. Y is up, ground is near y = 0.
