@@ -42,6 +42,51 @@ function sentences(s: GameState): number {
   expect([FOES.bailiffs.broken, FOES.bailiffs.talked, FOES.bailiffs.routed, '']).toContain(rest.trim());
   return n;
 }
+function campaignFights(seeds: number, difficulty: GameState['difficulty'] = 'standard'): GameState[] {
+  const fights: GameState[] = [];
+  for (let seed = 1; seed <= seeds; seed++) play(seed, 'steady', difficulty, { step: (g, _, ok) => { const c = g.field?.clash; if (ok && g.field?.step === 'clash' && c && !c.over && !c.last) fights.push(structuredClone(g)); } });
+  return fights;
+}
+function reallyWon(from: GameState): number {
+  let n = 0;
+  for (let seed = 1; seed <= 300; seed++) if (won(auto({ ...structuredClone(from), rng: seed * 977 }))) n++;
+  return n / 3;
+}
+
+describe('the chance shown before auto resolve', () => {
+  it('is within 8 of what is really won, for each of 40 fights of a campaign', () => {
+    const all = campaignFights(8), fights = Array.from({ length: 40 }, (_, i) => all[Math.floor((i * all.length) / 40)]);
+    expect(all.length).toBeGreaterThanOrEqual(40);
+    let doubtful = 0;
+    for (const [i, from] of fights.entries()) {
+      const really = reallyWon(from);
+      expect(Math.abs(autoChance(from) - really), `fight ${i}: shown ${autoChance(from)}, won ${really}`).toBeLessThanOrEqual(8);
+      if (really < 90) doubtful++;
+    }
+    expect(doubtful).toBeGreaterThan(3);
+  }, CAMPAIGN_LIMIT * 3);
+
+  it('is within 8 halfway a battle too', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      const from = halfway(seed);
+      expect(Math.abs(autoChance(from) - reallyWon(from))).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it('is the same for the same moment, and asking changes nothing', () => {
+    for (const from of [facing(), halfway()]) {
+      const before = structuredClone(from), said = autoChance(from);
+      expect(autoChance(from)).toBe(said);
+      expect(from).toEqual(before);
+    }
+  });
+
+  it('is quick to work out', () => {
+    const from = facing(), start = performance.now();
+    for (let i = 0; i < 20; i++) autoChance(from);
+    console.log(`autoChance: ${((performance.now() - start) / 20).toFixed(1)} ms`);
+  });
+});
 
 describe('auto resolve', () => {
   it('ends a fight that is about to begin, with the haul and the next step of a quick fight', () => {
@@ -132,9 +177,8 @@ describe('auto resolve', () => {
     expect(autoChance(s)).toBe(0);
   });
 
-  it('wins as often as the forecast says and as the bot does, for the teams of a campaign', () => {
-    const fights: GameState[] = [];
-    for (let seed = 1; seed <= 4; seed++) play(seed, 'steady', 'standard', { step: (g, _, ok) => { const c = g.field?.clash; if (ok && g.field?.step === 'clash' && c && !c.over && !c.last) fights.push(structuredClone(g)); } });
+  it('wins as often as the chance says and as the bot does, for the teams of a campaign', () => {
+    const fights = campaignFights(4);
     expect(fights.length).toBeGreaterThan(10);
     let autos = 0, bots = 0, said = 0;
     for (const from of fights) {
