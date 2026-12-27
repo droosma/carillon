@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BAL } from '../src/content/balance.ts';
+import { farther } from '../tools/bot.ts';
 import { reachable } from '../src/core/adviser.ts';
 import { breakBlade } from '../src/core/blade.ts';
 import { nearby, onward, onReply, launchReply, tripCost } from '../src/core/field.ts';
 import { newGame, run } from '../src/core/game.ts';
 import { gap, neighbours } from '../src/core/hex.ts';
 import { codaGate, placeOf, survey } from '../src/core/map.ts';
-import type { GameState, World } from '../src/core/types.ts';
+import { SKILLS, type GameState, type World } from '../src/core/types.ts';
 import { atGateText } from '../src/ui/onward.tsx';
 
 /** A team of three that has just done what it came for, at the gate of a system next to Earth. */
@@ -68,6 +69,29 @@ describe('a gate next door, without an address', () => {
   it('is out of reach while the blade here is out', () => {
     const s = atGate(), w = signalNextDoor(s), f = s.field!; breakBlade(s, s.worlds[f.world], f.planet); expect(nearby(s)).toEqual([]); expect(onReply(s, placeOf(w, 0)).ok).toBe(false);
   });
+});
+describe('the bots and a gate without an address', () => {
+  /** A team at a gate where the only place to go on to is one signal next door, and nobody at home who could go. */
+  function onlyNextDoor(): { s: GameState; w: World } {
+    const s = atGate(), w = signalNextDoor(s), here = s.field!.world; s.openings = 0; for (const c of s.crew) { c.strain = 0; for (const k of SKILLS) c.skill[k] = 10; }
+    for (const o of s.worlds) if (o !== w && o.i !== 0) { if (o.i === here) for (const p of o.planets) p.left = 0; else o.know = o.know ? 1 : 0; if (o.i !== here && neighbours(here).includes(o.i)) o.silent = true; }
+    return { s, w };
+  }
+  const first = () => 0;
+  it('is somewhere a careful team that is whole and rested goes', () => { const { s, w } = onlyNextDoor(); expect(onward(s)).toEqual([]); expect(farther(s, 'steady', first)).toEqual({ do: 'go_on', world: w.i, planet: 0, approach: 'quiet' }); });
+  it('comes before a gate we have an address for, unless somebody is hurt', () => {
+    const s = atGate(), w = signalNextDoor(s); s.openings = 0; for (const c of s.crew) { c.strain = 0; for (const k of SKILLS) c.skill[k] = 10; }
+    expect(onward(s).length).toBeGreaterThan(0); expect(farther(s, 'eager', first)).toMatchObject({ world: w.i }); s.crew[0].hp--; const to = farther(s, 'eager', first); expect(to).not.toBeNull(); expect(to).not.toMatchObject({ world: w.i });
+  });
+  it('is not for a team with a scratch, or with more strain than its style takes', () => {
+    const { s } = onlyNextDoor(); s.crew[0].hp--; expect(farther(s, 'steady', first)).toBeNull(); expect(farther(s, 'eager', first)).toBeNull(); s.crew[0].hp++;
+    s.crew[0].strain = 2; expect(farther(s, 'steady', first)).toBeNull(); expect(farther(s, 'eager', first)).not.toBeNull();
+  });
+  it('is judged without looking at what is there', () => {
+    const { s, w } = onlyNextDoor(), before = [farther(s, 'steady', first), farther(s, 'eager', first)]; w.tier = 4; w.owner = 'escheat'; w.featureOn = 0; w.feature = 'great_bell'; w.planets[0].biome = 'storm'; w.planets[0].seen = true;
+    expect([farther(s, 'steady', first), farther(s, 'eager', first)]).toEqual(before);
+  });
+  it('is one of the places a bot that does not care may pick', () => { const { s, w } = onlyNextDoor(); expect(farther(s, 'random', first)).toMatchObject({ do: 'go_on', world: w.i }); });
 });
 describe('between two galaxies', () => {
   it('says at a gate how the way home really goes', () => {
