@@ -25,6 +25,10 @@ describe('the call blade', () => {
   it('does not break at the gate we look after', () => { const s = newGame(5), w = world(s); w.station = 1; breakBlade(s, w, 0); expect(bladeOut(s, w, 0)).toBe(false); breakBlade(s, w, 1); expect(bladeOut(s, w, 1)).toBe(true); });
   it('cannot be broken at home', () => { const s = newGame(5), home = s.worlds.find(w => w.kind === 'home')!; breakBlade(s, home, 0); expect(bladeOut(s, home, 0)).toBe(false); expect(home.planets[0]).not.toHaveProperty('blade'); });
   it('is whole in a game saved by version 7', () => { const s = newGame(5); s.version = 7; expect(upgrade(s)).toBe(true); expect(s.version).toBe(VERSION); expect(bladeOut(s, world(s), 0)).toBe(false); });
+  it('has nothing at stake in a fight saved by version 7', () => { const s = atGate(), f = s.field!; f.step = 'clash'; f.clash = newClash(s, 'bailiffs', { danger: 1 }); s.version = 7; expect(upgrade(s)).toBe(true); expect(s.field!.clash!.blade).toBeUndefined(); expect(brokenHere(s)).toBe(false); });
+  it('lets a team saved by version 7 go home from a mission and from a stop at a gate', () => {
+    for (const step of ['between', 'gate'] as const) { const s = atGate(); s.field!.step = step; s.version = 7; expect(upgrade(s)).toBe(true); expect(comeHome(s).ok, step).toBe(true); expect(s.field!.step, step).not.toBe('shut'); }
+  });
   it('stays broken in a saved game until it is mended', () => { const s = newGame(5); breakBlade(s, world(s), 0); const back = JSON.parse(JSON.stringify(s)) as GameState; expect(bladeOut(back, world(back), 0)).toBe(true); mendBlade(world(back), 0); expect(world(back).planets[0]).not.toHaveProperty('blade'); });
 });
 
