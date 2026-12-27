@@ -7,7 +7,7 @@ import { survey } from '../src/core/map.ts';
 import { run } from '../src/core/game.ts';
 import { FieldFight } from '../src/ui/fight.tsx';
 import { hasIcon } from '../src/ui/icons.tsx';
-import { Dots } from '../src/ui/parts.tsx';
+import * as parts from '../src/ui/parts.tsx';
 import { begin, game, ui } from '../src/ui/session.ts';
 
 vi.mock('../src/audio/sound.ts', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
@@ -23,10 +23,12 @@ const hits = BAL.blade.hits;
 beforeAll(() => { BAL.blade.hits = 2; });
 afterAll(() => { BAL.blade.hits = hits; });
 
-function fight(blade?: number): Node[] {
-  const s = begin('standard', false, 11); s.stats.trips = 1; s.res.supply = 90; ui.stage = 'game'; const w = s.worlds[s.flags.first_world]; survey(s, w, 0, 0); w.planets[0].left = 2;
+interface Setup { seed?: number; round?: number; up?: number }
+function fight(blade?: number, { seed = 11, round = 1, up = 3 }: Setup = {}): Node[] {
+  const s = begin('standard', false, seed); s.stats.trips = 1; s.res.supply = 90; ui.stage = 'game'; const w = s.worlds[s.flags.first_world]; survey(s, w, 0, 0); w.planets[0].left = 2;
   expect(run(s, { do: 'launch', world: w.i, planet: 0, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] })).toEqual({ ok: true });
-  const c = newClash(s, 'bailiffs', { danger: 1, blade: 2 }); if (blade === undefined) delete c.blade; else c.blade = blade; s.field!.clash = c; s.field!.step = 'clash';
+  const c = newClash(s, 'bailiffs', { danger: 1, blade: 2 }); if (blade === undefined) delete c.blade; else c.blade = blade; s.field!.clash = c; s.field!.step = 'clash'; c.round = round;
+  for (const m of s.crew.slice(up, 3)) m.hp = 0;
   return open(FieldFight({ s: game() }) as Node);
 }
 const score = (screen: Node[]) => screen.find(n => n.type === 'span' && n.props.class === 'blade');
@@ -34,12 +36,36 @@ const costs = (screen: Node[]) => Object.fromEntries(screen.filter(n => n.type =
 
 describe('the fight screen and the call blade', () => {
   it.each([[2, 'Call blade  takes 2 more'], [1, 'Call blade  takes 1 more'], [0, 'Call blade broken ']])('shows a blade that takes %i in dots and in words', (n, words) => {
-    const span = score(fight(n))!; expect(text(span)).toBe(words); expect(all(span).find(k => k.type === Dots)!.props).toMatchObject({ n, of: 2 });
+    const span = score(fight(n))!; expect(text(span)).toBe(words); expect(all(span).find(k => k.type === parts.Dots)!.props).toMatchObject({ n, of: 2 });
   });
   it('says under hold that the blade is safe, and under every other tactic that a failure breaks it', () => {
     const lines = costs(fight(2)); expect(lines.hold).toMatch(/^If not: .+\. The call blade is safe$/);
     const others = Object.entries(lines).filter(([id, line]) => id !== 'hold' && line.startsWith('If not')); expect(others.length).toBeGreaterThan(2);
     for (const [id, line] of others) expect(line, id).toMatch(/ and the call blade breaks$/);
+  });
+  it('says in the last round that hold gets us driven off and breaks the blade', () => {
+    const c = newClash(begin('standard', false, 11), 'bailiffs', { danger: 1 }), lines = costs(fight(2, { round: c.rounds }));
+    expect(lines.hold).toMatch(/^If not: .+\. They drive us off, and the call blade breaks$/); expect(lines.fallback).toMatch(/ and the call blade breaks$/);
+  });
+  it('says that hold breaks the blade when only one of us stands', () => { expect(costs(fight(2, { up: 1 })).hold).toMatch(/\. They drive us off, and the call blade breaks$/); });
+  it('says that a failure only hits a blade that takes 3, except when falling back', () => {
+    const { hold, fallback, ...others } = costs(fight(3)); expect(hold).toMatch(/\. The call blade is safe$/); expect(fallback).toMatch(/ and the call blade breaks$/);
+    const lines = Object.entries(others).filter(([, line]) => line.startsWith('If not')); expect(lines.length).toBeGreaterThan(2);
+    for (const [id, line] of lines) expect(line, id).toMatch(/ and the call blade is hit$/);
+  });
+  it('tells in the tip that hold keeps the blade safe only while we are not driven off', () => {
+    const tip = vi.spyOn(parts, 'tip'); fight(2); const words = tip.mock.calls.map(([body]) => text((body as () => unknown)())); tip.mockRestore();
+    expect(words).toContain('They are after the blade that opens the gate. A setback damages it, a failure breaks it. Hold the perimeter keeps it safe, as long as they do not drive us off.');
+  });
+  it('never breaks the blade in a round of hold in which the screen said safe', () => {
+    let safe = 0, broke = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const said = costs(fight(1 + (seed % 2), { seed, round: 1 + (seed % 4), up: 1 + (seed % 3) })).hold.endsWith('The call blade is safe');
+      expect(run(game(), { do: 'field_fight', tactic: 'hold' }), `seed ${seed}`).toEqual({ ok: true });
+      const left = game().field!.clash!.blade;
+      if (said) { safe++; expect(left, `seed ${seed}`).toBeGreaterThan(0); } else if (left === 0) broke++;
+    }
+    expect(safe).toBeGreaterThan(20); expect(broke).toBeGreaterThan(5);
   });
   it('says nothing under the tactics once the blade is broken', () => { expect(Object.values(costs(fight(0))).join(' ')).not.toContain('call blade'); });
   it('says nothing when nobody is after a blade', () => {
