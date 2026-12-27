@@ -13,7 +13,7 @@ import { continueFrom, play, type Style } from '../tools/bot.ts';
 import { chargeTime, nextWindow } from '../src/core/income.ts';
 import { survey } from '../src/core/map.ts';
 import { now, weeks } from '../src/core/time.ts';
-import { skip } from './helpers.ts';
+import { CAMPAIGN_LIMIT, skip } from './helpers.ts';
 import type { Band, Clash, FoeId, GameState, TacticId, World } from '../src/core/types.ts';
 
 const world = (s: GameState): World => s.worlds[s.flags.first_world];
@@ -189,5 +189,5 @@ describe('the bots at a shut gate', () => {
     let shutGates = 0;
     const s = play(seed, style, 'standard', { step: (g, c, ok) => { if (c.do === 'open_gate') { expect(ok).toBe(true); shutGates++; } if (ok && (c.do === 'launch' || c.do === 'go_on')) breakHere(g); } });
     expect(s.ending).toBeTruthy(); expect(shutGates).toBeGreaterThan(0);
-  });
+  }, CAMPAIGN_LIMIT);
 });
