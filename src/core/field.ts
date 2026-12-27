@@ -146,7 +146,7 @@ export function pressOn(s: GameState): Reply { const f = s.field; if (f?.step !=
 export function comeHome(s: GameState): Reply { const f = s.field; if (f?.step === 'gate') return leave(s, false); if (f?.step !== 'between') return no('Not now.'); return finish(s, false); }
 
 export function fieldFight(s: GameState, id: TacticId, lead?: string): Reply {
-  const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return no('There is no fight.'); const st = stageOf(s), x: FxContext = { team: st.team, world: st.world, haul: f.haul, extra: carried(f.kits, f.approach) }, r = fight(s, c, id, st, x, lead); if (!r.ok) return r; downed(s);
+  const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return no('There is no fight.'); if (c.battle) return no('This one is led on the ground.'); const st = stageOf(s), x: FxContext = { team: st.team, world: st.world, haul: f.haul, extra: carried(f.kits, f.approach) }, r = fight(s, c, id, st, x, lead); if (!r.ok) return r; downed(s);
   if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
   if (!c.over || !c.last) return { ok: true }; const end = closing(c), say = (text: string) => c.last!.changes.push({ text, tone: 'bad', kind: 'haul' }); c.last.changes.push(...spoils(s, c, x)); if (end) { c.last.text = `${c.last.text} ${end}`; c.last.lines?.push(end); }
   if (!c.lose || c.over === 'lost') { if (c.over === 'fled') { if (keep(f, BAL.clash.keepFled)) say('A quarter of what you carried is left behind'); } else if (c.over === 'driven') { if (keep(f, BAL.clash.keepDriven)) say('Half of what you carried is left behind'); } else if (c.over === 'lost' && keep(f, BAL.clash.keepLost)) say('There is nobody left to carry anything'); }
