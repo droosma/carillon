@@ -1,16 +1,17 @@
 import { BAL } from '../../content/balance.ts';
-import { closing, forecast, tacticViews } from '../clash.ts';
+import { closing, fight, tacticViews } from '../clash.ts';
 import { fieldFight, stageOf } from '../field.ts';
+import { carried } from '../mods.ts';
 import { able, byId } from '../people.ts';
 import { fill } from '../text.ts';
 import type { Stage } from '../scene.ts';
 import type { Change, Clash, Crew, GameState, Reply, TacticId } from '../types.ts';
 
-const HURT = 0.55, TURNS = 12;
+const HURT = 0.55, TURNS = 12, TRIES = 150, OTHER_DICE = 0x5bd1e995;
 
-export function sensibleTactic(s: GameState, c: Clash, st: Stage & { team: Crew[] }): TacticId {
+export function sensibleTactic(s: GameState, c: Clash, st: Stage & { team: Crew[] }, views = tacticViews(s, c, st)): TacticId {
   const team = able(st.team), hp = team.reduce((n, p) => n + p.hp, 0), left = c.rounds - c.round + 1;
-  const open = tacticViews(s, c, st).filter(v => v.open);
+  const open = views.filter(v => v.open);
   const worth = (t: (typeof open)[number]): number => {
     const p = t.odds.chance / 100, fail = 1 - p, down = t.odds.lead.hp <= c.harm ? 1.6 : 1;
     if (t.id === 'parley') return p * (c.resolve + 0.4) - fail * 0.6;
@@ -29,7 +30,17 @@ function quick(c: Clash): Clash {
 }
 
 export function autoChance(s: GameState): number {
-  const c = s.field?.clash; return c && !c.over ? forecast(s, quick(c), stageOf(s)) : 0;
+  const begun = s.field?.clash; if (!begun || begun.over) return 0;
+  const c = quick(begun), st = stageOf(s), extra = carried(s.field!.kits, s.field!.approach), dice = { rng: (s.rng ^ OTHER_DICE) | 0 }; let won = 0;
+  for (let i = 0; i < TRIES; i++) {
+    const game: GameState = { ...s, rng: dice.rng, stats: { ...s.stats } }, clash: Clash = { ...c, used: [...c.used] };
+    const team = st.team.map(p => ({ ...p, skill: { ...p.skill }, choose: [...p.choose] })), stage = { ...st, team };
+    while (!clash.over && able(team).length) {
+      const views = tacticViews(game, clash, stage), r = fight(game, clash, sensibleTactic(game, clash, stage, views), stage, { team, world: st.world, extra }, undefined, views); if (!r.ok) throw new Error(r.why);
+    }
+    dice.rng = game.rng; if (clash.over === 'won' || clash.over === 'talked') won++;
+  }
+  return Math.round((100 * won) / TRIES);
 }
 
 type Round = NonNullable<Clash['last']>;

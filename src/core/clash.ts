@@ -43,8 +43,8 @@ export function tacticViews(s: GameState, c: Clash, st: FightStage): TacticView[
 const defence = (s: GameState, c: Clash): Part[] => { const v = c.place === 'station' ? sum(s, 'defence') : 0; return v ? [{ label: 'Base defences', v }] : []; };
 
 export interface RoundResult { changes: Change[]; band: Band }
-export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: FxContext, leadId?: string): { ok: true; r: RoundResult } | { ok: false; why: string } {
-  const v = tacticViews(s, c, st).find(t => t.id === id); if (!v) return { ok: false, why: 'Nobody here can do that.' }; if (!v.open) return { ok: false, why: v.why };
+export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: FxContext, leadId?: string, /** The views of this very moment, if the caller has them already. */ views = tacticViews(s, c, st)): { ok: true; r: RoundResult } | { ok: false; why: string } {
+  const v = views.find(t => t.id === id); if (!v) return { ok: false, why: 'Nobody here can do that.' }; if (!v.open) return { ok: false, why: v.why };
   const o = leadId ? v.who.find(k => k.lead.id === leadId) : v.odds; if (!o) return { ok: false, why: 'They cannot lead that.' };
   const t = tactic(id), { roll, band } = rollBand(s, o), won = band === 'triumph' || band === 'success', part = band === 'setback', lead = o.lead, changes: Change[] = [], extra: Source[] = gear(x), safe = c.shield, k = costs(c, t);
   const say = (text: string, tone: Change['tone'], kind = 'clash') => changes.push({ text, tone, kind }), other = () => ranked(able(st.team), 'force').find(p => p !== lead), nerve = () => { strain(lead, 1); say(`${lead.short} is shaken`, 'bad', 'strain'); };
