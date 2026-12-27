@@ -93,7 +93,7 @@ interface Group { name: string; icon: string; words: Word[]; note?: string }
 const A = BAL.approach, C = BAL.clash, W = BAL.openings;
 /** An amount of time that stays together on one line. */
 const time = (seconds: number): string => span(seconds).replace(/ /g, '\u00a0');
-function groups(s: GameState): Group[] {
+export function groups(s: GameState): Group[] {
   const role = (id: RoleId): Word => ({ word: ROLES[id].name, icon: id, text: `${ROLES[id].text} Best at ${SKILL_NAME[ROLES[id].main]}. In a fight: ${TACTICS[ROLES[id].tactic as TacticId].name.toLowerCase()}.` }), met = powerIds.filter(p => s.powers[p].met), known = minorIds.filter(m => s.minors[m].met);
   return [
     { name: 'What we have', icon: 'supply', words: [
@@ -133,6 +133,7 @@ function groups(s: GameState): Group[] {
     ] },
     { name: 'Out there', icon: 'star', words: [
       { word: 'Gate', icon: 'opening', text: 'A wheel of seven dark blades with standing water in it. Ours is under the base, and every system has one like it. Send it an address, and the water is a door.', also: 'wheel circle lattice' },
+      { word: 'Call blade', icon: 'opening', text: 'One blade that stands apart from every gate but ours. With it a team opens the gate from the other side. Some enemies go for it. Where we have an outpost it is looked after.', also: 'controller way home open the gate' },
       { word: 'System', icon: 'star', text: 'One hexagon on the map: a star, a great gate, and one to three planets where somebody can stand.', also: 'hexagon star' },
       { word: 'Signal', icon: 'echo', text: 'A gate we can hear but cannot open: we do not have its address yet.' },
       { word: 'Address', icon: 'chord', text: 'A fixed point in space and time, in seven symbols out of an alphabet of twenty-eight. Three say where, three say when, and the last is the gate that calls. An eighth reaches another galaxy.', also: 'symbol sign chord frequency alphabet code' },
@@ -193,12 +194,17 @@ const KEYS: { name: string; keys: [string[], string][] }[] = [
   { name: 'On a mission', keys: [[['V'], 'Read this aloud, or stop'], [['1', '9'], 'Take that choice'], [['Enter'], 'Go on, or press on'], [['H'], 'Come home']] },
   { name: 'Mouse and fingers', keys: [[['Drag'], 'Move the map'], [['Right drag'], 'Turn it'], [['Wheel'], 'Nearer, farther. Or use two fingers'], [['Point'], 'Explain it. Or hold a finger on it']] },
 ];
+/** The words that answer to what was typed, the closest first. */
+export function lookUp(all: Group[], q: string): Word[] {
+  const rank = (w: Word) => { const t = w.word.toLowerCase(); return t === q ? 3 : t.startsWith(q) ? 2 : t.includes(q) ? 1 : 0; }, fits = (w: Word) => `${w.word} ${w.also ?? ''}`.toLowerCase().includes(q) || (q.length > 3 && typeof w.text === 'string' && w.text.toLowerCase().includes(q));
+  return q ? all.flatMap(g => g.words).filter(fits).sort((a, b) => rank(b) - rank(a)) : [];
+}
 /** Fingers first, where there is nothing else. */
 if (typeof matchMedia !== 'undefined' && matchMedia('(hover: none)').matches) KEYS.unshift(KEYS.pop()!);
 const KEYNAME = 'Keys';
 export function Help({ s }: { s: GameState }) {
   const all = useMemo(() => groups(s), [s]), [tab, go] = useState(all[0].name), [find, look] = useState(''), input = useRef<HTMLInputElement>(null), body = useRef<HTMLDivElement>(null), q = find.trim().toLowerCase(), close = () => set({ panel: null });
-  const rank = (w: Word) => { const t = w.word.toLowerCase(); return t === q ? 3 : t.startsWith(q) ? 2 : t.includes(q) ? 1 : 0; }, fits = (w: Word) => `${w.word} ${w.also ?? ''}`.toLowerCase().includes(q) || (q.length > 3 && typeof w.text === 'string' && w.text.toLowerCase().includes(q)), hits = q ? all.flatMap(g => g.words).filter(fits).sort((a, b) => rank(b) - rank(a)) : [], keys = q ? KEYS.flatMap(g => g.keys).filter(([, t]) => t.toLowerCase().includes(q)) : [], here = all.find(g => g.name === tab);
+  const hits = lookUp(all, q), keys = q ? KEYS.flatMap(g => g.keys).filter(([, t]) => t.toLowerCase().includes(q)) : [], here = all.find(g => g.name === tab);
   useEffect(() => { body.current?.parentElement?.scrollTo(0, 0); body.current?.querySelector('nav .on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [tab, q]);
   return <Sheet title="Names and keys" class="t-help" sub="Every word on your desk, explained." onClose={close}>
     <div class="t-lookup" ref={body}>
