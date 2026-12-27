@@ -64,7 +64,7 @@ export class Squad implements Cast {
     this.faceAll(true);
   }
 
-  walk(id: string, path: number[]): Promise<void> {
+  walk(id: string, path: number[], seconds?: number): Promise<void> {
     const m = this.up(id); if (!m || !path.length) return DONE;
     m.arrived?.();
     return this.promise(done => {
@@ -72,7 +72,7 @@ export class Squad implements Cast {
       const over = (): void => { m.arrived = undefined; m.hex = end; m.way = []; done(); this.faceAll(this.calm); };
       m.arrived = done; m.way = path; m.hex = end;
       if (this.calm) { m.piece.put(points[points.length - 1], m.piece.root.rotation.y); this.hang(m); over(); }
-      else { m.piece.look(null); m.piece.follow(points, over); }
+      else { m.piece.look(null); m.piece.follow(points, over, seconds); }
     });
   }
 

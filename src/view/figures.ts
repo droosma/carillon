@@ -201,22 +201,22 @@ export class Piece {
     this.done = 1; this.face = this.root.rotation.y = face; return this;
   }
   /** Go there, in the time that walking takes. */
-  walk(p: THREE.Vector3, o: { wait?: number; face?: number; then?: () => void; part?: { going: boolean; onward: boolean; far: number } } = {}): void {
+  walk(p: THREE.Vector3, o: { wait?: number; face?: number; then?: () => void; part?: { going: boolean; onward: boolean; far: number; pace?: number } } = {}): void {
     this.from.copy(this.root.position); this.to.copy(p); this.then = o.then ?? null; if (o.face !== undefined) this.face = o.face;
     this.going = o.part?.going ?? false; this.onward = o.part?.onward ?? false;
     if (this.from.distanceTo(p) < 0.002) { this.then?.(); return; }
     this.far = o.part?.far ?? this.metres;
-    const pace = this.far > FAR ? 3.2 : 1.55;
-    this.done = 0; this.wait = o.wait ?? 0; this.long = o.part ? this.metres / pace / this.share + (+!this.going + +!this.onward) * 0.125 : this.metres / pace + 0.25;
+    const forced = o.part?.pace, pace = this.far > FAR ? 3.2 : 1.55;
+    this.done = 0; this.wait = o.wait ?? 0; this.long = forced ? this.metres / forced : o.part ? this.metres / pace / this.share + (+!this.going + +!this.onward) * 0.125 : this.metres / pace + 0.25;
   }
-  /** Through these points in turn, without stopping in between. */
-  follow(way: THREE.Vector3[], then?: () => void): void {
+  /** Through these points in turn, without stopping in between. `seconds`: how long the whole way takes, when it is not at their own pace. */
+  follow(way: THREE.Vector3[], then?: () => void, seconds?: number): void {
     const points = way.filter((p, i) => p.distanceTo(i ? way[i - 1] : this.root.position) >= 0.002);
     if (!points.length) { then?.(); return; }
     const far = (points.reduce((n, p, i) => n + p.distanceTo(i ? points[i - 1] : this.root.position), 0) / this.size) * METRES;
     const leg = (i: number): void => {
       const onward = i < points.length - 1;
-      this.walk(points[i], { then: onward ? () => leg(i + 1) : then, part: { going: i > 0, onward, far } });
+      this.walk(points[i], { then: onward ? () => leg(i + 1) : then, part: { going: i > 0, onward, far, pace: seconds ? far / seconds : undefined } });
     };
     leg(0);
   }
