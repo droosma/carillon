@@ -5,10 +5,11 @@ import { Company } from '../src/view/company.ts';
 import { gone, Piece } from '../src/view/figures.ts';
 import type { Floor as Stage } from '../src/view/floor.ts';
 import { frames } from '../src/view/frames.ts';
-import { seat } from '../src/view/galaxy.ts';
+import { Galaxy, seat, toward } from '../src/view/galaxy.ts';
 import { Floor } from '../src/view/life-ground.ts';
 import { loadMoves } from '../src/view/moves.ts';
 import { RISE, surfaceMaterial } from '../src/view/surface.ts';
+import { Theatre } from '../src/view/theatre.ts';
 
 /** A floor like that of a planet with things standing about, the same one as in tools/checks/floor.mjs. */
 function floor(seed: number): { f: Floor; r: () => number } {
@@ -150,5 +151,22 @@ describe('leaving', () => {
 describe('a gate on the star map', () => {
   it('ends round its water, whether it is selected, pointed at or neither', () => {
     for (const mood of [0, 0.6, 1]) expect(seat(0.05, mood) + RISE * mood, `mood ${mood}`).toBeCloseTo(0.05, 6);
+  });
+  it('opens and goes dark again in about a quarter of a second', () => {
+    expect(toward(0, true, 0.25)).toBeGreaterThan(0.9);
+    expect(toward(1, false, 0.25)).toBeLessThan(0.1);
+  });
+  it('gets as far in ten short frames as in one long one', () => {
+    let now = 0;
+    for (let k = 0; k < 10; k++) now = toward(now, true, 0.05);
+    expect(Math.abs(now - toward(0, true, 0.5))).toBeLessThan(0.02);
+  });
+  it('is at rest, open or dark, when the map comes back on the screen', () => {
+    const places = new Map([0, 1].map(i => [i, { shine: 0.4, open: false }])), map = Object.assign(Object.create(Galaxy.prototype) as Galaxy, { places });
+    map.open(1, true);
+    expect(places.get(1)).toEqual({ shine: 0.4, open: true });
+    const theatre = Object.assign(Object.create(Theatre.prototype) as Theatre, { map, place: 'world', times: [], dip: () => {}, eye: () => ({}), film: { use: () => {} }, canvas: { style: {} } });
+    (theatre as unknown as { go(p: string): void }).go('map');
+    expect([places.get(0)!.shine, places.get(1)!.shine]).toEqual([0, 1]);
   });
 });

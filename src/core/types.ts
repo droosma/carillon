@@ -254,6 +254,7 @@ export interface Planet {
   /** Seed for the scenery. */ look: number;
   /** Visits with something new to find. */ left: number;
   seen: boolean;
+  /** The call blade is broken until this moment, in seconds since the start. Left out: it is whole. */ blade?: number;
   /** What happened on the last visit, in one line. */ last: string;
   /** How many of its nineteen hexagons we have looked at. */ known: number;
   /** What we have built there. */ works: { at: number; id: WorkId; /** Seconds until it is finished. */ left: number }[];
