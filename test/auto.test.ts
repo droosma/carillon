@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FOES, TACTICS } from '../src/content/foes.ts';
 import { autoChance, sensibleTactic } from '../src/core/battle/auto.ts';
-import { HEXES } from '../src/core/battle/field.ts';
-import { targets } from '../src/core/battle/shots.ts';
 import { newClash } from '../src/core/clash.ts';
 import { stageOf, teamOf } from '../src/core/field.ts';
 import { newGame, run } from '../src/core/game.ts';
@@ -32,14 +30,9 @@ function next(from: GameState) {
 }
 function halfway(seed = 1): GameState {
   const s = facing(seed); expect(run(s, { do: 'lead' })).toEqual({ ok: true });
-  const b = clash(s).battle!, ours = b.who.filter(p => p.side === 'ours');
-  b.field.kind = HEXES.map(() => 0);
-  const enough = (): boolean => clash(s).resolve < clash(s).full;
-  for (let turn = 0; turn < 11 && !enough(); turn++) {
-    for (const p of ours) { const [best] = targets(s, p.id); if (best && !enough()) run(s, { do: 'battle', act: { a: 'shoot', who: p.id, at: best.at } }); }
-    if (!enough()) run(s, { do: 'battle', act: { a: 'end' } });
-  }
-  expect(clash(s).resolve).toBeLessThan(clash(s).full); expect(clash(s).over).toBe('');
+  const c = clash(s), b = c.battle!, warden = b.who.find(p => p.side === 'theirs')!;
+  b.turn = 4; b.resolve = Math.ceil(b.full / 2); c.resolve = Math.ceil((c.full * b.resolve) / b.full); warden.hp! -= 1;
+  expect(c.resolve).toBeLessThan(c.full); expect(c.over).toBe('');
   return s;
 }
 const SENTENCES = Object.values(TACTICS).flatMap(t => [...t.good, ...t.bad]);
