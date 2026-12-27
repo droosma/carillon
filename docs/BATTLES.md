@@ -118,7 +118,7 @@ down and by 2 when that is their leader. **At nothing they all run.** They do no
 
 | role | |
 |---|---|
-| Vanguard | **Holds.** A shot while keeping watch, or after "take cover" was used on somebody next to them, is not harder; near misses do not get to them |
+| Vanguard | **Holds.** Keeps watch for two shots instead of one, and near misses do not get to them |
 | Recon | **Slips through.** Moves 6. Nobody who keeps watch shoots at them |
 | Engineer | **Charge**, once. 1 action, up to 4 away, over cover: 1 damage to everybody within 1, low and tall there are gone. Echo |
 | Signals | **Resonance pulse**, once. 1 action: every warden within 3 loses an action in their next turn, resolve falls by 1. Echo |
