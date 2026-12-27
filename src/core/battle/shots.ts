@@ -11,6 +11,7 @@ import { parOf } from '../scene.ts';
 import type { Band, Battle, Clash, Field, Fighter, GameState, Tag } from '../types.ts';
 import type { BattleEvent, Played } from './battle.ts';
 import { HEXES, steps } from './field.ts';
+import { setDown } from './gate.ts';
 import { cover, sees } from './sight.ts';
 
 export interface Aim { odds: Odds; cover: 0 | 1 | 2; far: number; /** What it does when it works, and better than hoped. */ damage: [number, number] }
@@ -23,6 +24,7 @@ export function aim(s: GameState, who: string, at: string, from?: number): Aim |
   const c = s.field?.clash, b = c?.battle; if (!c || !b || c.over) return { why: 'There is no battle.' };
   const p = b.who.find(q => q.id === who && q.side === 'ours'), t = b.who.find(q => q.id === at && q.side === 'theirs');
   if (!p) return { why: 'Nobody of ours by that name is here.' }; if (p.out) return { why: 'They are not on their feet.' };
+  if (p.carries) return { why: 'Their hands are full.' };
   if (!t || t.out) return { why: 'There is nobody to shoot at.' };
   const place = from ?? p.at; if (from !== undefined && (!HEXES[from] || b.field.kind[from] !== 0)) return { why: 'Nobody can stand there.' };
   if (!sees(b.field, place, t.at)) return { why: 'Something tall is in the way.' };
@@ -74,7 +76,10 @@ function shake(c: Clash, b: Battle, n: number): BattleEvent[] {
   return [...events, { e: 'over', how: c.over }];
 }
 
-function fall(t: Fighter): void { t.out = 'down'; t.actions = 0; delete t.pinned; delete t.ducked; delete t.watch; }
+function fall(b: Battle, t: Fighter): BattleEvent[] {
+  t.out = 'down'; t.actions = 0; delete t.pinned; delete t.ducked; delete t.watch;
+  return [{ e: 'down', who: t.id }, ...setDown(b, t)];
+}
 
 export const standing = (b: Battle): Fighter[] => b.who.filter(p => p.side === 'ours' && !p.out);
 
@@ -89,7 +94,7 @@ function loose(s: GameState, p: Fighter, t: Fighter, a: Aim, watch: { watch?: tr
 
   t.hp! -= hurt;
   let loss = hurt + (a.cover === 0 ? 1 : 0);
-  if (!t.hp) { fall(t); events.push({ e: 'down', who: t.id }); loss += t.head ? 2 : 1; }
+  if (!t.hp) { events.push(...fall(b, t)); loss += t.head ? 2 : 1; }
   events.push(...shake(c, b, loss));
   return events;
 }
@@ -114,7 +119,7 @@ export function theirShot(s: GameState, p: Fighter, at: Fighter, chance: number,
   const had = who.hp; wound(s, who, 1, gear({ team: teamOf(s), extra: carried(f.kits, f.approach) }));
   const events: BattleEvent[] = [{ ...shot, band: 'success', hurt: had - who.hp }];
   if (who.hp > 0) return events;
-  fall(at); events.push({ e: 'down', who: at.id });
+  events.push(...fall(b, at));
   if (!standing(b).length) { c.over = 'lost'; events.push({ e: 'over', how: c.over }); }
   return events;
 }

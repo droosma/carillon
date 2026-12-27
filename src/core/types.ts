@@ -374,12 +374,14 @@ export interface Fighter {
   /** Has one action less in their next turn. */ pinned?: true;
   /** 20 harder to hit until their next turn. */ ducked?: true;
   /** Shots they still have while they keep watch. */ watch?: number;
+  /** Whoever they have on their back. */ carries?: string;
   /** Has had the experience of this battle. */ learned?: true;
   /** Ours only: a near miss has cost its Strain in this battle. */ shaken?: true;
   /** Down on the ground, being carried, through the gate, or run off. Left out: on their feet. */ out?: 'down' | 'carried' | 'left' | 'ran';
 }
 export interface Battle {
   field: Field; who: Fighter[]; turn: number;
+  /** What the call blade can still take. Null: nobody goes for it. */ blade: number | null;
   /** What they have left before they run, and what they began with. */ resolve: number; full: number;
 }
 /** 0 open, 1 low (half cover), 2 tall (full cover, and nobody sees through it). One for each hexagon of HEXES. */
