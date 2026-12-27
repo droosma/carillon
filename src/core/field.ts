@@ -160,18 +160,18 @@ export function fieldFight(s: GameState, id: TacticId, lead?: string, /** Who st
 }
 /** What follows from the end of a fight on a planet, however it was fought: spoils, what is left behind, the last words, the blade. */
 export function closeFight(s: GameState, /** Who still fought, when not everybody did. */ there?: Crew[]): void {
-  const f = s.field!, c = f.clash!, last = c.last!, x: FxContext = { team: teamOf(s), world: standing(s), haul: f.haul, extra: carried(f.kits, f.approach) };
+  const f = s.field!, c = f.clash!, last = c.last!, x: FxContext = { team: thereOf(s), world: standing(s), haul: f.haul, extra: carried(f.kits, f.approach) };
   downed(s); if (c.over === 'driven' || c.over === 'lost') hitBlade(c, c.blade ?? 0, last.changes); if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
   // the gate shuts between those who are through it and those who are not
   const good = c.over === 'won' || c.over === 'talked', gone = good ? [] : thereOf(s).filter(p => (c.battle ? c.battle.who.some(q => q.id === p.id && q.out === 'left') : there && !there.includes(p)));
   if (gone.length && bladeOut(s, s.worlds[f.world], f.planet)) { f.through = [...(f.through ?? []), ...gone.map(p => p.id)]; recast(s); }
   const end = closing(c), say = (text: string) => last.changes.push({ text, tone: 'bad', kind: 'haul' }); last.changes.push(...spoils(s, c, x)); if (end) { last.text = `${last.text} ${end}`; last.lines?.push(end); }
-  if (!c.lose || c.over === 'lost') { if (c.over === 'fled') { if (keep(f, BAL.clash.keepFled)) say('A quarter of what you carried is left behind'); } else if (c.over === 'driven') { if (keep(f, BAL.clash.keepDriven)) say('Half of what you carried is left behind'); } else if (c.over === 'lost' && keep(f, BAL.clash.keepLost)) say('There is nobody left to carry anything'); }
+  if (!c.lose || c.over === 'lost' || !able(thereOf(s)).length) { if (c.over === 'fled') { if (keep(f, BAL.clash.keepFled)) say('A quarter of what you carried is left behind'); } else if (c.over === 'driven') { if (keep(f, BAL.clash.keepDriven)) say('Half of what you carried is left behind'); } else if (c.over === 'lost' && keep(f, BAL.clash.keepLost)) say('There is nobody left to carry anything'); }
 }
 /** A situation that goes on after the fight happens to those who are still there. */
 function recast(s: GameState): void {
-  const cast = s.field!.run?.cast ?? {}, there = thereOf(s).map(c => c.id);
-  for (const [k, id] of Object.entries(cast)) if (s.field!.through!.includes(id)) cast[k] = there.find(p => !Object.values(cast).includes(p)) ?? there[0] ?? id;
+  const cast = s.field!.run?.cast ?? {}, there = thereOf(s), pool = (able(there).length ? able(there) : there).map(c => c.id);
+  for (const [k, id] of Object.entries(cast)) if (s.field!.through!.includes(id)) cast[k] = pool.find(p => !Object.values(cast).includes(p)) ?? pool[0] ?? id;
 }
 /** Leave part of the haul behind. Says whether there was anything to leave. */
 function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0; for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); return had; }

@@ -4,7 +4,7 @@ import { BAL } from '../src/content/balance.ts';
 import { LAST_WORDS } from '../src/content/foes.ts';
 import { endBattle } from '../src/core/battle/battle.ts';
 import { HEXES, WAY_OUT } from '../src/core/battle/field.ts';
-import { bladeOut, mendBlade } from '../src/core/blade.ts';
+import { bladeOut, breakBlade, mendBlade } from '../src/core/blade.ts';
 import { newClash, tacticViews } from '../src/core/clash.ts';
 import { stageOf, survival, teamOf, thereOf, waysOut } from '../src/core/field.ts';
 import { newGame, run } from '../src/core/game.ts';
@@ -197,5 +197,24 @@ describe('whoever left a battle through the gate', () => {
     expect(run(quickly, { do: 'field_fight', tactic: 'hold' })).toEqual({ ok: true }); expect(quickly.field!.opened).toBeUndefined(); expect(over(quickly)).toBe('');
     s.field!.step = 'between'; s.field!.routed = false; mendBlade(s.worlds[s.field!.world], s.field!.planet);
     expect(run(s, { do: 'come_home' })).toEqual({ ok: true }); expect(s.field!.step).not.toBe('gate');
+  });
+
+  it('pays for fleeing a story fight when nobody is out there to play how it was lost', () => {
+    const s = apart([0], k => { k.field!.run = startScene(k, 'distraint', stageOf(k)); Object.assign(clash(k), { win: 'held', lose: 'stripped' }); delete clash(k).blade; });
+    for (const p of teamOf(s).slice(1)) p.hp = 1;
+    breakBlade(s, s.worlds[s.field!.world], s.field!.planet);
+    for (let seed = 1; seed < 2000; seed++) {
+      const k = structuredClone(s); k.rng = seed; expect(run(k, { do: 'auto' })).toEqual({ ok: true });
+      if (over(k) !== 'fled' || teamOf(k).slice(1).some(p => p.hp > 0)) continue;
+      expect(k.field!.haul.res.supply).toBe(Math.floor(20 * BAL.clash.keepFled));
+      expect(clash(k).last!.changes.filter(c => c.kind === 'haul').map(c => c.text)).toEqual(['A quarter of what you carried is left behind']);
+      expect(run(k, { do: 'field_next' })).toEqual({ ok: true }); expect(k.field!.step).toBe('over'); return;
+    }
+    throw new Error('auto resolve never leaves the two lying');
+  });
+
+  it('gives their part in a scene to somebody who can stand', () => {
+    const s = driven(apart([0], k => { teamOf(k)[1].hp = 0; const f = k.field!; f.run = startScene(k, 'distraint', stageOf(k)); f.run.cast = { hands: f.team[0] }; Object.assign(clash(k), { win: 'held', lose: 'stripped' }); }));
+    expect(s.field!.run!.cast.hands).toBe(s.field!.team[2]);
   });
 });
