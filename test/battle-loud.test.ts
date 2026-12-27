@@ -150,7 +150,7 @@ describe('resonance pulse', () => {
     const doing = (events: BattleEvent[], who: string) => events.filter(e => (e.e === 'move' || e.e === 'shot' || e.e === 'duck' || e.e === 'watch') && e.who === who).length;
     const events = act(s, { a: 'end' });
     expect(doing(events, 'foe1')).toBe(1);
-    expect(doing(events, 'foe2')).toBeGreaterThanOrEqual(1);
+    expect(doing(events, 'foe2')).toBe(2);
     expect(fighter(s, 'foe1').actions).toBe(0);
   });
 
