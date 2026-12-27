@@ -133,8 +133,17 @@ describe('the one who was spoken to', () => {
     const s = spokenTo(two()), events = act(s, { a: 'end' });
     expect(shots(events)).not.toContain(envoy(s));
     expect(fighter(s, 'foe1').spares).toEqual([envoy(s)]);
-    act(s, { a: 'end' });
+    const later = act(s, { a: 'end' });
     expect(fighter(s, 'foe1')).not.toHaveProperty('spares');
+    expect(shots(later)).toContain(envoy(s));
+  });
+
+  it('does not step behind something tall to be alone with the envoy', () => {
+    const s = field({ envoy: [0, 2], medic: [0, -5] }); battle(s).blade = null; fighter(s, guard(s)).out = 'ran';
+    battle(s).field.kind[hexAt(1, -5)] = 2; battle(s).field.kind[hexAt(2, -5)] = 1;
+    fighter(s, 'foe1').spares = [envoy(s)];
+    expect(shots(theirTurn(s))).not.toContain(envoy(s));
+    expect(act(s, { a: 'move', who: envoy(s), to: hexAt(1, 2) }).filter(e => e.e === 'shot')).toEqual([]);
   });
 
   it('does not fire at the envoy from the watch it keeps after that turn', () => {

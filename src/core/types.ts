@@ -378,6 +378,7 @@ export interface Fighter {
   /** Has had the experience of this battle. */ learned?: true;
   /** Theirs only: the envoys who spoke to them in this turn. */ heard?: string[];
   /** Theirs only: the envoys they do not shoot at, from their turn after the talk until the one after that. */ spares?: string[];
+  /** Theirs only: they have had somebody else in sight, so those envoys stay spared while somebody else stands. */ held?: true;
   /** Ours only: a near miss has cost its Strain in this battle. */ shaken?: true;
   /** Down on the ground, being carried, through the gate, or run off. Left out: on their feet. */ out?: 'down' | 'carried' | 'left' | 'ran';
 }

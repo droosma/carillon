@@ -85,14 +85,19 @@ export function patch(s: GameState, who: string, whom: string): Played {
 /** Their turn begins: what was said to them in ours now counts. */
 export function settle(b: Battle): void {
   for (const p of b.who) {
-    delete p.spares;
+    delete p.spares; delete p.held;
     if (p.heard) p.spares = p.heard;
     delete p.heard;
   }
 }
 
+/** A warden who has somebody else in sight before an action keeps to that: it cannot step out of their sight to be alone with the envoy. */
+export function weigh(b: Battle, p: Fighter): void {
+  if (p.spares && standing(b).some(q => !p.spares!.includes(q.id) && sees(b.field, p.at, q.at))) p.held = true;
+}
+
 /** Whom of ours this warden would shoot at from a hexagon: not an envoy they listened to, unless there is nobody else. */
 export function marked(b: Battle, from: number, p?: Fighter): Fighter[] {
   const seen = standing(b).filter(q => sees(b.field, from, q.at)), others = seen.filter(q => !p?.spares?.includes(q.id));
-  return others.length ? others : seen;
+  return others.length || p?.held && standing(b).some(q => !p.spares?.includes(q.id)) ? others : seen;
 }

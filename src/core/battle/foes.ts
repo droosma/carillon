@@ -7,7 +7,7 @@ import { atBlade, goer, strike } from './gate.ts';
 import { duck, keepWatch, stride, walkOn } from './ready.ts';
 import { standing, theirChance, theirGround, theirShot } from './shots.ts';
 import { sees } from './sight.ts';
-import { marked } from './words.ts';
+import { marked, weigh } from './words.ts';
 
 /** Whom this one could shoot at from a hexagon, easiest first. */
 function marks(s: GameState, from: number, p?: Fighter): { at: Fighter; chance: number }[] {
@@ -42,6 +42,7 @@ function expects(s: GameState, p: Fighter): boolean {
 function act(s: GameState, p: Fighter, blade?: Map<number, number>): BattleEvent[] {
   const b = s.field!.clash!.battle!;
   if (blade && atBlade(b, p)) return strike(s, p);
+  weigh(b, p);
   const to = better(s, p, blade);
   if (to >= 0) { const way = wayOf(b, p, to); p.actions--; return walkOn(s, p, way); }
   const [mark] = marks(s, p.at, p);
