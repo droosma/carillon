@@ -125,6 +125,8 @@ down and by 2 when that is their leader. **At nothing they all run.** They do no
 | Medic | **Field surgery**, once. 1 action, a neighbour who can stand: mends a wound, with today's check. It works or at a price: 1 health, better than hoped 2 |
 | Envoy | **Open a channel.** 1 action, somebody in sight within 5. Today's check. It works: resolve falls by 2, better than hoped by 4. At a price: 1, and a Strain. Gone wrong: a Strain. Whoever is spoken to does not shoot at the envoy in their next turn, nor from the watch they keep after it, unless there is nobody else. A warden who has somebody else in sight cannot step out of their sight to get around this |
 
+A charge needs free hands, like a shot. It never takes the gate or the blade away. A charge or a pulse in a battle is also the one of that fight: Auto resolve cannot use it again.
+
 Echo as today: `BAL.clash.noise`.
 
 ## How it ends

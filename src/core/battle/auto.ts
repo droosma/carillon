@@ -5,6 +5,7 @@ import { carried } from '../mods.ts';
 import { able, byId } from '../people.ts';
 import { fill } from '../text.ts';
 import { BLADE_BROKEN } from './gate.ts';
+import { noise } from './loud.ts';
 import type { Stage } from '../scene.ts';
 import type { Change, Clash, Crew, GameState, Reply, TacticId } from '../types.ts';
 
@@ -79,11 +80,11 @@ function report(s: GameState, c: Clash, rounds: Round[], /** What was so before 
 export function autoResolve(s: GameState): Reply {
   const f = s.field, begun = f?.clash; if (!f || !begun || f.step !== 'clash' || begun.over) return { ok: false, why: 'There is no fight.' };
   const there = stillThere(s, begun), c = quick(begun), rounds: Round[] = []; f.clash = c;
-  const broken: Change[] = begun.battle?.blade === 0 ? [{ text: BLADE_BROKEN, tone: 'bad', kind: 'blade' }] : [];
+  const before: Change[] = [...(begun.battle ? noise(begun) : []), ...(begun.battle?.blade === 0 ? [{ text: BLADE_BROKEN, tone: 'bad', kind: 'blade' } as const] : [])];
   while (!c.over) {
     const r = fieldFight(s, sensibleTactic(s, c, { ...stageOf(s), team: there }), undefined, there); if (!r.ok) throw new Error(r.why);
     rounds.push(c.last!);
   }
-  c.last = report(s, c, rounds, broken);
+  c.last = report(s, c, rounds, before);
   return { ok: true };
 }

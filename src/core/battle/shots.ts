@@ -76,7 +76,7 @@ export function shake(c: Clash, b: Battle, n: number, how: 'won' | 'talked' = 'w
   return [...events, { e: 'over', how: c.over }];
 }
 
-function fall(b: Battle, t: Fighter): BattleEvent[] {
+export function fall(b: Battle, t: Fighter): BattleEvent[] {
   t.out = 'down'; t.actions = 0; delete t.pinned; delete t.ducked; delete t.watch;
   return [{ e: 'down', who: t.id }, ...setDown(b, t)];
 }
@@ -107,17 +107,23 @@ export function shoot(s: GameState, who: string, at: string): Played {
   return { ok: true, events: loose(s, p, t, a) };
 }
 
+/** One wound for one of ours, unless armour takes it. Says what it cost in health. */
+export function harm(s: GameState, p: Fighter): number {
+  const f = s.field!, who = byId(s, p.id)!, had = who.hp;
+  wound(s, who, 1, gear({ team: teamOf(s), extra: carried(f.kits, f.approach) }));
+  return had - who.hp;
+}
+
 /** A warden shoots at one of ours, with a chance out of a hundred. */
 export function theirShot(s: GameState, p: Fighter, at: Fighter, chance: number, watch: { watch?: true } = {}): BattleEvent[] {
-  const f = s.field!, c = f.clash!, b = c.battle!, who = byId(s, at.id)!, roll = d100(s), shot = { e: 'shot' as const, who: p.id, at: at.id, ...watch };
+  const c = s.field!.clash!, b = c.battle!, who = byId(s, at.id)!, roll = d100(s), shot = { e: 'shot' as const, who: p.id, at: at.id, ...watch };
   p.actions = 0;
   if (roll > chance) {
     if (roll > chance + BAL.battle.grazed || at.shaken || who.role === 'vanguard') return [{ ...shot, band: 'failure', hurt: 0 }];
     at.shaken = true; strain(who, 1);
     return [{ ...shot, band: 'setback', hurt: 0, near: true }];
   }
-  const had = who.hp; wound(s, who, 1, gear({ team: teamOf(s), extra: carried(f.kits, f.approach) }));
-  const events: BattleEvent[] = [{ ...shot, band: 'success', hurt: had - who.hp }];
+  const events: BattleEvent[] = [{ ...shot, band: 'success', hurt: harm(s, at) }];
   if (who.hp > 0) return events;
   events.push(...fall(b, at));
   if (!standing(b).length) { c.over = 'lost'; events.push({ e: 'over', how: c.over }); }
