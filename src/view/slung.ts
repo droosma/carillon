@@ -48,13 +48,14 @@ function hangs(a: Actor, swing: number): void {
     point(a, `lowerarm_${s}`, `hand_${s}`, [arm[0], arm[1], arm[2] + 0.1], HEAD_DOWN);
   }
 }
-/** Carrying somebody over the right shoulder: a lean away from the weight, and the right arm across their legs. */
+/** Carrying somebody over the right shoulder: a lean away from the weight, and the right arm round their outer leg, hand on the front of it. */
 function holds(a: Actor): void {
   const low = bone('spine_01');
   set(a, 'spine_01', turn(6 * RAD, 0, -6 * RAD).multiply(facing(a, low)));
   const still = new THREE.Quaternion();
-  point(a, 'upperarm_r', 'lowerarm_r', [-0.75, -0.3, 0.6], still);
-  point(a, 'lowerarm_r', 'hand_r', [0.25, 0.2, 0.95], still);
+  point(a, 'upperarm_r', 'lowerarm_r', [-0.79, -0.57, 0.21], still);
+  point(a, 'lowerarm_r', 'hand_r', [-0.58, -0.57, 0.58], still);
+  point(a, 'hand_r', 'middle_01_r', [0.7, -0.1, 0.7], still);
   a.hold();
 }
 
@@ -82,7 +83,10 @@ export function hang(m: Piece, w: Piece): void {
   const joint = (p: Piece, name: string) => root.worldToLocal(p.actor.bones[bone(name)].getWorldPosition(new THREE.Vector3()));
   if (!people(m, w)) {
     // whoever has no bones of a person lies across, level with the shoulders
-    root.rotation.y += Math.PI / 2; body.position.set(0, m.size * 0.83, 0);
+    root.rotation.y += Math.PI / 2;
+    const hips = w.actor.bones.find(b => b.name === 'pelvis'), middle = new THREE.Vector3();
+    if (hips) root.worldToLocal(hips.getWorldPosition(middle)).sub(body.position);
+    body.position.set(-middle.x, m.size * 0.83 - middle.y, -middle.z);
     return;
   }
   const belly = joint(w, 'pelvis').lerp(joint(w, 'spine_01'), 0.5).sub(body.position);

@@ -15,6 +15,7 @@ const at = HEXES.map(([q, r]) => ({ x: WIDE * (q + r / 2), y: 0, z: WIDE * 0.866
 const floor = { gain: 1, scene: new THREE.Scene(), ready: true, size: SIZE, facing: 0, spot: (x: number, z: number) => new THREE.Vector3(x, 0, z), height: () => 0, stir: () => {}, clear: () => {}, door: () => {} } as unknown as Floor;
 const somebody = (id: string, they: 'she' | 'he'): Someone => ({ id, they, role: 'medic', look: { skin: '#c68a63', hair: '#2a211c', coat: '#3f7d8c', trim: '#f0d9a8', style: 1, head: 0.4, extra: '' } });
 const small = somebody('small', 'she'), big = somebody('big', 'he');
+const beast = somebody('peg', 'he');
 const START = hexAt(-2, 5), BESIDE = hexAt(-1, 5);
 const who = (carrier: Someone, carried: Someone, carries = false): Place[] => [
   { id: 'a', side: 'ours', hex: START, model: carrier, carries: carries ? 'b' : undefined },
@@ -30,6 +31,16 @@ const joint = (s: Squad, id: string, name: string) => piece(s, id).actor.bones[b
 function clear(s: Squad): number {
   const head = joint(s, 'a', 'Head'), body = new THREE.Line3(joint(s, 'b', 'pelvis'), joint(s, 'b', 'spine_03'));
   return body.closestPointToPoint(head, true, new THREE.Vector3()).distanceTo(head);
+}
+/** How close the arm that holds comes to the legs it holds. */
+function free(s: Squad): number {
+  const line = (id: string, from: string, to: string) => new THREE.Line3(joint(s, id, from), joint(s, id, to));
+  const arm = [line('a', 'upperarm_r', 'lowerarm_r'), line('a', 'lowerarm_r', 'hand_r')];
+  const legs = ['l', 'r'].flatMap(x => [line('b', `thigh_${x}`, `calf_${x}`), line('b', `calf_${x}`, `foot_${x}`)]);
+  const on = new THREE.Vector3(), near = new THREE.Vector3();
+  let least = Infinity;
+  for (const part of arm) for (let t = 0; t <= 1; t += 0.05) for (const leg of legs) least = Math.min(least, leg.closestPointToPoint(part.at(t, on), true, near).distanceTo(on));
+  return least;
 }
 /** The belly that is carried, seen from the shoulder it rests on. */
 function resting(s: Squad): THREE.Vector3 {
@@ -48,20 +59,51 @@ describe('somebody who is carried', () => {
   beforeAll(async () => {
     await loadMoves(new Blob([readFileSync('public/art/moves.bin')]));
     await loadPack(new Blob([readFileSync('public/art/people.bin')]));
+    await loadPack(new Blob([readFileSync('public/art/beasts.bin')]));
   });
 
   it.each([['small', 'big', small, big], ['big', 'small', big, small], ['big', 'big', big, somebody('other', 'he')]] as const)(
     'stays out of the head of a %s one who carries a %s one, standing and in every part of a step', async (_a, _b, carrier, carried) => {
       const s = await lifted(carrier, carried);
       expect(clear(s)).toBeGreaterThan(0.15);
+      expect(free(s)).toBeGreaterThan(0.1);
       const from = piece(s, 'a').root.position.clone(), doing = new Set<string>();
-      let least = Infinity;
+      let least = Infinity, leg = Infinity;
       void s.walk('a', [START, BESIDE, hexAt(0, 4)]);
-      run(s, 6, () => { least = Math.min(least, clear(s)); doing.add(piece(s, 'a').actor.doing); });
+      run(s, 6, () => { least = Math.min(least, clear(s)); leg = Math.min(leg, free(s)); doing.add(piece(s, 'a').actor.doing); });
       expect(piece(s, 'a').root.position.distanceTo(from)).toBeGreaterThan(WIDE);
       expect(doing).toContain('walk');
       expect(least).toBeGreaterThan(0.15);
+      expect(leg).toBeGreaterThan(0.1);
     });
+
+  it('has the hand of the one who carries on the outer leg', async () => {
+    const s = await lifted(small, big), hand = joint(s, 'a', 'middle_01_r');
+    const leg = new THREE.Line3(joint(s, 'b', 'thigh_l'), joint(s, 'b', 'calf_l')), shin = new THREE.Line3(joint(s, 'b', 'calf_l'), joint(s, 'b', 'foot_l'));
+    expect(Math.min(...[leg, shin].map(l => l.closestPointToPoint(hand, true, new THREE.Vector3()).distanceTo(hand)))).toBeLessThan(0.15);
+  });
+
+  it('lies across a carrier without the bones of a person, its hips over the middle', async () => {
+    const s = await lifted(beast, big), root = piece(s, 'a').root.position;
+    const hips = joint(s, 'b', 'pelvis').multiplyScalar(SIZE / 1.8).sub(root);
+    expect(hips.x).toBeCloseTo(0, 3);
+    expect(hips.z).toBeCloseTo(0, 3);
+    expect(hips.y).toBeCloseTo(0.83 * SIZE, 3);
+  });
+
+  it('lies across the shoulders of a person when it has no bones of a person itself', async () => {
+    const s = await lifted(big, beast), a = piece(s, 'a'), b = piece(s, 'b');
+    expect(b.root.position.distanceTo(a.root.position)).toBeLessThan(1e-6);
+    expect(b.root.rotation.y - a.root.rotation.y).toBeCloseTo(Math.PI / 2);
+    expect(b.root.children[0].position.distanceTo(new THREE.Vector3(0, 0.83 * SIZE, 0))).toBeLessThan(1e-9);
+    expect(a.actor.mould).toBeFalsy();
+  });
+
+  it('lets go when the one who is carried is taken off the field', async () => {
+    const s = await lifted(big, small, true);
+    void s.run(['b']);
+    expect(piece(s, 'a').actor.mould).toBeNull();
+  });
 
   it('hangs with head and hands below the hips, on the outside of the right shoulder', async () => {
     const s = await lifted(small, big), hips = joint(s, 'b', 'pelvis').y;
@@ -73,13 +115,12 @@ describe('somebody who is carried', () => {
   });
 
   it('goes along with every step of the shoulder, arms swinging', async () => {
-    const s = await lifted(big, small), rest = resting(s), arm = () => joint(s, 'b', 'hand_r').sub(joint(s, 'b', 'upperarm_r'));
-    const hanging = arm().z;
+    const s = await lifted(big, small), rest = resting(s), hanging = turns(s, 'b')[bone('upperarm_r')];
     let furthest = 0, swung = 0;
     void s.walk('a', [START, BESIDE, hexAt(0, 4)]);
     run(s, 4, () => {
       furthest = Math.max(furthest, resting(s).distanceTo(rest));
-      if (piece(s, 'a').actor.doing === 'walk') swung = Math.max(swung, Math.abs(piece(s, 'b').actor.bones[bone('upperarm_r')].quaternion.angleTo(turns(s, 'b')[bone('upperarm_r')])), Math.abs(arm().z - hanging));
+      if (piece(s, 'a').actor.doing === 'walk') swung = Math.max(swung, turns(s, 'b')[bone('upperarm_r')].angleTo(hanging));
     });
     expect(furthest).toBeLessThan(0.03);
     expect(swung).toBeGreaterThan(0.02);

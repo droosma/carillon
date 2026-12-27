@@ -262,7 +262,8 @@ export class Squad implements Cast {
   private remove(m: Member): void {
     const { id } = m.piece;
     if (m.carries) this.remove(m.carries);
-    if (m.carriedBy) m.carriedBy.carries = undefined;
+    const by = m.carriedBy;
+    if (by) { by.carries = undefined; if (m.held) unsling(by.piece, m.piece); }
     m.piece.release(); this.root.remove(m.piece.root); this.members.delete(id);
   }
 }
