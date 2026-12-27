@@ -54,6 +54,7 @@ function line(color: string, opacity: number): THREE.Mesh {
 export class Cutaway {
   readonly scene = new THREE.Scene();
   readonly water = new Water();
+  open = 0;
   private readonly mat = indoors(surfaceMaterial({ wind: 0 }));
   private readonly out = surfaceMaterial({ wind: 0, states: true });
   private readonly slots: Cell[] = [];
@@ -70,6 +71,7 @@ export class Cutaway {
   private last: [Slot, Slot[]] | null = null;
 
   constructor() {
+    this.water.shine.value = 0;
     this.scene.background = new THREE.Color('#060a0f');
     this.scene.fog = new THREE.Fog('#060a0f', 11, 24);
     const k = this.key,
@@ -105,11 +107,14 @@ export class Cutaway {
     // the pictures in the lists are taken with the same material, and there the gate is not next door
     pool.uPool.value.w = 0;
     this.scene.onBeforeRender = () => {
-      pool.uPool.value.w = 1.25 + 0.5 * this.water.stir.value;
+      pool.uPool.value.w = (1.25 + 0.5 * this.water.stir.value) * this.lit;
     };
     this.scene.onAfterRender = () => {
       pool.uPool.value.w = 0;
     };
+  }
+  private get lit(): number {
+    return 0.12 + 0.88 * this.water.shine.value;
   }
   /** A room without power: no colour, no lamps. */
   private wrecked(name: string): THREE.Mesh {
@@ -272,12 +277,15 @@ export class Cutaway {
       this.pipes([this.last[0], ...this.last[1]]);
     }
     this.water.tick(dt);
+    const shine = this.water.shine,
+      step = dt * 4;
+    shine.value += Math.max(-step, Math.min(step, this.open - shine.value));
     for (const s of this.slots) {
       s.workings?.tick(t);
       s.shift?.tick(dt, t, ease.lean);
     }
     // the light of the water is never still; and one torch at a time lights up the walls round it
-    this.glow.intensity = 0.5 + 0.09 * Math.sin(t * 1.9) + 0.06 * Math.sin(t * 3.7 + 1) + this.water.stir.value * 0.9;
+    this.glow.intensity = (0.5 + 0.09 * Math.sin(t * 1.9) + 0.06 * Math.sin(t * 3.7 + 1) + this.water.stir.value * 0.9) * this.lit;
     let best = 0;
     this.sparks.list.forEach((w, i) => {
       const b = this.sparks.bright(i, t);
