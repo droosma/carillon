@@ -16,7 +16,7 @@ import { settings } from './session.ts';
 import { act1, groundOf, pause, skyOf, theatre } from './stage.ts';
 
 /** In milliseconds. */
-const PACE = { hex: 160, shot: 700, down: 900, run: 1400, leave: 1600, lift: 900, drop: 300, talk: 2200, patch: 2000, blade: 700, broken: 1100, between: 250, calm: 200 };
+const PACE = { hex: 160, shot: 700, down: 900, run: 1400, leave: 1600, lift: 900, drop: 300, talk: 2200, patch: 2000, blade: 700, broken: 1100, charge: 1900, pulse: 1600, between: 250, calm: 200 };
 /** A whole turn of theirs is over in this time, a little under 8 seconds. */
 const LONGEST = 7600;
 
@@ -56,6 +56,7 @@ export function setField(s: GameState): void {
   const { squad } = theatre.battle!;
   squad.calm = settings.calm; squad.place(places(s, b)); stances(b);
   if (b.blade === 0) theatre.breakBlade();
+  theatre.clearCover(b.field.kind.flatMap((k, i) => (k ? [] : [i])));
   where.clear(); for (const q of b.who) where.set(q.id, q.at);
   mark(s, '', -1, null);
 }
@@ -69,7 +70,7 @@ function lasts(e: BattleEvent): number {
     case 'move': return PACE.hex * (e.path.length - 1);
     case 'over': return e.how === 'won' || e.how === 'talked' ? PACE.run : 0;
     case 'blade': return e.left ? PACE.blade : PACE.broken;
-    case 'shot': case 'down': case 'leave': case 'lift': case 'drop': case 'talk': case 'patch': return PACE[e.e];
+    case 'shot': case 'down': case 'leave': case 'lift': case 'drop': case 'talk': case 'patch': case 'charge': case 'pulse': return PACE[e.e];
     default: return 0;
   }
 }
@@ -110,6 +111,8 @@ function play(b: Battle, e: BattleEvent, long: number): void {
     }
     case 'lift': look(e.who); void squad.lift(e.who, e.whom); return;
     case 'drop': look(e.who); squad.drop(e.who); return;
+    case 'charge': theatre.follow(e.to); void squad.throwAt(e.who, e.to, () => { theatre.clearCover(e.gone); squad.flinch(e.hurt); }); return;
+    case 'pulse': look(e.who); void squad.pulse(e.who, () => squad.flinch(e.hit)); return;
   }
   const never: never = e;
   return never;

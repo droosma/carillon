@@ -23,6 +23,8 @@ const heard = vi.hoisted(() => {
   const answers = {
     'battle.squad.differs': (...args: any[]) => { list.push({ what: 'battle.squad.differs', args, at: Date.now() }); return wrong; },
     'battle.squad.leave': (...args: any[]) => { list.push({ what: 'battle.squad.leave', args, at: Date.now() }); return new Promise<void>(done => { doors.push(done); }); },
+    // the charge goes off a little after it is thrown
+    'battle.squad.throwAt': (...args: any[]) => { list.push({ what: 'battle.squad.throwAt', args, at: Date.now() }); setTimeout(args[2], 1150); return Promise.resolve(); },
   };
   return { list, stand, broken, given, wrong, doors, answers };
 });
@@ -206,6 +208,8 @@ describe('leaving, carrying, talking and the blade', () => {
     ['surgery', (a, c) => ({ e: 'patch', who: a, whom: c, band: 'success' }), 'battle.squad.treat', (a, c) => [a, c], 2000],
     ['a blow at the blade', (_, __, f) => ({ e: 'blade', who: f, left: 1 }), 'battle.squad.hit', (_, __, f, b) => [f, b.field.blade], 700],
     ['the blow that breaks it', (_, __, f) => ({ e: 'blade', who: f, left: 0 }), 'battle.squad.hit', (_, __, f, b) => [f, b.field.blade], 1100],
+    ['a charge', (a, _, f) => ({ e: 'charge', who: a, to: hexAt(0, 0), gone: [], hurt: [f] }), 'battle.squad.throwAt', a => [a, hexAt(0, 0), expect.any(Function)], 1900],
+    ['a pulse', (a, _, f) => ({ e: 'pulse', who: a, hit: [f] }), 'battle.squad.pulse', a => [a, expect.any(Function)], 1600],
   ];
 
   it.each(TABLE)('shows %s, and waits for it', async (_, event, what, args, ms) => {
@@ -288,6 +292,66 @@ describe('leaving, carrying, talking and the blade', () => {
       expect(calls('battle.squad.place').length).toBe(1);
       expect(said).toHaveBeenCalledWith(expect.stringContaining(`${a.id} is missing`));
     } finally { said.mockRestore(); }
+  });
+});
+
+describe('a charge and a pulse', () => {
+  /** Two hexagons with cover that the charge takes, and one elsewhere that stays. */
+  function charged() {
+    const { s, b } = led(), [a] = b.who, foe = b.who.find(p => p.side === 'theirs')!;
+    const to = hexAt(0, -2), gone = [to, hexAt(1, -2)], stays = hexAt(-3, 0);
+    b.field.kind = HEXES.map(() => 0); b.field.kind[stays] = 1;
+    for (const i of gone) b.field.kind[i] = 1;
+    setField(s); heard.list.length = 0;
+    const blow = () => { for (const i of gone) b.field.kind[i] = 0; };
+    return { s, b, a, foe, to, gone, stays, blow, event: { e: 'charge', who: a.id, to, gone, hurt: [foe.id] } as BattleEvent };
+  }
+  const cleared = () => calls('clearCover').flatMap(h => h.args[0] as number[]);
+
+  it('takes the cover away when the charge lands, with a flinch, and follows the place it is thrown at', async () => {
+    const { s, a, to, gone, stays, foe, blow, event } = charged();
+    blow();
+    const done = showEvents(s, [event]);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(calls('follow').map(h => h.args)).toEqual([[to]]);
+    expect(calls('battle.squad.throwAt')[0].args.slice(0, 2)).toEqual([a.id, to]);
+    expect([cleared(), calls('battle.squad.flinch')]).toEqual([[], []]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(calls('clearCover').map(h => h.args)).toEqual([[gone]]);
+    expect(last('battle.squad.flinch')).toEqual([[foe.id]]);
+    await ended(done);
+    expect(cleared()).not.toContain(stays);
+    expect(calls('battle.squad.place')).toEqual([]);
+    expect(calls('toBattle')).toEqual([]);
+  });
+
+  it('has the cover gone, and only that, when a click cuts it short', async () => {
+    const { s, gone, stays, blow, event } = charged();
+    blow();
+    const done = showEvents(s, [event]);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(skip()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0); await done;
+    expect(cleared()).toEqual(expect.arrayContaining(gone));
+    expect(cleared()).not.toContain(stays);
+  });
+
+  it('opens a saved game without the cover that is gone', () => {
+    const { gone, stays, blow } = charged();
+    blow();
+    const text = saveText(); forget(); heard.list.length = 0;
+    expect(loadText(text)).toBe(''); sync();
+    const kind = last('toBattle')[0].field.kind;
+    expect([...gone, stays].map(i => kind[i])).toEqual([0, 0, 1]);
+    expect(cleared()).not.toContain(stays);
+  });
+
+  it('follows signals for a pulse, and whoever is hit flinches when the wave is out', async () => {
+    const { s, a, foe } = charged();
+    await ended(showEvents(s, [{ e: 'pulse', who: a.id, hit: [foe.id] }]));
+    expect(calls('follow')[0].args).toEqual([a.at]);
+    last('battle.squad.pulse')[1]();
+    expect(last('battle.squad.flinch')).toEqual([[foe.id]]);
   });
 });
 

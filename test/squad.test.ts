@@ -194,6 +194,31 @@ describe('the people of a battle', () => {
     await run(s, 0.6);
     expect(done()).toBe(true);
   });
+  it('says when the charge goes off, and when the wave of a pulse is out, within the time a battle gives them', async () => {
+    const s = squad([ours('a', hexAt(0, 3))]), blast = vi.fn(), wave = vi.fn();
+    void s.throwAt('a', hexAt(0, 0), blast);
+    await run(s, 1.1);
+    expect(blast).not.toHaveBeenCalled();
+    await run(s, 0.1);
+    expect(blast).toHaveBeenCalledTimes(1);
+    await run(s, 1);
+    void s.pulse('a', wave);
+    await run(s, 1.3);
+    expect(wave).not.toHaveBeenCalled();
+    await run(s, 0.2);
+    expect(wave).toHaveBeenCalledTimes(1);
+  });
+  it('says both at once when calm, and nobody flinches then', () => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3))], true), lands = vi.fn(), over = vi.spyOn(piece(s, 'f').actor, 'over');
+    void s.throwAt('a', hexAt(0, 0), lands); void s.pulse('a', lands); s.flinch(['f']);
+    expect([lands.mock.calls.length, over.mock.calls.length]).toEqual([2, 0]);
+  });
+  it('makes only those flinch who are on their feet', () => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3)), { ...theirs('g', hexAt(1, -3)), down: true }]);
+    const hit = ['a', 'f', 'g'].map(id => vi.spyOn(piece(s, id).actor, 'over'));
+    s.flinch(['f', 'g', 'nobody']);
+    expect(hit.map(h => h.mock.calls.length)).toEqual([0, 1, 0]);
+  });
   it('talks, and the other answers', async () => {
     const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3))]), a = piece(s, 'a').actor, f = piece(s, 'f').actor;
     const done = kept(s.talk('a', 'f'));

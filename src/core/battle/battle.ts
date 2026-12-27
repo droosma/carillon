@@ -9,17 +9,20 @@ import type { Band, Battle, Change, Clash, Fighter, GameState, Reply } from '../
 import { makeField, movesOf, OUR_START, theirStart, wayOf } from './field.ts';
 import { theirTurn } from './foes.ts';
 import { BLADE_BROKEN, leave, lift, setDown } from './gate.ts';
+import { charge, noise, pulse } from './loud.ts';
 import { duck, keepWatch, ready, stride, upright, walkOn } from './ready.ts';
 import { shoot } from './shots.ts';
 import { patch, settle, talk } from './words.ts';
 
 export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; who: string; at: string }
   | { a: 'talk'; who: string; at: string } | { a: 'patch'; who: string; whom: string }
+  | { a: 'charge'; who: string; to: number } | { a: 'pulse'; who: string }
   | { a: 'duck'; who: string } | { a: 'watch'; who: string } | { a: 'leave'; who: string } | { a: 'lift'; who: string; whom: string } | { a: 'drop'; who: string } | { a: 'end' };
 /** What happened, in order, for the picture. */
 export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number }
   | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true } | { e: 'down'; who: string }
   | { e: 'talk'; who: string; at: string; band: Band } | { e: 'patch'; who: string; whom: string; band: Band }
+  | { e: 'charge'; who: string; to: number; gone: number[]; hurt: string[] } | { e: 'pulse'; who: string; hit: string[] }
   | { e: 'blade'; who: string; left: number } | { e: 'leave'; who: string; with?: string } | { e: 'lift' | 'drop'; who: string; whom: string } | { e: 'duck' | 'watch'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
 export type Played = Reply & { events?: BattleEvent[] };
 
@@ -104,14 +107,17 @@ const shot: Act<'shoot'> = (_, act, s) => shoot(s, act.who, act.at);
 const speak: Act<'talk'> = (_, act, s) => talk(s, act.who, act.at);
 const mend: Act<'patch'> = (_, act, s) => patch(s, act.who, act.whom);
 
-const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, talk: speak, patch: mend, duck: cower, watch: guard, leave: through, lift: pickUp, drop: putDown, end };
+const blow: Act<'charge'> = (_, act, s) => charge(s, act.who, act.to);
+const ring: Act<'pulse'> = (_, act, s) => pulse(s, act.who);
+
+const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, talk: speak, patch: mend, charge: blow, pulse: ring, duck: cower, watch: guard, leave: through, lift: pickUp, drop: putDown, end };
 
 /** A battle that is over says what happened last, and then everything follows as after a quick fight. */
 export function endBattle(s: GameState, who = ''): void {
   const c = s.field?.clash; if (!c || !c.over) return;
   const team = thereOf(s), lead = team.find(p => p.id === who) ?? able(team)[0] ?? team[0], line = pick(s, LAST_WORDS[c.over]);
   const broken: Change[] = c.battle?.blade === 0 ? [{ text: BLADE_BROKEN, tone: 'bad', kind: 'blade' }] : [];
-  c.last = { lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes: broken };
+  c.last = { lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes: [...noise(c), ...broken] };
   closeFight(s);
 }
 

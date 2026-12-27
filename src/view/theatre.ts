@@ -102,12 +102,13 @@ export class Theatre {
     this.endBattle(); window.clearTimeout(this.leaning); this.company.clear(); this.drift = 0;
     const leant = this.place === 'world' && !this.wide ? this.leant : null; this.leant = null;
     const rig = this.close, was = this.place, before = { goal: { ...(leant ?? rig.goal) }, now: { ...rig.now }, limits: rig.limits, wide: this.wide, shift: { ...rig.shift } };
-    this.land.show(ground);
+    const drawn = { ...ground, field: { ...ground.field!, kind: [...ground.field!.kind] } };
+    this.land.show(drawn);
     const site = this.land.site!, { narrow, tall, up } = this.screen();
     this.shift(0, up);
     const look = firstLook(rig, site, narrow);
     this.land.makeRoom(look.room);
-    this.peace = { ...before, set: up, ground, look, tall }; this.fighting = true; this.wide = false;
+    this.peace = { ...before, set: up, ground: drawn, look, tall }; this.fighting = true; this.wide = false;
     const battle = (this.battle = new BattleView(new LandFloor(this.land), site.arena!, ground.field!));
     battle.squad.onNoise = what => this.company.onNoise(what);
     this.go('world'); this.hang(look.aim.yaw); rig.limits = look.limits; rig.haste = this.calm ? 14 : 2.6;
@@ -119,6 +120,10 @@ export class Theatre {
   breakBlade(): void {
     const p = this.peace; if (!p || !this.battle || p.ground.mute) return;
     p.ground = { ...p.ground, mute: true }; this.land.show(p.ground);
+  }
+  clearCover(hexes: number[]): void {
+    const p = this.peace, field = p?.ground.field; if (!p || !field || !this.battle || !hexes.some(i => field.kind[i])) return;
+    p.ground = { ...p.ground, field: { ...field, kind: field.kind.map((k, i) => (hexes.includes(i) ? 0 : k)) } }; this.land.show(p.ground);
   }
   private screen(): { narrow: boolean; tall: boolean; up: number } {
     const width = this.canvas.clientWidth || this.w, height = this.canvas.clientHeight || this.h, narrow = width <= NARROW;

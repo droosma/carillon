@@ -178,18 +178,20 @@ export class Squad implements Cast {
     });
   }
 
-  throwAt(id: string, hex: number): Promise<void> {
-    const m = this.up(id); if (!m || m.carries) return DONE;
-    if (this.calm) { this.onNoise('blast'); return DONE; }
+  throwAt(id: string, hex: number, lands: () => void = () => {}): Promise<void> {
+    const m = this.up(id); if (!m || m.carries) { lands(); return DONE; }
+    if (this.calm) { this.onNoise('blast'); lands(); return DONE; }
     const at = this.spot(hex);
-    return this.deed(m, 1.9, at, () => this.deeds.lob(m.piece, () => at));
+    return this.deed(m, 1.9, at, () => this.deeds.lob(m.piece, () => at, lands));
   }
 
-  pulse(id: string): Promise<void> {
-    const m = this.up(id); if (!m) return DONE;
-    if (this.calm) { this.onNoise('pulse'); return DONE; }
-    return this.deed(m, 2.9, null, () => this.deeds.resound(m.piece));
+  pulse(id: string, lands: () => void = () => {}): Promise<void> {
+    const m = this.up(id); if (!m) { lands(); return DONE; }
+    if (this.calm) { this.onNoise('pulse'); lands(); return DONE; }
+    return this.deed(m, 2.9, null, () => this.deeds.resound(m.piece, () => this.later(180, lands), 1200));
   }
+
+  flinch(ids: string[]): void { if (!this.calm) for (const id of ids) this.up(id)?.piece.nudge(); }
 
   /** Nobody talks over the barrel of a gun: weapons down on both ends, one says something, the other answers. */
   talk(id: string, to: string): Promise<void> {

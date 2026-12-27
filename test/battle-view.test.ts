@@ -236,6 +236,27 @@ describe('the camera of a battle', () => {
     expect(t.close.goal).toEqual(goal);
   });
 
+  it('blows cover away and leaves the camera, the people and all other cover as they were', () => {
+    for (const biome of ['meadow', 'lantern'] as const) {
+      const { t, arrive } = theatre(), planet = ground(biome, 7), view = t.toBattle(planet), kind = planet.field!.kind;
+      arrive();
+      const things = () => [...t.land.site!.arena!.cover], before = things(), camera = { ...t.close.goal }, squad = view.squad;
+      const gone = kind.flatMap((k, i) => (k && i !== planet.field!.blade ? [i] : [])).slice(-2);
+      t.clearCover([]);
+      expect(things()[0]).toBe(before[0]);
+      for (const i of gone) kind[i] = 0;
+      t.breakBlade();
+      expect(things()).toEqual(before);
+      t.clearCover(gone);
+      expect(things()).toHaveLength(before.length - 2);
+      for (const p of things()) expect(before).toContainEqual(p);
+      expect([t.close.goal, t.battle, view.squad]).toEqual([camera, view, squad]);
+      expect(t.land.site!.ground.mute).toBe(true);
+      t.endBattle();
+      expect(t.land.site!.ground.field).toBeUndefined();
+    }
+  });
+
   it('jumps there in calm mode', () => {
     const { t, arrive } = theatre();
     t.calm = true;
