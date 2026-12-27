@@ -2,7 +2,7 @@
 import { BAL } from '../src/content/balance.ts';
 import { advise, reachable, shown } from '../src/core/adviser.ts';
 import { tacticViews } from '../src/core/clash.ts';
-import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, teamOf, onward, onReply } from '../src/core/field.ts';
+import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, teamOf, onward, onReply, waysOut } from '../src/core/field.ts';
 import { front, newGame, perkChoices, run, type Command } from '../src/core/game.ts';
 import { signals } from '../src/core/address.ts';
 import { ideas } from '../src/core/ground.ts';
@@ -57,10 +57,17 @@ function fightWith(c: Clash, views: ReturnType<typeof tacticViews>, style: Style
 }
 function field(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void {
   const f = s.field!; if (f.step === 'over') { act({ do: 'field_close' }); return; } const team = teamOf(s), up = team.filter(c => c.hp > 0);
+  if (f.step === 'shut') { act(wayOut(s, style, r)); return; }
   if (f.step === 'between') { act({ do: style === 'random' ? (r() < 0.5 ? 'press_on' : 'come_home') : wise(s, style) ? 'press_on' : 'come_home' }); return; }
   if (f.step === 'gate') { const to = farther(s, style, r); if (!to || !act(to)) act({ do: 'come_home' }); return; }
   if (f.step === 'clash') { if (f.clash!.over) act({ do: 'field_next' }); else act({ do: 'field_fight', tactic: fightWith(f.clash!, tacticViews(s, f.clash!, stageOf(s)), style, r, up) }); return; }
   if (f.run!.last) { act({ do: 'field_next' }); return; } const o = best(s, optionViews(s, f.run!, stageOf(s)), style, r); if (!o) throw new Error(`no open option in ${f.run!.scene}/${f.run!.node} with ${team.map(c => c.role)}`); act({ do: 'field_choose', option: o.id });
+}
+/** Out through a shut gate. A window when there is one to spare, a repair when the odds are good, and otherwise patience. */
+function wayOut(s: GameState, style: Style, r: () => number): Command {
+  const open = waysOut(s).filter(w => w.reply.ok); if (style === 'random') return { do: 'open_gate', how: open[pickFrom(open.length, r)].how };
+  const chance = open.find(w => w.how === 'mend')?.who![0].chance ?? 0, sure = chance >= 65 || (chance >= 50 && s.openings < 1 && teamOf(s).every(c => c.hp > 0));
+  return { do: 'open_gate', how: sure ? 'mend' : open.some(w => w.how === 'home') ? 'home' : 'wait' };
 }
 /** Standing at a gate: is it worth going on to the next one without coming home first? Only for people who are whole and rested, and when nobody at home could go instead. */
 function farther(s: GameState, style: Style, r: () => number): Command | null {
