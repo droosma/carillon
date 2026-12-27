@@ -6,6 +6,7 @@ import { addressCost, addressOf, addressPoints } from '../core/address.ts';
 import { opening, rhythm, sixOf } from '../core/symbols.ts';
 import { front } from '../core/game.ts';
 import { byId } from '../core/people.ts';
+import { bladeOut } from '../core/blade.ts';
 import { standing, teamOf } from '../core/field.ts';
 import { nodeOf, sceneOf } from '../core/scene.ts';
 import { codaGate, placeOf } from '../core/map.ts';
@@ -48,10 +49,12 @@ export const skip = (): boolean => { if (!hurry) return false; hurry(); return t
 
 let timers: number[] = [];
 const later = (seconds: number, f: () => void): void => { timers.push(window.setTimeout(f, seconds * 1000)); };
-function gate(lit: number, open: boolean): void { timers.forEach(clearTimeout); timers = []; theatre.land.call(lit, open); }
-async function dial(signs: number[]): Promise<void> {
-  const { lit, open } = opening(signs, settings.calm); gate(0, false); lit.forEach((at, i) => later(at, () => theatre.land.call(Math.min(i + 1, BLADES), false))); await pause(open * 1000);
-  gate(BLADES, true);
+/** `blade`: how far the light has climbed the call blade. */
+function gate(lit: number, open: boolean, blade = 0): void { timers.forEach(clearTimeout); timers = []; theatre.land.call(blade); theatre.land.dial(lit, open); }
+/** The gate is opened from where the team stands. `blade`: the call blade there does it, and its light climbs with the bells. */
+async function dial(signs: number[], blade: boolean): Promise<void> {
+  const { lit, open } = opening(signs, settings.calm); gate(0, false); lit.forEach((at, i) => later(at, () => { if (blade) theatre.land.call(settings.calm ? 1 : (i + 1) / signs.length); theatre.land.dial(Math.min(i + 1, BLADES), false); })); await pause(open * 1000);
+  gate(BLADES, true, blade ? 1 : 0);
 }
 async function through(): Promise<void> { theatre.company.exit(); await pause(theatre.company.walking * 1000); if (!settings.calm) { gate(0, false); await pause(300); } }
 
@@ -64,13 +67,19 @@ const systems = (s: GameState): SystemView[] => s.worlds.filter(w => w.kind !== 
 
 // ---- a planet to stand on ----------------------------------------------------------------------------------------------
 const FEATURE: Record<string, string> = { great_bell: 'great_bell', vault: 'vault', wreck: 'wreck', spring: 'spring', quarry: 'quarry' };
+/** The call blade of the planet on the screen is broken. */
+let mute = false;
+/** The gate here is not opened from here: the blade is broken, or the base does it. */
+let fromHome = false;
+const bladeBroken = (s: GameState): boolean => bladeOut(s, s.worlds[s.field!.world], s.field!.planet);
 /** `whole`: as if we had seen all of it. */
 function show(s: GameState, p: Place, whole = false): void {
   const w = s.worlds[p.i], planet = w.planets[p.planet], marks: { model: string; size?: number; room?: number }[] = [], old = p.minor ? `home_${p.minor}` : p.feature === 'seat' && p.owner && p.owner !== 'earth' ? `seat_${p.owner}` : FEATURE[p.feature] ?? '';
   if (w.station === 1 && p.planet === 0) marks.push({ model: 'way_station' }); if (p.rescue) marks.push({ model: 'rescue_flag' }); if (p.owner && p.owner !== 'earth') marks.push({ model: `claim_${p.owner}` });
   const home = w.kind === 'home', land = home ? [] : lands(w, p.planet), plots: Plot[] = home ? [{ q: 0, r: 0, look: 1, land: 'gate', seen: true, core: '' }] : land.map((l, i) => { const b = planet.works.find(k => k.at === i); return { q: CELLS[i][0], r: CELLS[i][1], look: p.look + i * 131, land: l, seen: whole || knows(planet, i), core: l === 'mark' ? old : b ? (b.left > 0 ? 'work_site' : `work_${b.id}`) : '' }; });
   const sky = w.planets.filter((_, k) => k !== p.planet).map(k => globeOf(k)); if (sky.length < 2) sky.push(`globe_giant_${1 + (w.look % 3)}`);
-  theatre.land.show({ home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, marks, sky: sky.slice(0, 2), plots }); theatre.abroad(!!p.coda); theatre.time(0.2 + (((p.look * 7919) % 97) / 97) * 0.72, 9); gate(0, false);
+  mute = bladeOut(s, w, p.planet);
+  theatre.land.show({ home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, mute, marks, sky: sky.slice(0, 2), plots }); theatre.abroad(!!p.coda); theatre.time(0.2 + (((p.look * 7919) % 97) / 97) * 0.72, 9); gate(0, false);
 }
 /** Earth as a picture, behind the first screens and the last. `near` 1: all of it, 0.5: the gate. `day`: 0 dawn to 1 dusk, 1.3 night. `dark`: the gate is dead and every lamp is out. */
 export function showHome(near = 1, day = 0.8, drift = 0.02, dark = false): void {
@@ -93,7 +102,7 @@ export function showLattice(s: GameState): () => void {
 }
 let landed = '';
 /** The team is standing there. `calm`: they were there already. */
-function land(s: GameState, calm: boolean): void { const f = s.field!; landed = `${f.world}:${f.planet}:${s.stats.openings}`; show(s, standing(s)); if (!calm) gate(BLADES, true); theatre.company.enter(teamOf(s).map(c => c), calm, () => theatre.land.call(0, false)); theatre.toWorld(); meet(s); for (const c of teamOf(s)) if (c.hp <= 0) theatre.company.react(c.id, 'down'); }
+function land(s: GameState, calm: boolean): void { const f = s.field!; landed = `${f.world}:${f.planet}:${s.stats.openings}`; show(s, standing(s)); fromHome = !!f.opened || mute; if (!calm) gate(BLADES, true); theatre.company.enter(teamOf(s).map(c => c), calm, () => theatre.land.dial(0, false)); theatre.toWorld(); meet(s); for (const c of teamOf(s)) if (c.hp <= 0) theatre.company.react(c.id, 'down'); }
 export const faceOf = (run: SceneRun): string => nodeOf(run)?.face ?? sceneOf(run.scene)?.face ?? '';
 const CROWD = { plain: 3, crowd: 5, elite: 2, boss: 1 };
 const strong = (foe: FoeId): number => (foe === 'serjeant' ? 3 : CROWD[FOES[foe].kind]);
@@ -126,7 +135,7 @@ let doing = 0, before = '';
 /** After every change: look at the right place, with the right things in it. */
 export function sync(): void {
   if (!whole || !theatre?.film || !playing() || ui.stage !== 'game') return; theatre.drift = 0; const s = game(), fresh = before === ''; theatre.far(s.worlds.some(w => w.coda && w.know > 0)); theatre.map.update(systems(s), fresh || settings.calm); before = 'x'; if (doing) return;
-  if (s.field) { if (ui.leap) return; theatre.map.hub = -1; if (landed !== `${s.field.world}:${s.field.planet}:${s.stats.openings}`) land(s, true); else if (theatre.place !== 'world') { theatre.map.course(0, null); theatre.toWorld(1.35); sound.place(standing(s).biome); } return; } landed = ''; theatre.map.hub = -1;
+  if (s.field) { if (ui.leap) return; theatre.map.hub = -1; if (landed !== `${s.field.world}:${s.field.planet}:${s.stats.openings}`) land(s, true); else if (theatre.place !== 'world') { theatre.map.course(0, null); theatre.toWorld(1.35); sound.place(standing(s).biome); } if (mute !== bladeBroken(s)) show(s, standing(s)); fromHome = !!s.field.opened || mute; return; } landed = ''; theatre.map.hub = -1;
   const f = front(s); if (s.ending || f?.type === 'ending') return; if (ui.land && !f && ui.panel !== 'station') { show(s, placeOf(s.worlds[ui.land.world], ui.land.planet)); theatre.company.clear(); if (theatre.place !== 'world' || !theatre.wide) theatre.toLand(); theatre.choose({ i: ui.land.at, planet: -1 }); return; }
   const inside = !!f || ui.panel === 'station'; if (inside) { rooms(s); if (f?.type === 'raid') { siege(s); return; } if (theatre.place !== 'station') { theatre.toStation(); if (ui.panel !== 'station') theatre.toRoom(null); } } else if (theatre.place !== 'map') theatre.toMap();
   theatre.choose(theatre.place === 'station' ? (ui.slot === null ? null : { i: ui.slot, planet: -1 }) : ui.world >= 0 ? { i: ui.world, planet: ui.plan?.planet ?? -1 } : null);
@@ -164,14 +173,14 @@ export function leapTo(from: number, to: number, planet: number): void {
 /** Out of one gate and into the next. */
 const onwards = (from: World): Promise<void> => act1(async () => {
   const s = game(), f = s.field!, w = s.worlds[f.world]; if (w === from) { sound.step(); await pause(300); } else {
-    const signs = addressOf(s, w, from); if (theatre.place !== 'world') theatre.toWorld(1.35); sound.gate(signs); calling(signs, standing(s).name); await dial(signs); await through();
+    const signs = addressOf(s, w, from); if (theatre.place !== 'world') theatre.toWorld(1.35); sound.gate(signs); calling(signs, standing(s).name); await dial(signs, !fromHome); await through();
     theatre.toMap(from.q, from.r, 3.6); theatre.map.update(systems(s), true); theatre.map.hub = from.i; theatre.map.ring(from.i, 1); theatre.map.course(from.i, w.i, '#bfe8dc'); await flight(w.i, f.planet, MOVE);
   }
   theatre.dark(true); await pause(300); theatre.map.course(0, null); land(s, settings.calm); theatre.map.open(w.i, false); sound.place(standing(s).biome); theatre.dark(false); await pause(900);
 });
 /** Home again. */
 export const homeward = (found: number[]): Promise<void> => act1(async () => {
-  const back = addressOf(game(), game().worlds[0], game().worlds[ui.from]); sound.gate(back); calling(back, 'Earth'); await dial(back); await through(); theatre.dark(true); await pause(280); theatre.company.clear(); landed = ''; theatre.map.course(0, null); const s = game(), at = found.length ? s.worlds[found[0]] : null; theatre.toMap(0, 0, 7.4); theatre.dark(false); sound.place('map'); theatre.map.update(systems(s), false); await pause(500); if (at) { for (const i of found) theatre.map.ring(i, 0.7, '#ffe2b4'); sound.found(found.map(i => addressOf(s, s.worlds[i]))); await pause(500); }
+  const back = addressOf(game(), game().worlds[0], game().worlds[ui.from]); sound.gate(back); calling(back, 'Earth'); await dial(back, !fromHome); await through(); theatre.dark(true); await pause(280); theatre.company.clear(); landed = ''; theatre.map.course(0, null); const s = game(), at = found.length ? s.worlds[found[0]] : null; theatre.toMap(0, 0, 7.4); theatre.dark(false); sound.place('map'); theatre.map.update(systems(s), false); await pause(500); if (at) { for (const i of found) theatre.map.ring(i, 0.7, '#ffe2b4'); sound.found(found.map(i => addressOf(s, s.worlds[i]))); await pause(500); }
 });
 
 const tone = (list: Change[], id: string, s: GameState): 'down' | null => { const c = byId(s, id); void list; return c && c.hp <= 0 ? 'down' : null; };

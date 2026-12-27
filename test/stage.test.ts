@@ -1,14 +1,14 @@
 // What the screen does with a trip, and when. The pictures and the sound are stand-ins that only write down what they are told.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addressOf } from '../src/core/address.ts';
-import { breakBlade } from '../src/core/blade.ts';
+import { breakBlade, mendBlade } from '../src/core/blade.ts';
 import { onward, optionViews, stageOf } from '../src/core/field.ts';
 import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import { opening } from '../src/core/symbols.ts';
 import type { GameState } from '../src/core/types.ts';
 import { loadRest, openTheatre, sync } from '../src/ui/stage.ts';
-import { act, begin, game, ui } from '../src/ui/session.ts';
+import { act, begin, game, settings, ui } from '../src/ui/session.ts';
 
 const heard = vi.hoisted(() => {
   const list: { what: string; args: unknown[]; at: number }[] = [];
@@ -66,5 +66,42 @@ describe('a way out of a shut gate', () => {
     breakBlade(s, s.worlds[s.field!.world], s.field!.planet); run(s, { do: 'come_home' }); expect(s.field!.step).toBe('shut'); s.openings = how === 'home' ? 1 : 0; sync(); heard.list.length = 0;
     expect(act({ do: 'open_gate', how }).ok).toBe(true); sync(); await vi.advanceTimersByTimeAsync(5000);
     expect(named('toWorld', 1.35)).toBeGreaterThan(-1); expect(named('company.meet')).toBeGreaterThan(-1); expect(named('land.show')).toBe(-1);
+  });
+});
+
+describe('the call blade', () => {
+  /** A team at the gate of a planet, about to come home. */
+  function atGate(): GameState {
+    const { launch } = ready(), s = game(); expect(run(s, { ...launch, team: [...launch.team], kits: [] }).ok).toBe(true); toGate(s); return s;
+  }
+  /** Through whatever the story has for the way back. */
+  function back(s: GameState): void { for (let i = 0; i < 20 && s.field!.step !== 'over'; i++) toGate(s); expect(s.field!.step).toBe('over'); }
+  const lights = () => heard.list.filter(h => h.what === 'land.call').map(h => h.args[0] as number);
+  async function goHome(): Promise<void> {
+    heard.list.length = 0; expect(act({ do: 'field_close' }).ok).toBe(true); sync(); await vi.advanceTimersByTimeAsync(20000);
+  }
+
+  it('is lit to the tip with the bells, before the water moves, on the way home', async () => {
+    await loadRest(() => {}); const s = atGate(); sync(); expect(run(s, { do: 'come_home' }).ok).toBe(true); back(s); sync(); await goHome();
+    const tip = named('land.call', 1), water = named('land.dial', 7, true), rising = lights().slice(0, lights().indexOf(1) + 1).filter(p => p > 0);
+    expect(rising.slice(0, 7)).toEqual([1, 2, 3, 4, 5, 6, 7].map(i => i / 7));
+    expect(tip).toBeGreaterThan(-1); expect(water).toBeGreaterThan(tip);
+  });
+  it('comes on in one step in calm mode', async () => {
+    await loadRest(() => {}); const s = atGate(); settings.calm = true;
+    try { sync(); run(s, { do: 'come_home' }); back(s); sync(); await goHome(); expect([...new Set(lights())].sort()).toEqual([0, 1]); } finally { settings.calm = false; }
+  });
+  it('stays dark when the base has opened the gate', async () => {
+    await loadRest(() => {}); const s = atGate(), planet = () => s.worlds[s.field!.world];
+    breakBlade(s, planet(), s.field!.planet); run(s, { do: 'come_home' }); s.openings = 1; sync();
+    expect(act({ do: 'open_gate', how: 'home' }).ok).toBe(true); expect(s.field!.opened).toBe(true);
+    back(s); mendBlade(planet(), s.field!.planet); sync(); await goHome();
+    expect(named('land.dial', 7, true)).toBeGreaterThan(-1); expect(lights().filter(p => p > 0)).toEqual([]);
+  });
+  it('is shown broken as soon as it breaks during a visit', async () => {
+    await loadRest(() => {}); const { launch } = ready(), s = game(); run(s, { ...launch, team: [...launch.team], kits: [] }); sync();
+    breakBlade(s, s.worlds[s.field!.world], s.field!.planet); heard.list.length = 0; sync();
+    expect(heard.list.find(h => h.what === 'land.show')!.args[0]).toMatchObject({ mute: true });
+    heard.list.length = 0; sync(); expect(named('land.show')).toBe(-1);
   });
 });

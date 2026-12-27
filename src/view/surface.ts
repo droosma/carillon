@@ -14,7 +14,7 @@ export async function loadFaces(file: Blob): Promise<void> { const t = new THREE
 const info = SURFACES.map(s => SURFACE_INFO[s]);
 const list = (f: (i: (typeof info)[number]) => number) => `float[${N}](${info.map(i => f(i).toFixed(3)).join(',')})`;
 const HEAD = /* glsl */ `
-uniform float uTime, uNight; uniform vec3 uSun, uSunColor; uniform highp sampler2DArray uColour, uDetail; uniform vec3 uSlot[8]; uniform vec3 uFlat; uniform float uGhost;
+uniform float uTime, uNight; uniform vec3 uSun, uSunColor; uniform highp sampler2DArray uColour, uDetail; uniform vec3 uSlot[8]; uniform vec3 uFlat; uniform float uGhost, uClimb;
 varying vec3 vObj, vObjN, vTint; varying vec4 vWeights, vMore; flat varying vec4 vPal; varying vec3 vC0, vC1, vC2; varying float vAo, vGlow; varying vec4 vState;
 #ifdef FIGURE
 uniform vec4 uLeave; uniform float uFade; varying vec3 vWorld;
@@ -34,7 +34,7 @@ export interface SurfaceOptions { /** For people: a little light of their own an
 export function surfaceMaterial(o: SurfaceOptions = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1 });
   const slot = Array.from({ length: 8 }, (_, i) => new THREE.Color(i && o.slots?.[i as 1] !== undefined ? o.slots[i as 1]! : 0xffffff));
-  const own = { uSlot: { value: slot }, uFlat: { value: new THREE.Vector3(o.scale ?? 1, o.wind ?? 1, 0) }, uGhost: { value: 0 }, uAct: { value: new THREE.Vector4() }, uLeave: { value: new THREE.Vector4() }, uFade: { value: 0 } };
+  const own = { uSlot: { value: slot }, uFlat: { value: new THREE.Vector3(o.scale ?? 1, o.wind ?? 1, 0) }, uGhost: { value: 0 }, uClimb: { value: -1e3 }, uAct: { value: new THREE.Vector4() }, uLeave: { value: new THREE.Vector4() }, uFade: { value: 0 } };
   m.userData = own; if (o.states) m.defines = { ...m.defines, STATES: '' }; if (o.starlit) m.defines = { ...m.defines, STARLIT: '' }; if (o.figure) m.defines = { ...m.defines, FIGURE: '' }; if (o.person) m.defines = { ...m.defines, PERSON: '' };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, shared, own, { uFaces: faces });
@@ -125,7 +125,7 @@ void surface() {
 #ifdef STARLIT
   dark = smoothstep(.12, -.30, dot(normalize(vBall), normalize(vStar.xyz + vViewPosition)));
 #endif
-  totalEmissiveRadiance += srgbIn(clamp(vTint, 0., 1.)) * (clamp(vGlow, 0., 1.) * 2.2 + clamp(vMore.x, 0., 1.) * vec3(1.12, .74, .40) * (dark * 3.4 + .12)) * (1. - max(vState.x, vState.y)) * (1. - uFlat.z); totalEmissiveRadiance += gAlbedo * vState.z * .22;
+  totalEmissiveRadiance += srgbIn(clamp(vTint, 0., 1.)) * (clamp(vGlow, 0., 1.) * 2.2 + clamp(vMore.x, 0., 1.) * vec3(1.12, .74, .40) * (dark * 3.4 + .12)) * (1. - max(vState.x, vState.y)) * (1. - uFlat.z * step(uClimb, vObj.y)); totalEmissiveRadiance += gAlbedo * vState.z * .22;
 totalEmissiveRadiance += vec3(vGlowEye);
 #ifdef FIGURE
   float edge = 1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.); totalEmissiveRadiance += gAlbedo * vec3(1., .94, .84) * (.2 + .1 * dark) + vec3(.62, .78, .74) * pow(edge, 3.) * .16;
