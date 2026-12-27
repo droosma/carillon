@@ -113,11 +113,12 @@ pause before the last. So an address can be read, and it can be heard.
 
 ## Addresses
 
-`src/core/address.ts`. A gate we can hear but have no address for is a **signal**. The address computer turns Research into an address: 5 one step
+`src/core/address.ts`. A gate we can hear but have no address for is a **signal**. Our own gate needs the address. The address computer turns Research into one: 5 one step
 from home, 3 more for every step further, 1.6 times as much without readings (a team that has stood on a system next to it). Up to three signals wait
 in line; while there is also a project the computer gets a quarter, half or three quarters of the Research that comes in. Whatever lies in store is
 worked off on top of that, a point every four seconds. Harmonic Analysis makes addresses a quarter cheaper, the Lattice core a third. A team that
-finishes the first mission in a system brings one address home for nothing, and so do some finds, people and treaties.
+finishes the first mission in a system brings one address home for nothing, and so do some finds, people and treaties. A team that goes on to a signal
+next door with a call blade learns that address on the way, without the computer.
 
 An address is never found at the press of a button: the computer works on it every second, and the fog over the signal thins as it does. The time that
 is left stands beside the signal. Only a complete address blows the rest of the fog away.
@@ -126,14 +127,15 @@ A gate goes **straight** to any address. The map shows that: one arc of light fr
 
 ## From gate to gate
 
-`onward`, `goOn` and `settle` in `src/core/field.ts`, `connects` in `src/core/map.ts`, the screen in `src/ui/onward.tsx`. A team does not have to come home
+`onward`, `nearby`, `goOn` and `settle` in `src/core/field.ts`, `connects` in `src/core/map.ts`, the screen in `src/ui/onward.tsx`. A team does not have to come home
 after one mission. It can stand at the gate there and call the next one.
 
 **When the choice comes.** After the last encounter, or when the player calls them back between two encounters, the team is at the gate if all of this is
-true. If not, they go home. A choice in a scene that sends the team home does so at once, without this.
+true. If not, they go home. A choice in a scene that sends the team home does so at once, without this. Either way home can be shut: see "The call blade".
 
 - It is the second mission of the game or later (`trip.onFrom`). Every gate they go on to counts as a mission too.
 - Nobody is down, and they were not driven back.
+- The call blade here is whole.
 - At least one other gate can be taken now, as a Quiet mission.
 
 **Where they can go.** Every planet in that galaxy that we have an address for and that still has something to find, or something waiting. That includes the
@@ -152,7 +154,7 @@ of one without an address. The address is learned on the way (`learned` in `src/
 "Where to?" lists such a gate last, as "Signal 17" with its distance, and tells nothing else about it: no name, danger, chance or symbols.
 
 So our gate cannot send a team to the other systems of the Coda. They go to the first gate, and go on from there. **Home** is not in this list: it is
-always on offer at the gate, from every system.
+always on offer to a team that can choose, from every system.
 
 **What happens at each stop**, before the choice (`settle`, once for every stop): new addresses and a new system on the map, Mandate for a new system,
 a great gate counted, experience for the team, and one mission less left to find on that planet. An address found here can be used at once.
@@ -171,10 +173,37 @@ they are home: if they are driven back or run, part of it is left behind.
 
 ## The call blade
 
-`src/core/blade.ts`, numbers in `BAL.blade`. Some enemies go for the call blade of a gate on a planet (`blade` in `src/content/foes.ts`). The blade takes `hits`
-(2): a setback takes 1 and a failure takes 2. Hold the perimeter keeps it safe. It breaks when the team is driven back or nobody can stand. The fights of the
-story and raids have no blade at stake, and the blade of a gate that one of us looks after does not break. A broken blade is whole again after `mend` (3) weeks.
-Until then the team cannot leave from that gate as usual: they mend it, the base opens the gate, or they wait.
+`src/core/blade.ts` (`hasBlade`, `kept`, `bladeBack`, `breakBlade`, `mendBlade`), the fight in `src/core/clash.ts`, `waysOut` and `openGate` in
+`src/core/field.ts`, the numbers in `BAL.blade`, the screen in `src/ui/blade.tsx`. A call blade is one blade that stands apart from a gate. With it a team
+opens the gate from the other side.
+
+**Who has one.** Every gate but ours, the transit gates and the gates of the Coda too.
+
+**What breaks it.** Some enemies go for it (`blade` in `src/content/foes.ts`): Reign wardens, Reign breakers, Marshal Drace, Throne guards, scavengers, glass
+wasps, a stormgrazer, power leeches and door sentries. Custodians and hull crabs leave it alone. In a fight with one of those on a planet the blade takes
+`hits` (2):
+
+- A setback takes 1 and a failure takes 2, with every tactic but one. Hold the perimeter keeps it safe.
+- It breaks outright when the team is driven back or nobody can stand, Hold the perimeter or not.
+
+No blade is at stake in a fight that belongs to an episode of the story, in a raid, at a gate that one of us looks after, or where the blade is already
+broken. A broken blade is whole again after `mend` (3) weeks: a Custodian puts it right. A team can still be sent to a gate with a broken blade, and the
+planner says so before it goes.
+
+**The shut gate.** A team that would go home from a broken blade, and has somebody left standing, stays where it is, and cannot go on to another gate either. A
+team that has to be carried goes home without this. There are three ways out:
+
+| | open when | what it costs | then |
+|---|---|---|---|
+| **Mend the blade**: a Craft check (tags `tech`, `lattice`) | once at each stop, and not when the team was driven back | at a price or gone wrong, whoever leads takes 1 Strain | better than hoped or it works: the blade is whole, and the team goes on as after any mission. At a price: they get home, the blade stays broken. Gone wrong: still shut |
+| **Have the base open the gate** | a gate window is charged | that window | home |
+| **Wait for the reactor** | no gate window is charged | until the next window is ready, at most `waitMost` (180 seconds), and `strain` (1 Strain) for everybody. The time goes by at home when the team is back, and the reactor charges nothing in it | home |
+
+The base and the wait add the Echo of a Quiet activation. Mending adds none. Somebody who is down has a worse chance to live after an attempt to mend or
+after a wait, as after a step further in.
+
+**Outposts.** One of us looks after the blade beside the gate of the outpost: the gate planet of that system, not its other planets. It does not break. An
+outpost that is set up while the blade is broken does not mend it any sooner.
 
 ## The Coda
 

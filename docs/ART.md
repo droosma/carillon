@@ -27,6 +27,18 @@ that still have power. Never cosy, never rural: no cottages, barns, brick chimne
 | **The Stillwrights** | soft matte masses without one hard edge, baffles, cushions the size of cars | warm greys, muted lavender (`cloth`) | none, or very dim violet |
 | **The Unbound** | things built inside other things: containers, cut hull panels, nets, ladders, awnings of foil | every colour, none of it matching | strings of mixed little lamps |
 
+## The call blade
+
+One blade of the wheel on its own, set upright on its tail in broken rock beside the gate, leaning towards it. **Never a panel with symbols**, a console or
+a keypad. Two models in `tools/art/models/gate.ts`:
+
+| model | what it shows |
+|---|---|
+| `call_blade` | whole. Its line of light climbs from foot to tip with the bells of an address, when the team opens the gate with it |
+| `call_blade_out` | broken through and dead: the upper part lies where it fell |
+
+`compose` in `src/view/diorama.ts` stands it beside every gate on a planet, not at home. `src/view/landing.ts` swaps in the broken one and lights the whole one.
+
 ## Units
 
 One world tile is a hexagon with corner radius 0.87, corners along z, about 1.5 wide. Y is up, ground is near y = 0.

@@ -29,6 +29,7 @@ answers, a system that vanishes from the board, and nobody coming home.
 |---|---|
 | **Carillon** | The programme, its base, and the hum the Lattice makes. |
 | **the gate** | Ours: a wheel of seven curved blades of dark alloy with lines of light in it and a sheet of standing water inside. Never "ring", "portal", "wormhole", "dial", "chevron". You *open* a gate, *lock on* to an address, *step through*. |
+| **call blade** | One blade that stands apart from every gate but ours. With it a team opens the gate from the other side. Some enemies go for it. |
 | **address** | A fixed point in space and time, in seven **symbols** out of an alphabet of twenty-eight. Three say where, three say when (its light is old, the star has drifted, its clocks run at another pace), and the seventh is the gate that calls: ours is the plain arch. An eighth names another galaxy. Every symbol has a bell of its own, so an address can be written down, and it can be heard. Never "frequencies". |
 | **signal** | A gate we can hear but have no address for. The **address computer** works one out: that costs Research. |
 | **Supply** | Food, fuel, ammunition, spare parts. |
@@ -53,6 +54,8 @@ answers, a system that vanishes from the board, and nobody coming home.
 - Six people know how the base works, and one of them is **Colonel Haverkamp**.
 - The base is a ring of rooms cut in the rock round the gate chamber. The outer ring lost power in a collapse in 1983 and is sealed until
   the reactor is running.
+- Every other gate has a call blade, and ours never had one: the rock it lay in was whole, and nobody knows why.
+  In the Coda the call blades are of pale metal, like the gates there.
 
 ## Antiphon, the second base
 

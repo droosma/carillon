@@ -19,6 +19,9 @@ Three things make it ours:
 - **Map:** about 90 to 130 small hexagons round the place where the team stands, on the landscape that is already there. Rocks, wrecks and walls give half or full cover
   towards the sides they stand on; height helps; what you cannot see you cannot hit.
 - **A turn:** everybody has two actions: move, shoot, take cover, cover a direction (shoot at the first who moves there), help somebody up, use a kit, talk, carry. Then they move.
+- **The call blade** stands on the map near the gate, where the enemy goes for it, and has to be held. An enemy who holds it can call more of its own. Today's
+  numbers are the start (`BAL.blade`, "The call blade" in `docs/DESIGN.md`): it takes 2, a broken one is whole again after 3 weeks, and until then the gate is
+  no way out by itself.
 - **Odds** come from the check system that exists (skills, perks, kits, research, wounds, strain), with cover, distance, height and flank added, and are shown line by line as now.
 - **What each role adds:** the present tactics become abilities: hold, flank, charge, resonance pulse, patch up, parley, fall back.
 - **Goals differ:** hold for some rounds, get through, get somebody out, silence a machine, reach the gate. Not always "beat everybody".
