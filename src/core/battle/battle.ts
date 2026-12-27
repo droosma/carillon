@@ -1,13 +1,15 @@
 // A battle on the field: who stands where, whose turn it is, two actions each. It belongs to a fight and is kept in it.
 import { BAL } from '../../content/balance.ts';
 import { able, byId } from '../people.ts';
-import type { Battle, Fighter, GameState, Reply } from '../types.ts';
+import type { Band, Battle, Clash, Fighter, GameState, Reply } from '../types.ts';
 import { makeField, OUR_START, path, reach, theirStart } from './field.ts';
+import { shoot } from './shots.ts';
 
-export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'end' };
+export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; who: string; at: string } | { a: 'end' };
 /** What happened, in order, for the picture. */
-export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number };
-type Played = Reply & { events?: BattleEvent[] };
+export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number }
+  | { e: 'shot'; who: string; at: string; band: Band; hurt: number } | { e: 'down'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
+export type Played = Reply & { events?: BattleEvent[] };
 
 const ACTIONS = 2;
 const no = (why: string): Reply => ({ ok: false, why });
@@ -39,7 +41,7 @@ export function moves(s: GameState, id: string): Map<number, number> {
   const b = s.field?.clash?.battle, p = b?.who.find(q => q.id === id); return b && p ? movesOf(b, p) : new Map();
 }
 
-type Act<A extends BattleAct['a']> = (b: Battle, act: Extract<BattleAct, { a: A }>) => Played;
+type Act<A extends BattleAct['a']> = (b: Battle, act: Extract<BattleAct, { a: A }>, s: GameState) => Played;
 
 const move: Act<'move'> = (b, act) => {
   const p = b.who.find(q => q.id === act.who && q.side === 'ours'); if (!p) return no('Nobody of ours by that name is here.');
@@ -50,16 +52,24 @@ const move: Act<'move'> = (b, act) => {
   return { ok: true, events: [{ e: 'move', who: p.id, path: way }] };
 };
 
+/** A side begins its turn: heads come up, and whoever was pinned has one action less. */
+function begin(b: Battle, side: Fighter['side']): void {
+  for (const p of b.who) if (p.side === side) { p.actions = p.out ? 0 : ACTIONS - (p.pinned ? 1 : 0); delete p.pinned; delete p.ducked; }
+}
+
 const end: Act<'end'> = b => {
   const events: BattleEvent[] = [{ e: 'turn', side: 'theirs', turn: b.turn }];
-  b.turn++; for (const p of b.who) p.actions = p.out ? 0 : ACTIONS;
+  begin(b, 'theirs');
+  b.turn++; begin(b, 'ours');
   events.push({ e: 'turn', side: 'ours', turn: b.turn });
   return { ok: true, events };
 };
 
-const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, end };
+const shot: Act<'shoot'> = (_, act, s) => shoot(s, act.who, act.at);
+
+const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, end };
 
 export function playBattle(s: GameState, act: BattleAct): Played {
   const c = s.field?.clash, b = c?.battle; if (!c || !b || c.over) return no('There is no battle.');
-  return (ACTS[act.a] as Act<BattleAct['a']>)(b, act);
+  return (ACTS[act.a] as Act<BattleAct['a']>)(b, act, s);
 }

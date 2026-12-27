@@ -14,6 +14,8 @@ export interface CheckContext {
   /** Somebody opened the way: a bonus for anyone but them. */
   edge?: string;
   also?: Part[];
+  /** Where the two stand. The cap on help and hindrance does not cut these. */
+  ground?: Part[];
 }
 export interface Odds { chance: number; /** Up to and including these rolls. */ triumph: number; setback: number; lead: Crew; score: number; need: number; parts: Part[] }
 
@@ -38,6 +40,7 @@ export function oddsWith(s: GameState, team: Crew[], check: Check, ctx: CheckCon
   const friend = team.find(c => c.id === lead.friend && c.hp > 0); if (friend) mods.push({ label: `${friend.short} is there`, v: BAL.bond.v });
   if (ctx.edge && ctx.edge !== lead.id) mods.push({ label: 'The flank is open', v: BAL.clash.flank });
   const total = mods.reduce((n, p) => n + p.v, 0), over = total > BAL.mostMods ? BAL.mostMods - total : total < -BAL.mostMods ? -BAL.mostMods - total : 0; if (over) mods.push({ label: over < 0 ? 'More help than one person can use' : 'It cannot get any worse', v: over });
+  mods.push(...(ctx.ground ?? []));
   if (lead.hp < lead.maxHp) mods.push({ label: `${lead.short} is wounded`, v: -BAL.perWound * (lead.maxHp - lead.hp) });
   if (tags.includes('stealth') && team.length > 2) mods.push({ label: `${team.length} people are harder to hide than two`, v: -BAL.perHead * (team.length - 2) });
   if (ctx.lessons) mods.push({ label: 'Lessons learned', v: Math.min(ctx.lessons * BAL.lesson, BAL.lessonMost) });

@@ -90,7 +90,7 @@ Everybody has **two actions**. Ours first, in any order the player likes. Then t
 
 ## Shooting
 
-**We shoot** with the check that exists (`oddsWith` in `src/core/checks.ts`): `force`, the shooter in front and the others who can stand as help, as in today's fight, with these lines added:
+**We shoot** with the check that exists (`oddsWith` in `src/core/checks.ts`): `force`, the shooter in front and the others who can stand as help, as in today's fight, with these lines added. The cap on help and hindrance (`BAL.mostMods`) does not cut them, so that where you stand always counts:
 
 | line | |
 |---|---|
