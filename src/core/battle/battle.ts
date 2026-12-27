@@ -21,13 +21,20 @@ export type Played = Reply & { events?: BattleEvent[] };
 const ACTIONS = 2;
 const no = (why: string): Reply => ({ ok: false, why });
 
+/** Why the fight cannot be led, or nothing. */
+function barred(s: GameState): string {
+  const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return 'There is no fight.';
+  if (c.battle) return 'This one is already led on the ground.';
+  if (c.place !== 'field' || c.foe !== 'bailiffs') return 'Only a fight with wardens on a planet can be led.';
+  return c.round !== 1 || c.last !== null ? 'The fight has already begun.' : '';
+}
+
+export const canLead = (s: GameState): boolean => !barred(s);
+
 /** Lead the fight that is about to begin. */
 export function lead(s: GameState): Reply {
-  const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return no('There is no fight.');
-  if (c.battle) return no('This one is already led on the ground.');
-  if (c.place !== 'field' || c.foe !== 'bailiffs') return no('Only a fight with wardens on a planet can be led.');
-  if (c.round !== 1 || c.last !== null) return no('The fight has already begun.');
-  const team = f.team.map(id => byId(s, id)).filter(p => !!p && p.state !== 'dead' && p.state !== 'missing').map(p => p!), up = able(team), look = s.worlds[f.world].planets[f.planet].look, field = makeField(look), wardens = up.length + BAL.battle.more;
+  const why = barred(s); if (why) return no(why);
+  const f = s.field!, c = f.clash!, team = f.team.map(id => byId(s, id)).filter(p => !!p && p.state !== 'dead' && p.state !== 'missing').map(p => p!), up = able(team), look = s.worlds[f.world].planets[f.planet].look, field = makeField(look), wardens = up.length + BAL.battle.more;
   const ours = team.map((p, i): Fighter => ({ id: p.id, side: 'ours', at: OUR_START[i], ...(up.includes(p) ? { actions: ACTIONS } : { actions: 0, out: 'down' }) }));
   const theirs = theirStart(field, look, wardens).map((at, i): Fighter => ({ id: `foe${i + 1}`, side: 'theirs', at, actions: ACTIONS, hp: BAL.battle.health, ...(i === 0 ? { head: true } : {}) }));
   const resolve = c.full + BAL.battle.perFoe * wardens;

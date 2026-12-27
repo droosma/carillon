@@ -7,6 +7,9 @@ import { underWay } from '../core/labour.ts';
 import { now } from '../core/time.ts';
 import type { Approach, Change, Difficulty, GameState, KitId, News, Reply } from '../core/types.ts';
 
+/** Battles on the ground are being tried out: only with ?battle in the address of the page. */
+export const trial: boolean = typeof location !== 'undefined' && new URLSearchParams(location.search).has('battle');
+
 // ---- what is on screen -------------------------------------------------------------------------------------------
 export type Panel = 'station' | 'crew' | 'research' | 'envoys' | 'questions' | 'menu' | 'help';
 export interface Plan { world: number; /** Which of its planets. */ planet: number; team: string[]; approach: Approach; kits: KitId[]; /** The player has changed something: from then on the clock waits for them. */ own?: boolean }
