@@ -130,6 +130,7 @@ describe('a shot', () => {
     const { s, events } = fire(set(), 'setback');
     expect(events).toEqual([{ e: 'shot', who: me(s), at: 'foe1', band: 'setback', hurt: 0 }]);
     expect(fighter(s, 'foe1')).toMatchObject({ hp: BAL.battle.health, pinned: true });
+    fighter(s, 'foe1').at = hexAt(0, -5); for (let q = -5; q <= 2; q++) put(s, q, 1, 2);
     const free = structuredClone(s); delete fighter(free, 'foe1').pinned;
     const done = (g: GameState): number => act(g, { a: 'end' }).events!.filter(e => 'who' in e && e.who === 'foe1').length;
     expect(done(s)).toBe(1); expect(done(free)).toBe(2); expect(fighter(s, 'foe1').pinned).toBeUndefined();
