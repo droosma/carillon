@@ -26,7 +26,7 @@ const send = (panel: unknown): Node => nodes(panel).find(n => n.props.class === 
 describe('the planner', () => {
   it('says that the blade is broken and for how long, and still sends the team', () => {
     breakBlade(game(), game().worlds[near], 0); const panel = planner();
-    expect(warning(panel)).toEqual(['The call blade there is broken, for another 15 minutes. The way home costs a gate window, a repair, or time.']);
+    expect(warning(panel)).toEqual(['The call blade there is broken, for another 7 min 30 s. The way home costs a gate window, a repair, or time.']);
     expect(send(panel).props.no).toBeUndefined(); (send(panel).props.onClick as () => void)(); expect(game().field?.world).toBe(near);
   });
   it('says nothing about a whole blade', () => { expect(warning(planner())).toEqual([]); });
