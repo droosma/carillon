@@ -8,7 +8,8 @@ import { ENCOUNTERS } from '../src/content/index.ts';
 import { startScene } from '../src/core/scene.ts';
 import { startRaid } from '../src/core/week.ts';
 import { onReply, onward, optionViews, stageOf, teamOf, waysOut } from '../src/core/field.ts';
-import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
+import { newGame, run, upgrade, VERSION, type Command } from '../src/core/game.ts';
+import { continueFrom, play, type Style } from '../tools/bot.ts';
 import { chargeTime, nextWindow } from '../src/core/income.ts';
 import { survey } from '../src/core/map.ts';
 import { now, weeks } from '../src/core/time.ts';
@@ -165,4 +166,30 @@ describe('which fights have a blade', () => {
   it('has none where one of us lives', () => { BAL.blade.hits = 2; expect(met(s => { s.worlds[s.field!.world].station = 1; }).blade).toBeUndefined(); });
   it('has none once the blade is out', () => { BAL.blade.hits = 2; expect(met(breakHere).blade).toBeUndefined(); });
   it('has none in a raid', () => { BAL.blade.hits = 2; const s = newGame(5, 'standard', true); startRaid(s, 'bailiffs'); expect(run(s, { do: 'muster', team: s.crew.slice(0, 3).map(c => c.id) })).toEqual({ ok: true }); expect(s.raid!.clash!.blade).toBeUndefined(); });
+});
+
+describe('the bots at a shut gate', () => {
+  /** What a careful player does first at this gate. */
+  function first(s: GameState): Command {
+    let did: Command | undefined; continueFrom(structuredClone(s), 'steady', 1, { step: (_, c, ok) => { expect(ok, c.do).toBe(true); did ??= c; } }, s.week); return did!;
+  }
+  /** A shut gate where the best of them has about this chance to mend the blade. */
+  function odds(from: number, to: number, windows: number): GameState {
+    for (let seed = 1; seed <= 40; seed++) for (let craft = 0; craft <= 10; craft++) {
+      const s = atGate(seed); for (const c of teamOf(s)) c.skill.craft = craft; breakHere(s); comeHome(s); if (s.field?.step !== 'shut') continue; s.openings = windows; const chance = way(s, 'mend').who![0].chance; if (chance >= from && chance <= to) return s;
+    }
+    throw new Error(`no gate with odds from ${from} to ${to}`);
+  }
+  const how = (s: GameState) => { const c = first(s); return c.do === 'open_gate' ? c.how : c.do; };
+  it('mend when the odds are good, even with a window to spare', () => { expect(how(odds(65, 100, 1))).toBe('mend'); });
+  it('mend on fair odds only when no window is charged and nobody is down', () => {
+    expect(how(odds(50, 64, 0))).toBe('mend'); expect(how(odds(50, 64, 1))).toBe('home');
+    const s = odds(50, 64, 0), c = teamOf(s)[0]; c.hp = 0; s.field!.down[c.id] = 0; expect(how(s)).toBe('wait');
+  });
+  it('have home open the gate on poor odds, or else wait', () => { expect(how(odds(0, 49, 1))).toBe('home'); expect(how(odds(0, 49, 0))).toBe('wait'); });
+  for (const style of ['steady', 'eager', 'random'] as Style[]) for (let seed = 1; seed <= 5; seed++) it(`${style} ${seed} ends although every blade is broken`, () => {
+    let shutGates = 0;
+    const s = play(seed, style, 'standard', { step: (g, c, ok) => { if (c.do === 'open_gate') { expect(ok).toBe(true); shutGates++; } if (ok && (c.do === 'launch' || c.do === 'go_on')) breakHere(g); } });
+    expect(s.ending).toBeTruthy(); expect(shutGates).toBeGreaterThan(0);
+  });
 });
