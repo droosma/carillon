@@ -148,12 +148,11 @@ between neighbours. The one limit is the galaxy (`connects`):
 | any other gate of the Coda | every gate of the Coda |
 
 **Next door.** The call blade of a gate also knows the signals in the six hexagons round its system (`nearby`), so `go_on` takes a team to the first planet
-of one without an address. The address is learned on the way (`learned` in `src/core/address.ts`). Not from Earth, and not while the blade is out. No screen
-offers this yet.
+of one without an address. The address is learned on the way (`learned` in `src/core/address.ts`). Not from Earth, and not while the blade is out.
+"Where to?" lists such a gate last, as "Signal 17" with its distance, and tells nothing else about it: no name, danger, chance or symbols.
 
 So our gate cannot send a team to the other systems of the Coda. They go to the first gate, and go on from there. **Home** is not in this list: it is
-always on offer at the gate, from every system. The words on the screen in the Coda say that a call reaches home only from its first gate, but the button
-works at every gate.
+always on offer at the gate, from every system.
 
 **What happens at each stop**, before the choice (`settle`, once for every stop): new addresses and a new system on the map, Mandate for a new system,
 a great gate counted, experience for the team, and one mission less left to find on that planet. An address found here can be used at once.

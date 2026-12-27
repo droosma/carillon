@@ -25,6 +25,8 @@ export function compute(s: GameState, w: World): Reply { if (s.computer.list.inc
 export function computeFirst(s: GameState, w: World): Reply { if (!s.computer.list.includes(w.i)) { const r = compute(s, w); if (!r.ok) return r; } s.computer.list = [w.i, ...s.computer.list.filter(i => i !== w.i)]; return { ok: true }; }
 /** How much of our Research goes to addresses while there is also a project: a percentage. */
 export function computeShare(s: GameState, share: number): Reply { if (!BAL.address.shares.includes(share)) return no('Not that much.'); s.computer.share = share; return { ok: true }; }
+/** What we call a gate that we have no address for. */
+export const signalName = (w: Pick<World, 'i'>): string => `Signal ${String(w.i).padStart(2, '0')}`;
 /** Signals nobody has worked out, cheapest first. */
 export const signals = (s: GameState): World[] => s.worlds.filter(w => w.kind === 'world' && w.know === 1 && !w.silent && !withheld(s, w)).sort((a, b) => addressCost(s, a) - addressPoints(s, a) - addressCost(s, b) + addressPoints(s, b) || a.i - b.i);
 
