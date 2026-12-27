@@ -2,16 +2,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
 import { SCENES } from '../src/content/index.ts';
+import { BAL } from '../src/content/balance.ts';
 import { bladeOut, breakBlade } from '../src/core/blade.ts';
 import { survey } from '../src/core/map.ts';
 import type { Card } from '../src/core/types.ts';
 import { Addresses } from '../src/ui/address.tsx';
-import { openWorld, SystemPanel } from '../src/ui/map.tsx';
+import { openWorld, SystemPanel, Tags } from '../src/ui/map.tsx';
 import { groups, lookUp } from '../src/ui/menu.tsx';
 import { begin, game, ui } from '../src/ui/session.ts';
 
 vi.mock('../src/ui/stage.ts', async original => ({ ...await original<object>(), lookAt: () => {} }));
 vi.mock('../src/ui/pictures.ts', async original => ({ ...await original<object>(), globePicture: () => '' }));
+
+vi.mock('preact/hooks', async original => ({ ...await original<object>(), useRef: () => ({ current: null }), useEffect: () => {}, useLayoutEffect: () => {} }));
 
 type Node = VNode<Record<string, unknown>>;
 const nodes = (x: unknown): Node[] => Array.isArray(x) ? x.flatMap(nodes) : x && typeof x === 'object' ? [x as Node, ...nodes((x as Node).props.children)] : [];
@@ -53,4 +56,35 @@ describe('the word list', () => {
 });
 describe('the research screen', () => {
   it('says that only Earth has to calculate addresses', () => { expect(paragraphs(Addresses({ s: game() }))[0]).toMatch(/Research works out the six\. Only we have to: every other gate has a call blade that does it by itself\. We have \d+ planets? left to visit with the addresses we already know\.$/); });
+});
+const labels = (x: unknown): string[] => nodes(x).filter(n => n.props.name === 'blade').map(n => String(n.props.label));
+const OURS = ['Tag', 'PlanetTags'];
+const drawn = (x: unknown): unknown[] => nodes(x).flatMap(n => { if (typeof n.type !== 'function' || !OURS.includes(n.type.name)) return []; const out = (n.type as (p: unknown) => unknown)(n.props); return [out, ...drawn(out)]; });
+describe('a broken blade at a glance', () => {
+  const HERE = 'The call blade there is broken, for another 7 min 30 s.';
+  const inList = (): string[][] => nodes(planner()).filter(n => n.props.role === 'tab').map(labels);
+  const tags = (): unknown[] => drawn(Tags({ s: game() }));
+  const onMap = (): string[] => labels(tags()).filter(t => t !== HERE);
+  const overPlanets = (): string[] => labels(tags()).filter(t => t === HERE);
+  const another = (): number => { const s = game(), w = s.worlds.find(k => k.kind === 'world' && k.i !== near)!; survey(s, w, 0, 0); return w.i; };
+  const name = (planet: number): string => game().worlds[near].planets[planet].name;
+
+  it('marks that planet and its system, not another planet and not another system', () => {
+    another(); breakBlade(game(), game().worlds[near], 0);
+    const [first, ...rest] = inList(); expect(first).toEqual([HERE]); expect(rest.length).toBeGreaterThan(0); expect(rest.flat()).toEqual([]);
+    expect(overPlanets()).toEqual([HERE]); ui.world = -1; expect(onMap()).toEqual([`Call blade broken on ${name(0)}`]);
+  });
+  it('marks a planet with nothing left to find', () => { game().worlds[near].planets[0].left = 0; breakBlade(game(), game().worlds[near], 0); expect(inList()[0]).toEqual([HERE]); });
+  it('marks the system once for two broken blades and names both planets', () => {
+    breakBlade(game(), game().worlds[near], 0); breakBlade(game(), game().worlds[near], 1); openWorld(near, 0); ui.world = -1;
+    expect(onMap()).toEqual([`Call blade broken on ${name(0)} and ${name(1)}`]);
+  });
+  it('can be read on the map while the system is pointed at', () => {
+    breakBlade(game(), game().worlds[near], 0); ui.world = -1; const read = (): boolean => words(nodes(tags()).filter(n => n.type === 'em')).includes('Call blade broken');
+    expect(read()).toBe(false); ui.hover = near; expect(read()).toBe(true); ui.hover = -1;
+  });
+  it('is gone when the blade is whole again', () => {
+    breakBlade(game(), game().worlds[near], 0); game().week += BAL.blade.mend;
+    expect(inList().flat()).toEqual([]); expect(labels(tags())).toEqual([]);
+  });
 });

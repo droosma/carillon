@@ -188,7 +188,7 @@ wasps, a stormgrazer, power leeches and door sentries. Custodians and hull crabs
 
 No blade is at stake in a fight that belongs to an episode of the story, in a raid, at a gate that one of us looks after, or where the blade is already
 broken. A broken blade is whole again after `mend` (3) weeks: a Custodian puts it right. A team can still be sent to a gate with a broken blade, and the
-planner says so before it goes.
+planner says so before it goes. The list of planets and the tag of the system on the star map show the broken blade too.
 
 **The shut gate.** A team that would go home from a broken blade, and has somebody left standing, stays where it is, and cannot go on to another gate either. A
 team that has to be carried goes home without this. There are three ways out:
