@@ -67,6 +67,10 @@ describe('the screen at a shut gate', () => {
     const s = shut(s => { teamOf(s)[0].hp = 0; }), c = teamOf(s)[0];
     expect(words()).toContain(`${c.short} is down. Waiting makes it worse`); expect(words()).toContain(`${survival(s, c).chance}% now, ${survival(s, c, 1).chance}% after`);
   });
+  it('does not name somebody who is down but already home', () => {
+    shut(s => { teamOf(s)[0].hp = 0; s.field!.through = [s.field!.team[0]]; });
+    expect(words()).not.toContain('is down');
+  });
   it('ends in the report when the base opens the gate', () => {
     shut(s => { s.openings = 1; }); press(rows()[1]); for (let i = 0; i < 20 && game().field!.step === 'scene'; i++) { const s = game(), f = s.field!; if (f.run!.last) run(s, { do: 'field_next' }); else for (const o of optionViews(s, f.run!, stageOf(s)).filter(o => o.open)) if (run(s, { do: 'field_choose', option: o.id }).ok) break; }
     expect(game().field!.step).toBe('over'); expect(game().field!.report).not.toBeNull();

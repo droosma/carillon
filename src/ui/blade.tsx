@@ -1,5 +1,5 @@
 // The team stands at a gate that stays shut: the call blade is broken. Three ways out, and what each one costs.
-import { survival, teamOf, standing, waysOut, type WayOut } from '../core/field.ts';
+import { survival, thereOf, standing, waysOut, type WayOut } from '../core/field.ts';
 import { list } from '../core/text.ts';
 import { span } from '../core/time.ts';
 import type { Expedition, GameState } from '../core/types.ts';
@@ -13,7 +13,7 @@ const COST: Record<WayOut['how'], (w: WayOut) => string> = { mend: () => 'Once. 
 const LEAD = 'w_mend';
 
 export function ShutGate({ s, f }: { s: GameState; f: Expedition }) {
-  const w = standing(s), ways = waysOut(s), first = ways.find(o => o.how !== 'mend' && o.reply.ok)?.how, down = teamOf(s).filter(c => c.hp <= 0);
+  const w = standing(s), ways = waysOut(s), first = ways.find(o => o.how !== 'mend' && o.reply.ok)?.how, down = thereOf(s).filter(c => c.hp <= 0);
   return <><section class="scene between shutgate" role="dialog" aria-label="The gate stays shut">
     <header><p class="where"><b>{w.name}</b> <Danger tier={w.tier} /></p><Haul f={f} /></header><div class="title"><h2>The gate stays shut</h2></div>
     <p class="story">The call blade is broken. Without it nobody opens this gate from here.</p>
