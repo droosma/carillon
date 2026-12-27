@@ -116,9 +116,12 @@ describe('moving', () => {
 describe('ending the turn', () => {
   it('counts one on and gives everybody two actions again', () => {
     const s = led(); bare(s); const p = ours(s)[0]; go(s, p.id, away(s, 5));
-    expect(act(s, { a: 'end' }).events).toEqual([{ e: 'turn', side: 'theirs', turn: 1 }, { e: 'turn', side: 'ours', turn: 2 }]);
+    const events = act(s, { a: 'end' }).events!;
+    expect(events[0]).toEqual({ e: 'turn', side: 'theirs', turn: 1 }); expect(events.at(-1)).toEqual({ e: 'turn', side: 'ours', turn: 2 });
+    for (const e of events.slice(1, -1)) if ('who' in e) expect(theirs(s).map(q => q.id)).toContain(e.who);
     expect(battle(s).turn).toBe(2);
-    for (const q of battle(s).who) expect(q.actions).toBe(2);
+    for (const q of ours(s)) expect(q.actions).toBe(2);
+    for (const q of theirs(s)) expect(q.actions).toBe(0);
   });
 });
 
