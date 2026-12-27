@@ -2,7 +2,7 @@
 import { BAL } from '../../content/balance.ts';
 import { FOES } from '../../content/foes.ts';
 import { oddsWith, rollBand, type Odds } from '../checks.ts';
-import { stageOf, teamOf } from '../field.ts';
+import { stageOf, thereOf } from '../field.ts';
 import { gear } from '../fx.ts';
 import { carried, common, type Part } from '../mods.ts';
 import { able, byId, clamp, gainXp, strain, wound } from '../people.ts';
@@ -116,7 +116,7 @@ export function theirShot(s: GameState, p: Fighter, at: Fighter, chance: number,
     at.shaken = true; strain(who, 1);
     return [{ ...shot, band: 'setback', hurt: 0, near: true }];
   }
-  const had = who.hp; wound(s, who, 1, gear({ team: teamOf(s), extra: carried(f.kits, f.approach) }));
+  const had = who.hp; wound(s, who, 1, gear({ team: thereOf(s), extra: carried(f.kits, f.approach) }));
   const events: BattleEvent[] = [{ ...shot, band: 'success', hurt: had - who.hp }];
   if (who.hp > 0) return events;
   events.push(...fall(b, at));

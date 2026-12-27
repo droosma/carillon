@@ -142,6 +142,14 @@ The chance that is shown is that of the people who are still there. When none of
 carried is left behind, those who are through go home even when the blade is broken, and those who still lie there have to live through it as after a lost fight.
 A blade that broke before is in the report.
 
+**Who has left is safe, also after the battle** (chosen for the owner on 2026-12-27, who can still change it):
+
+- **Won or talked round:** the ground is ours. Whoever had left comes back through the gate, and the trip goes on with everybody.
+- **Driven, or Auto resolve that ends badly, with a broken blade:** whoever had left is home. Only the others stand at the shut gate: they mend, wait or are fetched, and only they pay for it
+  (Strain, the check, who is down). Whoever is home cannot carry anybody who is down out there. A team that is apart does not go on to another gate.
+  A story fight that has a losing branch of its own goes on there. When nobody who can stand is left out there to play it, the usual loss is taken instead.
+- **Home at last:** everybody is in the same report, with what the trip brought.
+
 A battle belongs to a `Clash` and ends in it, so spoils, story and reports go on as they are. `clash.resolve` follows the resolve of the battle in proportion, so that Auto resolve can take over at any moment.
 
 ## How they think

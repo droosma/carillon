@@ -25,7 +25,11 @@ import { nextWindow } from './income.ts';
 import { SKILLS, type Approach, type Change, type Check, type Crew, type Encounter, type Expedition, type GameState, type KitId, type Reply, type Res, type Skill, type Tag, type TacticId, type Place, type World } from './types.ts';
 
 export const teamOf = (s: GameState): Crew[] => (s.field?.team ?? []).map(id => byId(s, id)).filter((c): c is Crew => !!c);
-export const stageOf = (s: GameState): Stage & { team: Crew[] } => { const f = s.field!; return { team: teamOf(s), world: standing(s), kits: f.kits, approach: f.approach, haul: f.haul, stage: Math.max(1, f.stage), pip: f.pip }; };
+/** Who is still out there: the team without those who are already home. */
+export const thereOf = (s: GameState): Crew[] => teamOf(s).filter(c => !s.field!.through?.includes(c.id));
+/** Who is on the same side of the gate as this one. */
+const beside = (s: GameState, c: Crew): Crew[] => (s.field!.through?.includes(c.id) ? teamOf(s).filter(p => s.field!.through!.includes(p.id)) : thereOf(s));
+export const stageOf = (s: GameState): Stage & { team: Crew[] } => { const f = s.field!; return { team: thereOf(s), world: standing(s), kits: f.kits, approach: f.approach, haul: f.haul, stage: Math.max(1, f.stage), pip: f.pip }; };
 /** The planet the team is on. */
 export const standing = (s: GameState): Place => placeOf(s.worlds[s.field!.world], s.field!.planet);
 /** Supply for a trip: the distance from the gate it starts at, and one for everybody who goes. */
@@ -99,7 +103,7 @@ const local = new Map<string, boolean>();
 const fitsCoda = (e: Encounter): boolean => { let v = local.get(e.id); if (v === undefined) local.set(e.id, (v = !e.minor && !e.power && !OURS.test(JSON.stringify(e)))); return v; };
 /** A story never comes round again before all the others have had their turn. */
 function draw(s: GameState): { scene: string; pip: number } {
-  const f = s.field!, w = standing(s), all = deck(s, w, teamOf(s), f.approach, f.seen), odds = BAL.fights[w.tier - 1] * BAL.approach[f.approach].fights, wantFight = s.stats.trips > 1 && chance(s, odds);
+  const f = s.field!, w = standing(s), all = deck(s, w, thereOf(s), f.approach, f.seen), odds = BAL.fights[w.tier - 1] * BAL.approach[f.approach].fights, wantFight = s.stats.trips > 1 && chance(s, odds);
   let pool = all.filter(d => !!d.e.fight === wantFight); if (!pool.length) pool = all; const least = Math.min(...pool.map(d => s.drawn[d.e.id] ?? 0)), pick = weighted(s, pool.filter(d => (s.drawn[d.e.id] ?? 0) === least || ((d.e.minor || d.e.power || d.e.feature || d.e.coda) && s.seen[d.e.id] === undefined)), d => d.v);
   const pip = weighted(s, BAL.pips, p => p[0])![1]; return { scene: pick?.e.id ?? 'quiet_place', pip: s.stats.trips === 1 ? Math.min(0, pip) : pip };
 }
@@ -129,10 +133,10 @@ const bladeAtStake = (s: GameState): number => { const f = s.field!, w = s.world
 const downed = (s: GameState): void => { for (const c of teamOf(s)) if (c.hp <= 0 && c.state === 'away') s.field!.down[c.id] ??= 0; };
 /** After reading what happened. */
 export function fieldNext(s: GameState): Reply {
-  const f = s.field; if (!f) return no('No team is out there.'); const up = able(teamOf(s)).length > 0;
+  const f = s.field; if (!f) return no('No team is out there.'); const up = able(thereOf(s)).length > 0;
   if (f.step === 'clash') {
     const c = f.clash!; if (!c.over) return no('The fight is not over.'); const good = c.over === 'won' || c.over === 'talked', to = good ? c.win : c.over === 'lost' ? '' : c.lose; f.clash = null;
-    if (to && f.run) { f.run.node = to; f.run.last = null; f.step = 'scene'; return { ok: true }; } endEpisode(s); if (!good) return f.wayHome ? goHome(s, c.over !== 'fled') : finish(s, c.over !== 'fled'); return f.wayHome ? goHome(s, false) : pause(s);
+    if (to && f.run && up) { f.run.node = to; f.run.last = null; f.step = 'scene'; return { ok: true }; } endEpisode(s); if (!good) return f.wayHome ? goHome(s, c.over !== 'fled') : finish(s, c.over !== 'fled'); return f.wayHome ? goHome(s, false) : pause(s);
   }
   if (f.step !== 'scene' || !f.run?.last) return no('Choose first.'); if (!up) { f.clash = null; keep(f, BAL.clash.keepLost); return f.wayHome ? goHome(s, true) : finish(s, true); } if (f.clash) { f.step = 'clash'; return { ok: true }; }
   if (s.flags.going_home) { s.flags.going_home = 0; endEpisode(s); return f.wayHome ? goHome(s, f.routed) : leave(s, false); } if (f.run.last.goto) { f.run.node = f.run.last.goto; f.run.last = null; return { ok: true }; }
@@ -142,22 +146,32 @@ const endEpisode = (s: GameState): void => { const r = s.field?.run; if (r?.epis
 export function closeEpisode(s: GameState, id: string): void { s.done.push(id); s.flags[`done_${id}`] = s.week; s.mandate = clamp(s.mandate + BAL.mandate.episode); s.threads = s.threads.filter(t => t.id !== id); const e = EPISODES.find(k => k.id === id); if (e) note(s, e.recap, 'story'); }
 /** Press on or come home. What waits is drawn now, so the player can look before deciding. */
 function pause(s: GameState): Reply { const f = s.field!; explore(s.worlds[f.world].planets[f.planet], BAL.works.perStage); f.finished = f.stage >= f.stages; if (f.finished) return finish(s, false); f.step = 'between'; f.next = draw(s); return { ok: true }; }
-export function pressOn(s: GameState): Reply { const f = s.field; if (f?.step !== 'between') return no('Not now.'); for (const id of Object.keys(f.down)) f.down[id]++; advance(s); return { ok: true }; }
+/** Time goes by for whoever is down out there. */
+const longer = (f: Expedition): void => { for (const id of Object.keys(f.down)) if (!f.through?.includes(id)) f.down[id]++; };
+export function pressOn(s: GameState): Reply { const f = s.field; if (f?.step !== 'between') return no('Not now.'); longer(f); advance(s); return { ok: true }; }
 export function comeHome(s: GameState): Reply { const f = s.field; if (f?.step === 'gate') return leave(s, false); if (f?.step !== 'between') return no('Not now.'); return finish(s, false); }
 
 export function fieldFight(s: GameState, id: TacticId, lead?: string, /** Who still fights, when not the whole team does. */ there?: Crew[]): Reply {
   const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return no('There is no fight.'); if (c.battle) return no('This one is led on the ground.'); const st = stageOf(s); if (there) st.team = there; const x: FxContext = { team: st.team, world: st.world, haul: f.haul, extra: carried(f.kits, f.approach) }, r = fight(s, c, id, st, x, lead); if (!r.ok) return r; downed(s);
   // whoever is through the gate has fled, and no call blade holds them back
-  if (st.team.length < teamOf(s).length && !able(st.team).length) { c.over = 'fled'; f.opened = true; }
-  if (c.over) closeFight(s); else if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
+  if (st.team.length < thereOf(s).length && !able(st.team).length) { c.over = 'fled'; f.opened = true; }
+  if (c.over) closeFight(s, there); else if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
   return { ok: true };
 }
 /** What follows from the end of a fight on a planet, however it was fought: spoils, what is left behind, the last words, the blade. */
-export function closeFight(s: GameState): void {
-  const f = s.field!, c = f.clash!, last = c.last!, x: FxContext = { team: teamOf(s), world: standing(s), haul: f.haul, extra: carried(f.kits, f.approach) };
+export function closeFight(s: GameState, /** Who still fought, when not everybody did. */ there?: Crew[]): void {
+  const f = s.field!, c = f.clash!, last = c.last!, x: FxContext = { team: thereOf(s), world: standing(s), haul: f.haul, extra: carried(f.kits, f.approach) };
   downed(s); if (c.over === 'driven' || c.over === 'lost') hitBlade(c, c.blade ?? 0, last.changes); if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
+  // the gate shuts between those who are through it and those who are not
+  const good = c.over === 'won' || c.over === 'talked', gone = good ? [] : thereOf(s).filter(p => (c.battle ? c.battle.who.some(q => q.id === p.id && q.out === 'left') : there && !there.includes(p)));
+  if (gone.length && bladeOut(s, s.worlds[f.world], f.planet)) { f.through = [...(f.through ?? []), ...gone.map(p => p.id)]; recast(s); }
   const end = closing(c), say = (text: string) => last.changes.push({ text, tone: 'bad', kind: 'haul' }); last.changes.push(...spoils(s, c, x)); if (end) { last.text = `${last.text} ${end}`; last.lines?.push(end); }
-  if (!c.lose || c.over === 'lost') { if (c.over === 'fled') { if (keep(f, BAL.clash.keepFled)) say('A quarter of what you carried is left behind'); } else if (c.over === 'driven') { if (keep(f, BAL.clash.keepDriven)) say('Half of what you carried is left behind'); } else if (c.over === 'lost' && keep(f, BAL.clash.keepLost)) say('There is nobody left to carry anything'); }
+  if (!c.lose || c.over === 'lost' || !able(thereOf(s)).length) { if (c.over === 'fled') { if (keep(f, BAL.clash.keepFled)) say('A quarter of what you carried is left behind'); } else if (c.over === 'driven') { if (keep(f, BAL.clash.keepDriven)) say('Half of what you carried is left behind'); } else if (c.over === 'lost' && keep(f, BAL.clash.keepLost)) say('There is nobody left to carry anything'); }
+}
+/** A situation that goes on after the fight happens to those who are still there. */
+function recast(s: GameState): void {
+  const cast = s.field!.run?.cast ?? {}, there = thereOf(s), pool = (able(there).length ? able(there) : there).map(c => c.id);
+  for (const [k, id] of Object.entries(cast)) if (s.field!.through!.includes(id)) cast[k] = pool.find(p => !Object.values(cast).includes(p)) ?? pool[0] ?? id;
 }
 /** Leave part of the haul behind. Says whether there was anything to leave. */
 function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0; for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); return had; }
@@ -165,7 +179,7 @@ function keep(f: Expedition, share: number): boolean { const h = f.haul, had = O
 // ---- home ------------------------------------------------------------------------------------------------------------
 /** Back at the gate. When there is somewhere else to go from there, and everybody can still stand, they may choose. */
 function finish(s: GameState, routed: boolean): Reply {
-  const f = s.field!, team = teamOf(s); if (routed || f.routed || bladeOut(s, s.worlds[f.world], f.planet) || s.stats.trips < BAL.trip.onFrom || team.some(c => c.hp <= 0 || c.state !== 'away')) return leave(s, routed); const was = f.step; f.step = 'gate'; settle(s, team);
+  const f = s.field!, team = teamOf(s); if (routed || f.routed || f.through?.length || bladeOut(s, s.worlds[f.world], f.planet) || s.stats.trips < BAL.trip.onFrom || team.some(c => c.hp <= 0 || c.state !== 'away')) return leave(s, routed); const was = f.step; f.step = 'gate'; settle(s, team);
   if ([...onward(s), ...nearby(s)].some(p => onReply(s, p, 'quiet').ok)) { f.run = null; f.clash = null; f.next = null; return { ok: true }; } f.step = was; return leave(s, false);
 }
 /** What a place gave us, apart from what the team carries: new addresses, a new system on the map, and whatever its people learned. Once for every stop. */
@@ -179,14 +193,14 @@ function settle(s: GameState, home: Crew[]): void {
 }
 /** Heading home. If the story has something for the way back, it comes first. */
 function leave(s: GameState, routed: boolean): Reply {
-  const f = s.field!, up = able(teamOf(s)).length > 0; if (up && !f.opened && bladeOut(s, s.worlds[f.world], f.planet)) { f.routed ||= routed; f.step = 'shut'; f.run = null; f.clash = null; f.next = null; return { ok: true }; }
+  const f = s.field!, up = able(thereOf(s)).length > 0; if (up && !f.opened && bladeOut(s, s.worlds[f.world], f.planet)) { f.routed ||= routed; f.step = 'shut'; f.run = null; f.clash = null; f.next = null; return { ok: true }; }
   const e = up ? onWayHome(s) : undefined; if (!e) return goHome(s, routed || f.routed); f.routed = routed; f.wayHome = true; f.next = null; f.pip = 0; f.seen.push(e.id); f.clash = null; f.run = startScene(s, e.id, stageOf(s)); f.step = 'scene'; return { ok: true };
 }
 export interface WayOut { how: 'mend' | 'home' | 'wait'; reply: Reply; who?: Odds[]; wait?: number }
 const MEND: Check = { skill: 'craft', diff: 0, tags: ['tech', 'lattice'] };
 export function waysOut(s: GameState): WayOut[] {
   const f = s.field; if (f?.step !== 'shut') return [];
-  const who = leads(s, able(teamOf(s)), MEND, { par: parOf(s, stageOf(s)), kits: f.kits, approach: f.approach, lessons: s.lessons });
+  const who = leads(s, able(thereOf(s)), MEND, { par: parOf(s, stageOf(s)), kits: f.kits, approach: f.approach, lessons: s.lessons });
   return [
     { how: 'mend', who, reply: f.routed ? no('They are still standing round it.') : f.tried ? no('We have tried. It is beyond us here.') : { ok: true } },
     { how: 'home', reply: s.openings < 1 ? no('The gate is still charging.') : { ok: true } },
@@ -195,25 +209,25 @@ export function waysOut(s: GameState): WayOut[] {
 }
 export function openGate(s: GameState, how: WayOut['how'], lead?: string): Reply {
   const way = waysOut(s).find(w => w.how === how); if (!way) return no('The gate is not shut.'); if (!way.reply.ok) return way.reply;
-  const f = s.field!, team = teamOf(s), longer = () => { for (const id of Object.keys(f.down)) f.down[id]++; };
+  const f = s.field!, team = thereOf(s);
   if (how === 'mend') {
-    const o = lead ? way.who!.find(k => k.lead.id === lead) : way.who![0]; if (!o) return no('They cannot do this one.'); longer(); f.tried = true; const { band } = rollBand(s, o);
+    const o = lead ? way.who!.find(k => k.lead.id === lead) : way.who![0]; if (!o) return no('They cannot do this one.'); longer(f); f.tried = true; const { band } = rollBand(s, o);
     if (band === 'triumph' || band === 'success') { mendBlade(s.worlds[f.world], f.planet); return finish(s, f.routed); }
     strain(o.lead, 1); if (band === 'failure') return { ok: true };
   } else {
-    if (how === 'home') s.openings--; else { longer(); for (const c of team) strain(c, BAL.blade.strain); s.owed += way.wait!; s.charge = 0; s.drain = (s.drain ?? 0) + way.wait!; }
+    if (how === 'home') s.openings--; else { longer(f); for (const c of team) strain(c, BAL.blade.strain); s.owed += way.wait!; s.charge = 0; s.drain = (s.drain ?? 0) + way.wait!; }
     s.echo = clamp(s.echo + echoOf(s, 'quiet', team.length)); s.stats.openings++;
   }
   f.opened = true; return leave(s, f.routed);
 }
 /** Chance that somebody who is down lives, if the team turns back now. Shown before every step further in. */
-export const survival = (s: GameState, c: Crew, more = 0) => { const f = s.field!; return surviveParts(s, c, { danger: s.worlds[f.world].tier, team: teamOf(s), extra: carried(f.kits, f.approach), pressed: (f.down[c.id] ?? 0) + more }); };
+export const survival = (s: GameState, c: Crew, more = 0) => { const f = s.field!; return surviveParts(s, c, { danger: s.worlds[f.world].tier, team: beside(s, c), extra: carried(f.kits, f.approach), pressed: (f.down[c.id] ?? 0) + more }); };
 /** The gate closes behind them. */
 function goHome(s: GameState, routed: boolean): Reply {
-  const f = s.field!, w = standing(s), sys = s.worlds[f.world], team = teamOf(s), lines: Change[] = [], say = (text: string, tone: Change['tone'], kind: string) => lines.push({ text, tone, kind }), extra = carried(f.kits, f.approach), none = !able(team).length; f.routed = routed; f.run = null; f.clash = null; f.next = null; f.step = 'over';
+  const f = s.field!, w = standing(s), sys = s.worlds[f.world], team = teamOf(s), lines: Change[] = [], say = (text: string, tone: Change['tone'], kind: string) => lines.push({ text, tone, kind }), extra = carried(f.kits, f.approach), none = !able(thereOf(s)).length; f.routed = routed; f.run = null; f.clash = null; f.next = null; f.step = 'over';
   if (routed) { s.mandate = clamp(s.mandate + BAL.mandate.rout); say(`Mandate \u2212${-BAL.mandate.rout}: the team was driven back`, 'bad', 'rout'); }
   // everyone's odds first, then the dice: whoever dies first does not change the odds of the next
-  const down = team.filter(c => c.state === 'away' && c.hp <= 0).map(c => ({ c, p: { danger: w.tier, team: [...team], extra, pressed: f.down[c.id] ?? 0 } })); for (const { c, p } of down) { const r = settleDown(s, c, p, w.name); lines.push(...r.changes); if (r.alive && none && chance(s, BAL.leftBehind)) { goMissing(s, c, w); say(`${c.short} did not make it back to the gate`, 'bad', 'missing'); } }
+  const down = team.filter(c => c.state === 'away' && c.hp <= 0).map(c => ({ c, p: { danger: w.tier, team: [...beside(s, c)], extra, pressed: f.down[c.id] ?? 0 } })); for (const { c, p } of down) { const r = settleDown(s, c, p, w.name); lines.push(...r.changes); if (r.alive && none && !f.through?.includes(c.id) && chance(s, BAL.leftBehind)) { goMissing(s, c, w); say(`${c.short} did not make it back to the gate`, 'bad', 'missing'); } }
   const home = team.filter(c => c.state === 'away'), bonus = 1 + sum(s, 'haul', [...extra, ...shared(home)]) / 100;
   for (const k of Object.keys(f.haul.res) as Res[]) { const n = Math.round(f.haul.res[k]! * bonus); if (n) { gain(s, k, n); say(`+${n} ${RES_NAME[k]}`, 'good', k); } }
   for (const r of f.haul.relics) { giveRelic(s, r); say(RELICS[r].name, 'good', 'relic'); } for (const k of f.haul.kits) if (!s.kits.includes(k)) { s.kits.push(k); say(KITS[k].name, 'good', 'kit'); }

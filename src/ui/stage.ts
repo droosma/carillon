@@ -7,7 +7,7 @@ import { opening, rhythm, sixOf } from '../core/symbols.ts';
 import { front } from '../core/game.ts';
 import { byId } from '../core/people.ts';
 import { bladeOut } from '../core/blade.ts';
-import { standing, teamOf } from '../core/field.ts';
+import { standing, thereOf } from '../core/field.ts';
 import { nodeOf, sceneOf } from '../core/scene.ts';
 import { codaGate, placeOf } from '../core/map.ts';
 import { knows, lands, working } from '../core/ground.ts';
@@ -105,7 +105,7 @@ export function showLattice(s: GameState): () => void {
 }
 let landed = '';
 /** The team is standing there. `calm`: they were there already. */
-function land(s: GameState, calm: boolean): void { const f = s.field!; landed = `${f.world}:${f.planet}:${s.stats.openings}`; show(s, standing(s)); fromHome = !!f.opened || mute; if (!calm) gate(BLADES, true); theatre.company.enter(teamOf(s).map(c => c), calm, () => theatre.land.dial(0, false)); theatre.toWorld(); meet(s); for (const c of teamOf(s)) if (c.hp <= 0) theatre.company.react(c.id, 'down'); }
+function land(s: GameState, calm: boolean): void { const f = s.field!; landed = `${f.world}:${f.planet}:${s.stats.openings}`; show(s, standing(s)); fromHome = !!f.opened || mute; if (!calm) gate(BLADES, true); theatre.company.enter(thereOf(s).map(c => c), calm, () => theatre.land.dial(0, false)); theatre.toWorld(); meet(s); for (const c of thereOf(s)) if (c.hp <= 0) theatre.company.react(c.id, 'down'); }
 export const faceOf = (run: SceneRun): string => nodeOf(run)?.face ?? sceneOf(run.scene)?.face ?? '';
 const CROWD = { plain: 3, crowd: 5, elite: 2, boss: 1 };
 const strong = (foe: FoeId): number => (foe === 'serjeant' ? 3 : CROWD[FOES[foe].kind]);
@@ -201,7 +201,7 @@ onAct((c, r) => {
     if (last) {
       const good = last.band === null || last.band === 'success' || last.band === 'triumph', chosen = 'option' in last ? nodeOf(f.run!)?.options.find(o => o.id === last.option) : undefined;
       if (last.lead) { theatre.company.perform(last.lead, c.do === 'field_fight' ? c.tactic : chosen?.check?.skill ?? '', good); theatre.focus(last.lead, c.do === 'field_fight' ? 2.4 : 3.2); }
-      for (const p of teamOf(s)) if (tone(last.changes, p.id, s)) setTimeout(() => theatre.company.react(p.id, 'down'), 1500);
+      for (const p of thereOf(s)) if (tone(last.changes, p.id, s)) setTimeout(() => theatre.company.react(p.id, 'down'), 1500);
       sound.outcome(last.band ?? null);
     }
     if (c.do === 'field_fight') meet(s);
