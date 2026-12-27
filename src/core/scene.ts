@@ -45,7 +45,7 @@ export function startScene(s: GameState, id: string, st: Stage, world = st.world
 /** Who is who. Whoever takes the lead is never also the one it happens to, as long as there is somebody else. */
 export function castOf(s: GameState, run: SceneRun, lead?: Crew): Cast {
   const out: Cast = {}; for (const [k, id] of Object.entries(run.cast)) out[k] = id === GRIET.id ? GRIET : byId(s, id); if (!lead) return out; out.lead = lead;
-  for (const k of ['victim', 'other']) if (out[k] === lead) { const next = (s.field ? s.field.team.map(id => byId(s, id)) : here(s)).find(c => c && c !== lead && c.hp > 0 && c !== out.victim && c !== out.other); if (next) out[k] = next; } return out;
+  for (const k of ['victim', 'other']) if (out[k] === lead) { const next = (s.field ? s.field.team.filter(id => !s.field!.through?.includes(id)).map(id => byId(s, id)) : here(s)).find(c => c && c !== lead && c.hp > 0 && c !== out.victim && c !== out.other); if (next) out[k] = next; } return out;
 }
 /** The people in a text, by id: small enough to keep. */
 export const idsOf = (cast: Cast): Record<string, string> => Object.fromEntries(Object.entries(cast).flatMap(([k, c]) => (c ? [[k, c.id]] : [])));

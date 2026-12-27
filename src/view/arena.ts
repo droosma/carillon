@@ -67,12 +67,14 @@ export function arena(art: Diorama, field: Field, seed: number): Arena {
   a.lights = art.lights.filter(l => !gone.has(thrownBy.get(l)!));
 
   const kind: Kind = tile.model.startsWith('lantern') ? 'lantern' : 'meadow';
-  let state = ((seed + 4421) * 2654435761) >>> 0 || 1;
-  const random = () => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 4294967296; };
+  const dice = (i: number) => {
+    let state = (Math.imul(seed + 4421, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca77)) >>> 0 || 1;
+    return () => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 4294967296; };
+  };
   HEXES.forEach(([q, r], i) => {
     // the five hexagons of the gate are filled by the gate itself
     if (!field.kind[i] || i === field.blade || (r === 0 && Math.abs(q) <= 2)) return;
-    const table = COVER[kind][field.kind[i] === 1 ? 'low' : 'tall'], [model, s, lift = 0] = table[Math.floor(random() * table.length)], ry = random() * 6.283;
+    const random = dice(i), table = COVER[kind][field.kind[i] === 1 ? 'low' : 'tall'], [model, s, lift = 0] = table[Math.floor(random() * table.length)], ry = random() * 6.283;
     let dx = 0, dz = 0;
     if (has(model)) {
       const g = geometry(model);

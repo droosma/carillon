@@ -3,7 +3,7 @@ import { BAL } from '../src/content/balance.ts';
 import { advise, reachable, shown } from '../src/core/adviser.ts';
 import { sensibleTactic } from '../src/core/battle/auto.ts';
 import { tacticViews } from '../src/core/clash.ts';
-import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, teamOf, onward, nearby, onReply, waysOut } from '../src/core/field.ts';
+import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, thereOf, onward, nearby, onReply, waysOut } from '../src/core/field.ts';
 import { front, newGame, perkChoices, run, type Command } from '../src/core/game.ts';
 import { signals } from '../src/core/address.ts';
 import { ideas } from '../src/core/ground.ts';
@@ -53,7 +53,7 @@ function fightWith(s: GameState, c: Clash, st: Parameters<typeof sensibleTactic>
   const open = tacticViews(s, c, st).filter(v => v.open); return open[pickFrom(open.length, r)].id;
 }
 function field(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void {
-  const f = s.field!; if (f.step === 'over') { act({ do: 'field_close' }); return; } const team = teamOf(s);
+  const f = s.field!; if (f.step === 'over') { act({ do: 'field_close' }); return; } const team = thereOf(s);
   if (f.step === 'shut') { act(wayOut(s, style, r)); return; }
   if (f.step === 'between') { act({ do: style === 'random' ? (r() < 0.5 ? 'press_on' : 'come_home') : wise(s, style) ? 'press_on' : 'come_home' }); return; }
   if (f.step === 'gate') { const to = farther(s, style, r); if (!to || !act(to)) act({ do: 'come_home' }); return; }
@@ -63,12 +63,12 @@ function field(s: GameState, style: Style, r: () => number, act: (c: Command) =>
 /** Out through a shut gate. A window when there is one to spare, a repair when the odds are good, and otherwise patience. */
 function wayOut(s: GameState, style: Style, r: () => number): Command {
   const open = waysOut(s).filter(w => w.reply.ok); if (style === 'random') return { do: 'open_gate', how: open[pickFrom(open.length, r)].how };
-  const chance = open.find(w => w.how === 'mend')?.who![0].chance ?? 0, sure = chance >= 65 || (chance >= 50 && s.openings < 1 && teamOf(s).every(c => c.hp > 0));
+  const chance = open.find(w => w.how === 'mend')?.who![0].chance ?? 0, sure = chance >= 65 || (chance >= 50 && s.openings < 1 && thereOf(s).every(c => c.hp > 0));
   return { do: 'open_gate', how: sure ? 'mend' : open.some(w => w.how === 'home') ? 'home' : 'wait' };
 }
 /** Standing at a gate: is it worth going on to the next one without coming home first? Only for people who are whole and rested, and when nobody at home could go instead. */
 export function farther(s: GameState, style: Style, r: () => number): Command | null {
-  const f = s.field!, team = teamOf(s), stops = f.stops?.length ?? 0, list = onward(s), blind = nearby(s); if (style === 'random') { const all = [...list, ...blind], p = r() < 0.4 ? all[pickFrom(all.length, r)] : undefined; return p ? { do: 'go_on', world: p.i, planet: p.planet, approach: f.approach } : null; }
+  const f = s.field!, team = thereOf(s), stops = f.stops?.length ?? 0, list = onward(s), blind = nearby(s); if (style === 'random') { const all = [...list, ...blind], p = r() < 0.4 ? all[pickFrom(all.length, r)] : undefined; return p ? { do: 'go_on', world: p.i, planet: p.planet, approach: f.approach } : null; }
   const abroad = !!s.worlds[f.world].coda, tired = Math.max(...team.map(c => c.strain)), hurt = team.reduce((n, c) => n + c.maxHp - c.hp, 0); if (stops >= (style === 'eager' || abroad ? 2 : 1) || tired > (style === 'eager' ? 2 : 1) || hurt > (style === 'eager' ? 1 : 0) || (!abroad && s.openings > 0 && willing(s).length >= 3)) return null;
   const here = standing(s), guess = (p: Place): Place => ({ ...here, i: p.i, planet: p.planet, ring: p.ring, tier: Math.min(4, here.tier + 1) as Place['tier'], owner: '', minor: '', feature: '', site: '', rescue: false, seen: false, know: 2 });
   const approach = style === 'eager' ? 'standard' : 'quiet', pick = (choices: { to: Place; p: Place }[]) => choices.sort((a, b) => rough(s, b.p) - rough(s, a.p)).slice(0, 6).filter(o => onReply(s, o.to, approach).ok).map(o => ({ ...o, odds: teamChance(s, o.p, team, approach, f.kits) })).filter(o => o.odds >= (style === 'eager' ? 52 : 60)).sort((a, b) => value(s, b.p, b.odds) - value(s, a.p, a.odds))[0];
@@ -76,7 +76,7 @@ export function farther(s: GameState, style: Style, r: () => number): Command | 
 }
 /** Look at what is round the corner, and at who is still standing. */
 function wise(s: GameState, style: Style): boolean {
-  const f = s.field!, n = preview(s)!, team = teamOf(s), up = team.filter(c => c.hp > 0), hurt = team.reduce((k, c) => k + c.maxHp - c.hp, 0), w = standing(s), odds = teamChance(s, w, up, f.approach, f.kits) - n.pip * 7, bold = style === 'eager' ? 12 : 0; if (team.some(c => c.hp <= 0) && survival(s, team.find(c => c.hp <= 0)!, 1).chance < 60 + bold) return false;
+  const f = s.field!, n = preview(s)!, team = thereOf(s), up = team.filter(c => c.hp > 0), hurt = team.reduce((k, c) => k + c.maxHp - c.hp, 0), w = standing(s), odds = teamChance(s, w, up, f.approach, f.kits) - n.pip * 7, bold = style === 'eager' ? 12 : 0; if (team.some(c => c.hp <= 0) && survival(s, team.find(c => c.hp <= 0)!, 1).chance < 60 + bold) return false;
   return odds + bold - hurt * (n.peril >= 5 ? 9 : n.peril >= 3 ? 6 : 3) - (n.fight ? 6 : 0) - (up.some(c => c.hp === 1) ? n.peril * 2 : 0) > 38;
 }
 function raid(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void { const k = s.raid!; if (k.step === 'muster') { const d = bestDefenders(s); if (!d.length) act({ do: 'last_resort' }); else act({ do: 'muster', team: d.map(c => c.id) }); return; } if (k.step === 'over' || k.clash?.over) { act({ do: 'proceed' }); return; } const t = raidTeam(s), hp = t.reduce((n, c) => n + c.hp, 0); if (!k.scene && hp <= 2 && k.clash!.resolve > 1) { act({ do: 'last_resort' }); return; } act({ do: 'raid_fight', tactic: fightWith(s, k.clash!, { team: t }, style, r) }); }

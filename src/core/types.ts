@@ -408,6 +408,7 @@ export interface Expedition {
   step: 'scene' | 'clash' | 'between' | 'gate' | 'shut' | 'over';
   /** Somebody has already tried to mend the call blade here. */ tried?: true;
   /** The shut gate has been opened for them to leave. */ opened?: true;
+  /** Already home: they left a battle through the gate, and the others did not get out. */ through?: string[];
   /** Where it has been before this, in one go, from gate to gate. */ stops?: { world: number; planet: number }[];
   /** What those places gave us, for the report: they are written down when the team leaves. */ told?: Change[]; found?: number[]; levelled?: string[];
   /** Set out from Antiphon, and goes home there. */ far?: true;

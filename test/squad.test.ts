@@ -194,6 +194,31 @@ describe('the people of a battle', () => {
     await run(s, 0.6);
     expect(done()).toBe(true);
   });
+  it('says when the charge goes off, and when the wave of a pulse is out, within the time a battle gives them', async () => {
+    const s = squad([ours('a', hexAt(0, 3))]), blast = vi.fn(), wave = vi.fn();
+    void s.throwAt('a', hexAt(0, 0), blast);
+    await run(s, 1.1);
+    expect(blast).not.toHaveBeenCalled();
+    await run(s, 0.1);
+    expect(blast).toHaveBeenCalledTimes(1);
+    await run(s, 1);
+    void s.pulse('a', wave);
+    await run(s, 1.3);
+    expect(wave).not.toHaveBeenCalled();
+    await run(s, 0.2);
+    expect(wave).toHaveBeenCalledTimes(1);
+  });
+  it('says both at once when calm, and nobody flinches then', () => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3))], true), lands = vi.fn(), over = vi.spyOn(piece(s, 'f').actor, 'over');
+    void s.throwAt('a', hexAt(0, 0), lands); void s.pulse('a', lands); s.flinch(['f']);
+    expect([lands.mock.calls.length, over.mock.calls.length]).toEqual([2, 0]);
+  });
+  it('makes only those flinch who are on their feet', () => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3)), { ...theirs('g', hexAt(1, -3)), down: true }]);
+    const hit = ['a', 'f', 'g'].map(id => vi.spyOn(piece(s, id).actor, 'over'));
+    s.flinch(['f', 'g', 'nobody']);
+    expect(hit.map(h => h.mock.calls.length)).toEqual([0, 1, 0]);
+  });
   it('talks, and the other answers', async () => {
     const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3))]), a = piece(s, 'a').actor, f = piece(s, 'f').actor;
     const done = kept(s.talk('a', 'f'));
@@ -237,6 +262,33 @@ describe('the people of a battle', () => {
     expect(done()).toBe(true);
     expect(Math.hypot(root.position.x - at[hexAt(0, -3)].x, root.position.z - at[hexAt(0, -3)].z)).toBeLessThan(WIDE / 2);
     expect(s.root.children).toEqual([s.effects.mesh]);
+  });
+  it('has somebody over the shoulder right from the start', async () => {
+    const s = squad([ours('a', FIVE[0], { carries: 'b' }), ours('b', FIVE[0], { down: true })]);
+    expect(Math.hypot(where(s, 'b').x - where(s, 'a').x, where(s, 'b').z - where(s, 'a').z)).toBeLessThan(1e-6);
+    await run(s, 0.2);
+    expect(s.differs([ours('a', FIVE[0], { carries: 'b' }), ours('b', FIVE[0], { down: true })])).toEqual([]);
+    s.walk('a', FIVE); await run(s, 12);
+    expect(s.differs([ours('a', FIVE[5], { carries: 'b' }), ours('b', FIVE[5], { down: true })])).toEqual([]);
+  });
+  it('says who is not where they should be', () => {
+    const s = squad([ours('a', FIVE[0]), ours('b', FIVE[1]), ours('c', hexAt(0, 4))]);
+    expect(s.differs([ours('a', FIVE[0]), ours('b', FIVE[1]), ours('c', hexAt(0, 4))])).toEqual([]);
+    expect(s.differs([ours('a', FIVE[2], { down: true }), ours('b', FIVE[1], { carries: 'c' }), ours('d', FIVE[3])])).toEqual([
+      `a is on ${FIVE[0]}, not on ${FIVE[2]}`, 'a is not lying', 'b carries nobody, not c', 'd is missing', 'c is still there',
+    ]);
+  });
+  it('counts whoever is on their way through the gate as gone, with whoever they carry', () => {
+    const s = squad([ours('a', FIVE[0], { carries: 'b' }), ours('b', FIVE[0], { down: true }), ours('c', hexAt(0, 4))]);
+    void s.leave('a');
+    expect(s.differs([ours('c', hexAt(0, 4))])).toEqual([]);
+  });
+  it('strikes at a hexagon, and is over afterwards', async () => {
+    const s = squad([theirs('f', FIVE[0])]), done = kept(s.hit('f', FIVE[1]));
+    await run(s, 0.5);
+    expect(done()).toBe(false);
+    await run(s, 0.3);
+    expect(done()).toBe(true);
   });
   it('puts everything there at once when calm', async () => {
     const s = squad([ours('a', FIVE[0]), ours('b', hexAt(-1, 5)), theirs('f', hexAt(0, -3))], true);

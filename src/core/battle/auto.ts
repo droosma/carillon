@@ -1,6 +1,6 @@
 import { BAL } from '../../content/balance.ts';
 import { closing, fight, tacticViews } from '../clash.ts';
-import { fieldFight, stageOf, teamOf } from '../field.ts';
+import { fieldFight, stageOf, thereOf } from '../field.ts';
 import { carried } from '../mods.ts';
 import { able, byId } from '../people.ts';
 import { fill } from '../text.ts';
@@ -32,7 +32,7 @@ function quick(c: Clash): Clash {
 }
 
 /** Who still fights: nobody who is through the gate. */
-const stillThere = (s: GameState, c: Clash): Crew[] => teamOf(s).filter(p => !c.battle?.who.some(f => f.id === p.id && f.out === 'left'));
+const stillThere = (s: GameState, c: Clash): Crew[] => thereOf(s).filter(p => !c.battle?.who.some(f => f.id === p.id && f.out === 'left'));
 
 export function autoChance(s: GameState): number {
   const begun = s.field?.clash; if (!begun || begun.over) return 0;

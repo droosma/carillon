@@ -107,9 +107,9 @@ export class Deeds {
     this.later(1150, () => { this.blast(ground()); then?.(); });
   }
   /** The emitter is raised, and its waves go over the ground. */
-  resound(by: Piece, then?: () => void): void {
+  resound(by: Piece, then?: () => void, after = 1630): void {
     by.busy('cast', 2.9, 'emitter'); this.later(500, () => this.cast.onNoise('pulse'));
-    this.later(1630, () => {
+    this.later(after, () => {
       by.once('cast_go'); this.cast.effects.flash(this.chest(by), TEAL, 0.05 * this.unit, 0.3); this.waves(by, TEAL, 4, 0.42, 0.85, 0.1);
       then?.();
     });

@@ -1,8 +1,8 @@
 // A battle on the field: who stands where, whose turn it is, two actions each. It belongs to a fight and is kept in it.
 import { BAL } from '../../content/balance.ts';
 import { LAST_WORDS } from '../../content/foes.ts';
-import { closeFight, teamOf } from '../field.ts';
-import { able, byId } from '../people.ts';
+import { closeFight, thereOf } from '../field.ts';
+import { able } from '../people.ts';
 import { pick } from '../rng.ts';
 import { fill } from '../text.ts';
 import type { Band, Battle, Change, Clash, Fighter, GameState, Reply } from '../types.ts';
@@ -42,7 +42,7 @@ export const canLead = (s: GameState): boolean => !barred(s);
 /** Lead the fight that is about to begin. */
 export function lead(s: GameState): Reply {
   const why = barred(s); if (why) return no(why);
-  const f = s.field!, c = f.clash!, team = f.team.map(id => byId(s, id)).filter(p => !!p && p.state !== 'dead' && p.state !== 'missing').map(p => p!), up = able(team), look = s.worlds[f.world].planets[f.planet].look, field = makeField(look), wardens = up.length + BAL.battle.more;
+  const f = s.field!, c = f.clash!, team = thereOf(s).filter(p => p.state !== 'dead' && p.state !== 'missing'), up = able(team), look = s.worlds[f.world].planets[f.planet].look, field = makeField(look), wardens = up.length + BAL.battle.more;
   const ours = team.map((p, i): Fighter => ({ id: p.id, side: 'ours', at: OUR_START[i], ...(up.includes(p) ? { actions: ACTIONS } : { actions: 0, out: 'down' }) }));
   const theirs = theirStart(field, look, wardens).map((at, i): Fighter => ({ id: `foe${i + 1}`, side: 'theirs', at, actions: ACTIONS, hp: BAL.battle.health, ...(i === 0 ? { head: true } : {}) }));
   const resolve = c.full + BAL.battle.perFoe * wardens;
@@ -115,7 +115,7 @@ const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, talk: speak
 /** A battle that is over says what happened last, and then everything follows as after a quick fight. */
 export function endBattle(s: GameState, who = ''): void {
   const c = s.field?.clash; if (!c || !c.over) return;
-  const team = teamOf(s), lead = team.find(p => p.id === who) ?? able(team)[0] ?? team[0], line = pick(s, LAST_WORDS[c.over]);
+  const team = thereOf(s), lead = team.find(p => p.id === who) ?? able(team)[0] ?? team[0], line = pick(s, LAST_WORDS[c.over]);
   const broken: Change[] = c.battle?.blade === 0 ? [{ text: BLADE_BROKEN, tone: 'bad', kind: 'blade' }] : [];
   c.last = { lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes: [...noise(c), ...broken] };
   closeFight(s);
