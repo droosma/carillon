@@ -16,6 +16,7 @@ There is no "end of the week" any more, no "tonight", and no morning report: eve
 | on the map, in the base and in every panel | runs | runs |
 | paused with Space, in the menu or the help | stands still | stands still |
 | a mission, a fight, a scene, an attack | stands still: these are turn-based, think as long as you like | stands still |
+| a mission plan, once the player has changed it (who goes, how deep, a kit), if the setting to wait is on | stands still until the gate opens or the plan is closed; choosing another system or planet starts a new plan, and looking does not stop it | stands still |
 | the team is home again | catches up: 20 seconds for every situation they met | the same |
 | page closed or hidden, or nobody at the controls for four minutes | stands still, and the gate does not charge | **goes on, by the real clock**, until what was under way is finished; not during an attack |
 

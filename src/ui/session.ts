@@ -9,7 +9,9 @@ import type { Approach, Change, Difficulty, GameState, KitId, News, Reply } from
 
 // ---- what is on screen -------------------------------------------------------------------------------------------
 export type Panel = 'station' | 'crew' | 'research' | 'envoys' | 'questions' | 'menu' | 'help';
-export interface Plan { world: number; /** Which of its planets. */ planet: number; team: string[]; approach: Approach; kits: KitId[] }
+export interface Plan { world: number; /** Which of its planets. */ planet: number; team: string[]; approach: Approach; kits: KitId[]; /** The player has changed something: from then on the clock waits for them. */ own?: boolean }
+/** Does the clock wait for a plan? Only for one the player is working on. */
+export const planning = (): boolean => settings.wait && ui.world >= 0 && !!ui.plan?.own;
 export interface Toast { id: number; text: string; tone: Change['tone'] }
 export interface Ui {
   stage: 'loading' | 'title' | 'prologue' | 'game' | /** The last pages. The picture belongs to them. */ 'epilogue'; panel: Panel | null;
@@ -90,7 +92,7 @@ export function begin(difficulty: Difficulty, veteran: boolean, seed = (Math.ran
 export function leave(): void { state = null; past.length = 0; redraw(); }
 
 // ---- settings and saves ----------------------------------------------------------------------------------------------
-export interface Settings { sound: number; music: number; /** How loud the voices are. */ voice: number; /** Read the story aloud by itself. */ aloud: boolean; muted: boolean; calm: boolean; quality: 'auto' | 'high' | 'low'; text: 'normal' | 'large'; /** Stop the clock while a mission is being planned. */ wait: boolean; drawn: Record<string, number>; finished: string[] }
+export interface Settings { sound: number; music: number; /** How loud the voices are. */ voice: number; /** Read the story aloud by itself. */ aloud: boolean; muted: boolean; calm: boolean; quality: 'auto' | 'high' | 'low'; text: 'normal' | 'large'; /** Stop the clock once a mission plan has been changed. */ wait: boolean; drawn: Record<string, number>; finished: string[] }
 const FRESH: Settings = { sound: 0.7, music: 0.5, voice: 0.85, aloud: true, muted: false, calm: false, quality: 'auto', text: 'normal', wait: true, drawn: {}, finished: [] };
 /** Local storage can be switched off, full, or forbidden. The game goes on without it. */
 const box = { get(k: string): string | null { try { return localStorage.getItem(`carillon:${k}`); } catch { return null; } }, put(k: string, v: string): boolean { try { localStorage.setItem(`carillon:${k}`, v); return true; } catch { return false; } }, drop(k: string): void { try { localStorage.removeItem(`carillon:${k}`); } catch { /* nothing to drop */ } } };
