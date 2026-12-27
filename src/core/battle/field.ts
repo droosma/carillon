@@ -1,6 +1,7 @@
 import { DIRS, ring } from '../hex.ts';
 import { roll, shuffle, type HasRng } from '../rng.ts';
-import type { Field } from '../types.ts';
+import { BAL } from '../../content/balance.ts';
+import type { Battle, Field, Fighter } from '../types.ts';
 
 const SIZE = 5;
 
@@ -72,4 +73,21 @@ export function path(f: Field, from: number, to: number, through: (i: number) =>
   if (!seen.has(to)) return out;
   for (let i = to; i >= 0; i = seen.get(i)!.back) out.push(i);
   return out.reverse();
+}
+
+/** Still on the field: standing or down. */
+export const onField = (p: Fighter): boolean => !p.out || p.out === 'down';
+
+/** Where this one can go now, and for how many actions: 1 or 2. */
+export function movesOf(b: Battle, p: Fighter): Map<number, number> {
+  const out = new Map<number, number>(); if (p.out || p.actions < 1) return out;
+  const others = b.who.filter(q => q !== p && onField(q)), taken = new Set(others.map(q => q.at)), shut = new Set(others.filter(q => q.side !== p.side).map(q => q.at));
+  for (const [i, n] of reach(b.field, p.at, BAL.battle.move * p.actions, i => !shut.has(i))) if (n > 0 && !taken.has(i)) out.set(i, Math.ceil(n / BAL.battle.move));
+  return out;
+}
+
+/** The way this one walks there, round the others. */
+export function wayOf(b: Battle, p: Fighter, to: number): number[] {
+  const shut = new Set(b.who.filter(q => q.side !== p.side && onField(q)).map(q => q.at));
+  return path(b.field, p.at, to, i => !shut.has(i));
 }

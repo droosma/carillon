@@ -6,13 +6,14 @@ import { able, byId } from '../people.ts';
 import { pick } from '../rng.ts';
 import { fill } from '../text.ts';
 import type { Band, Battle, Clash, Fighter, GameState, Reply } from '../types.ts';
-import { makeField, OUR_START, path, reach, theirStart } from './field.ts';
+import { makeField, movesOf, OUR_START, theirStart, wayOf } from './field.ts';
+import { theirTurn } from './foes.ts';
 import { shoot } from './shots.ts';
 
 export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; who: string; at: string } | { a: 'end' };
 /** What happened, in order, for the picture. */
 export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number }
-  | { e: 'shot'; who: string; at: string; band: Band; hurt: number } | { e: 'down'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
+  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true } | { e: 'down'; who: string } | { e: 'duck'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
 export type Played = Reply & { events?: BattleEvent[] };
 
 const ACTIONS = 2;
@@ -32,14 +33,6 @@ export function lead(s: GameState): Reply {
   return { ok: true };
 }
 
-const onField = (p: Fighter): boolean => !p.out || p.out === 'down';
-
-function movesOf(b: Battle, p: Fighter): Map<number, number> {
-  const out = new Map<number, number>(); if (p.out || p.actions < 1) return out;
-  const others = b.who.filter(q => q !== p && onField(q)), taken = new Set(others.map(q => q.at)), shut = new Set(others.filter(q => q.side !== p.side).map(q => q.at));
-  for (const [i, n] of reach(b.field, p.at, BAL.battle.move * p.actions, i => !shut.has(i))) if (n > 0 && !taken.has(i)) out.set(i, Math.ceil(n / BAL.battle.move));
-  return out;
-}
 /** Where this one can go now, and for how many actions: 1 or 2. */
 export function moves(s: GameState, id: string): Map<number, number> {
   const b = s.field?.clash?.battle, p = b?.who.find(q => q.id === id); return b && p ? movesOf(b, p) : new Map();
@@ -51,7 +44,7 @@ const move: Act<'move'> = (b, act) => {
   const p = b.who.find(q => q.id === act.who && q.side === 'ours'); if (!p) return no('Nobody of ours by that name is here.');
   if (p.out) return no('They are not on their feet.'); if (p.actions < 1) return no('They have no actions left.');
   const cost = movesOf(b, p).get(act.to); if (cost === undefined) return no('They cannot get there.');
-  const shut = new Set(b.who.filter(q => q.side !== p.side && onField(q)).map(q => q.at)), way = path(b.field, p.at, act.to, i => !shut.has(i));
+  const way = wayOf(b, p, act.to);
   p.at = act.to; p.actions -= cost;
   return { ok: true, events: [{ e: 'move', who: p.id, path: way }] };
 };
@@ -61,9 +54,12 @@ function begin(b: Battle, side: Fighter['side']): void {
   for (const p of b.who) if (p.side === side) { p.actions = p.out ? 0 : ACTIONS - (p.pinned ? 1 : 0); delete p.pinned; delete p.ducked; }
 }
 
-const end: Act<'end'> = b => {
-  const events: BattleEvent[] = [{ e: 'turn', side: 'theirs', turn: b.turn }];
+const end: Act<'end'> = (b, _, s) => {
+  const c = s.field!.clash!, events: BattleEvent[] = [{ e: 'turn', side: 'theirs', turn: b.turn }];
   begin(b, 'theirs');
+  events.push(...theirTurn(s));
+  if (!c.over && b.turn >= BAL.battle.turns) { c.over = 'driven'; events.push({ e: 'over', how: c.over }); }
+  if (c.over) return { ok: true, events };
   b.turn++; begin(b, 'ours');
   events.push({ e: 'turn', side: 'ours', turn: b.turn });
   return { ok: true, events };
