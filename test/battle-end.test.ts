@@ -201,7 +201,7 @@ describe('whoever left a battle through the gate', () => {
 
   it('pays for fleeing a story fight when nobody is out there to play how it was lost', () => {
     const s = apart([0], k => { k.field!.run = startScene(k, 'distraint', stageOf(k)); Object.assign(clash(k), { win: 'held', lose: 'stripped' }); delete clash(k).blade; });
-    for (const p of teamOf(s).slice(1)) p.hp = 1;
+    Object.assign(clash(s), { harm: 9, resolve: 99, rounds: 40 });
     breakBlade(s, s.worlds[s.field!.world], s.field!.planet);
     for (let seed = 1; seed < 2000; seed++) {
       const k = structuredClone(s); k.rng = seed; expect(run(k, { do: 'auto' })).toEqual({ ok: true });
