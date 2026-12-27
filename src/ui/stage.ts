@@ -197,7 +197,7 @@ onAct(c => {
       const good = last.band === null || last.band === 'success' || last.band === 'triumph', chosen = 'option' in last ? nodeOf(f.run!)?.options.find(o => o.id === last.option) : undefined;
       if (last.lead) { theatre.company.perform(last.lead, c.do === 'field_fight' ? c.tactic : chosen?.check?.skill ?? '', good); theatre.focus(last.lead, c.do === 'field_fight' ? 2.4 : 3.2); }
       for (const p of teamOf(s)) if (tone(last.changes, p.id, s)) setTimeout(() => theatre.company.react(p.id, 'down'), 1500);
-      sound.outcome(last.band);
+      sound.outcome(last.band ?? null);
     }
     if (c.do === 'field_fight') meet(s);
   }

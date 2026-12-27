@@ -8,7 +8,7 @@ import { BIOMES } from '../content/biomes.ts';
 import { KITS, RELICS } from '../content/gear.ts';
 import { TOPICS } from '../content/topics.ts';
 import { leads, odds, rollBand, skillOf, weigh, type Odds } from './checks.ts';
-import { closing, fight, newClash, spoils } from './clash.ts';
+import { closing, fight, hitBlade, newClash, spoils } from './clash.ts';
 import { holds } from './cond.ts';
 import { apply, gain, giveRelic, goMissing, RES_NAME, type FxContext } from './fx.ts';
 import { gap, neighbours } from './hex.ts';
@@ -147,10 +147,15 @@ export function comeHome(s: GameState): Reply { const f = s.field; if (f?.step =
 
 export function fieldFight(s: GameState, id: TacticId, lead?: string): Reply {
   const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return no('There is no fight.'); if (c.battle) return no('This one is led on the ground.'); const st = stageOf(s), x: FxContext = { team: st.team, world: st.world, haul: f.haul, extra: carried(f.kits, f.approach) }, r = fight(s, c, id, st, x, lead); if (!r.ok) return r; downed(s);
-  if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
-  if (!c.over || !c.last) return { ok: true }; const end = closing(c), say = (text: string) => c.last!.changes.push({ text, tone: 'bad', kind: 'haul' }); c.last.changes.push(...spoils(s, c, x)); if (end) { c.last.text = `${c.last.text} ${end}`; c.last.lines?.push(end); }
-  if (!c.lose || c.over === 'lost') { if (c.over === 'fled') { if (keep(f, BAL.clash.keepFled)) say('A quarter of what you carried is left behind'); } else if (c.over === 'driven') { if (keep(f, BAL.clash.keepDriven)) say('Half of what you carried is left behind'); } else if (c.over === 'lost' && keep(f, BAL.clash.keepLost)) say('There is nobody left to carry anything'); }
+  if (c.over) closeFight(s); else if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
   return { ok: true };
+}
+/** What follows from the end of a fight on a planet, however it was fought: spoils, what is left behind, the last words, the blade. */
+export function closeFight(s: GameState): void {
+  const f = s.field!, c = f.clash!, last = c.last!, x: FxContext = { team: teamOf(s), world: standing(s), haul: f.haul, extra: carried(f.kits, f.approach) };
+  downed(s); if (c.over === 'driven' || c.over === 'lost') hitBlade(c, c.blade ?? 0, last.changes); if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
+  const end = closing(c), say = (text: string) => last.changes.push({ text, tone: 'bad', kind: 'haul' }); last.changes.push(...spoils(s, c, x)); if (end) { last.text = `${last.text} ${end}`; last.lines?.push(end); }
+  if (!c.lose || c.over === 'lost') { if (c.over === 'fled') { if (keep(f, BAL.clash.keepFled)) say('A quarter of what you carried is left behind'); } else if (c.over === 'driven') { if (keep(f, BAL.clash.keepDriven)) say('Half of what you carried is left behind'); } else if (c.over === 'lost' && keep(f, BAL.clash.keepLost)) say('There is nobody left to carry anything'); }
 }
 /** Leave part of the haul behind. Says whether there was anything to leave. */
 function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0; for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); return had; }
