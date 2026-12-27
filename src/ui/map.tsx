@@ -30,7 +30,7 @@ import { globeOf, spot } from '../view/galaxy.ts';
 import { addressCost, addressOf, addressPoints, signals } from '../core/address.ts';
 import { AddressBox, door as toSignal } from './address.tsx';
 import { Signs } from './signs.tsx';
-import { Clock, door as toPlace, GoOn, Left } from './clock.tsx';
+import { Clock, door as toPlace, GoOn, Left, Openings } from './clock.tsx';
 import { Icon } from './icons.tsx';
 import { away, Bar, Button, Count, Crest, cx, Danger, Dots, Face, Health, hideTip, Mask, RES_NAME, ResTag, roleName, SKILL_NAME, Strain, Sum, tip } from './parts.tsx';
 import { globePicture } from './pictures.ts';
@@ -83,6 +83,7 @@ export function Top({ s }: { s: GameState }) {
   const lasting = (Object.keys(s.lasting) as LastingId[]).filter(k => s.lasting[k] !== undefined && LASTING[k]), tab = (p: Panel, icon: string, name: string, hot: string, on: boolean, n = 0) => on && <Button kind="quiet" icon={icon} hot={hot} label={name} on={ui.panel === p} class={cx('tab', n > 0 && 'new')} onClick={() => openPanel(p)}>{name}</Button>;
   return <header class="top">
     <Clock s={s} />
+    {!ui.panel && !ui.land && <Openings s={s} />}
     <div class="stores">{(['supply', 'insight', 'influence', 'bellmetal'] as Res[]).filter(r => r === 'supply' || s.week > 1 || s.res[r] !== BAL.start.res[r]).map(r => <Store key={r} s={s} res={r} />)}</div>
     {shown(s, 'mandate') && <Gauge icon="mandate" name="Mandate" v={s.mandate} drift={mandateDrift(s)} tone={s.mandate <= 25 ? 'red' : 'green'}>{() => <div class="sum"><b>Mandate</b><small>The patience of the eleven governments that know we exist, and pay. At nothing they seal the shaft. Every {BAL.income.perMandate} points bring 1 Supply a week. It falls by {-mandateDrift(s)} a week, a little at a time, and rises when we reach new systems, answer the big questions and hold the base.</small></div>}</Gauge>}
     {shown(s, 'echo') && <Gauge icon="echo" name="Echo" v={s.echo} drift={echoDrift(s)} tone={s.echo >= 45 ? 'red' : s.echo >= BAL.raid.from ? 'amber' : 'bronze'} marks={EARS.map(e => e[0])}>{() => <div class="sum"><b>Echo</b><small>How far our gate can be traced. Every activation sends a pulse through the network, and part of it dies away all the time: {-echoDrift(s)} a week, as loud as we are now.</small>{EARS.map(([n, t]) => <p key={n} class={s.echo >= n ? 'bad' : ''}><span>From {n} {t}</span></p>)}</div>}</Gauge>}
