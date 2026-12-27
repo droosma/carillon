@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BAL } from '../src/content/balance.ts';
 import type { BattleEvent } from '../src/core/battle/battle.ts';
 import { HEXES, hexAt, movesOf, reach } from '../src/core/battle/field.ts';
-import { theirTurn } from '../src/core/battle/foes.ts';
+import { theirTurn, worth } from '../src/core/battle/foes.ts';
 import { theirChance } from '../src/core/battle/shots.ts';
 import { cover, sees } from '../src/core/battle/sight.ts';
 import { newClash } from '../src/core/clash.ts';
@@ -82,6 +82,20 @@ describe('where they go', () => {
       theirTurn(s);
       if (bare(p.at)) expect(could.filter(h => !bare(h) && near(h) <= near(p.at)), `seed ${seed}`).toEqual([]);
     }
+  });
+
+  it('gets nothing from a far, covered hexagon in sight, however many of ours see it', () => {
+    const them = hexAt(0, -5), s = duel(hexAt(0, 5), them); put(s, 0, -4, 1);
+    const other = fighter(s, s.field!.team[1]);
+    const value = () => worth(s, them, 1, [reach(battle(s).field, fighter(s, me(s)).at, HEXES.length)]), alone = value();
+    delete other.out; other.at = hexAt(1, 4);
+    for (const at of [fighter(s, me(s)).at, other.at]) {
+      expect(sees(battle(s).field, them, at)).toBe(true);
+      expect(cover(battle(s).field, them, at)).toBe(1);
+      expect(theirChance(s, them, at === other.at ? other.id : me(s)).chance).toBeLessThan(BAL.battle.think.shoot);
+    }
+    expect(alone).toBe(0);
+    expect(value()).toBe(0);
   });
 
   it('never shoots at somebody it cannot see, and never through a tall one', () => {

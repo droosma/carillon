@@ -20,11 +20,11 @@ function marks(s: GameState, from: number): { at: Fighter; chance: number }[] {
 }
 
 /** What a hexagon is worth to a warden who would have so many actions left there. */
-function worth(s: GameState, h: number, actions: number, walk: Map<number, number>[]): number {
+export function worth(s: GameState, h: number, actions: number, walk: Map<number, number>[]): number {
   const b = s.field!.clash!.battle!, T = BAL.battle.think, list = marks(s, h);
-  const risk = list.reduce((n, m) => n + T.seen + theirGround(b.field, h, m.at.at).reduce((v, q) => v + q.v, 0), 0);
+  const risk = list.reduce((n, m) => n + Math.max(0, T.seen + theirGround(b.field, h, m.at.at).reduce((v, q) => v + q.v, 0)), 0);
   const away = list.length ? 0 : Math.min(...walk.map(w => w.get(h)!));
-  return (actions > 0 && list.length ? list[0].chance : 0) - T.fear * risk - T.step * away;
+  return (actions > 0 && list.length && list[0].chance >= T.shoot ? list[0].chance : 0) - T.fear * risk - T.step * away;
 }
 
 /** A better hexagon within one action, or -1. */
