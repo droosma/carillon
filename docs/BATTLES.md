@@ -137,6 +137,11 @@ Echo as today: `BAL.clash.noise`.
 | `driven` | twelve turns are over: more of them are coming | half is left, and the blade is broken |
 | `lost` | nobody can stand | everything is left, and the blade is broken |
 
+**Auto resolve halfway** knows where everybody is. Whoever is through the gate does not fight, cannot be wounded, is not named in the report, and counts as home.
+The chance that is shown is that of the people who are still there. When none of those can stand any more, the battle is `fled` and not `lost`: a quarter of what was
+carried is left behind, those who are through go home even when the blade is broken, and those who still lie there have to live through it as after a lost fight.
+A blade that broke before is in the report.
+
 A battle belongs to a `Clash` and ends in it, so spoils, story and reports go on as they are. `clash.resolve` follows the resolve of the battle in proportion, so that Auto resolve can take over at any moment.
 
 ## How they think

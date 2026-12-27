@@ -145,8 +145,10 @@ function pause(s: GameState): Reply { const f = s.field!; explore(s.worlds[f.wor
 export function pressOn(s: GameState): Reply { const f = s.field; if (f?.step !== 'between') return no('Not now.'); for (const id of Object.keys(f.down)) f.down[id]++; advance(s); return { ok: true }; }
 export function comeHome(s: GameState): Reply { const f = s.field; if (f?.step === 'gate') return leave(s, false); if (f?.step !== 'between') return no('Not now.'); return finish(s, false); }
 
-export function fieldFight(s: GameState, id: TacticId, lead?: string): Reply {
-  const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return no('There is no fight.'); if (c.battle) return no('This one is led on the ground.'); const st = stageOf(s), x: FxContext = { team: st.team, world: st.world, haul: f.haul, extra: carried(f.kits, f.approach) }, r = fight(s, c, id, st, x, lead); if (!r.ok) return r; downed(s);
+export function fieldFight(s: GameState, id: TacticId, lead?: string, /** Who still fights, when not the whole team does. */ there?: Crew[]): Reply {
+  const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return no('There is no fight.'); if (c.battle) return no('This one is led on the ground.'); const st = stageOf(s); if (there) st.team = there; const x: FxContext = { team: st.team, world: st.world, haul: f.haul, extra: carried(f.kits, f.approach) }, r = fight(s, c, id, st, x, lead); if (!r.ok) return r; downed(s);
+  // whoever is through the gate has fled, and no call blade holds them back
+  if (st.team.length < teamOf(s).length && !able(st.team).length) { c.over = 'fled'; f.opened = true; }
   if (c.over) closeFight(s); else if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
   return { ok: true };
 }
