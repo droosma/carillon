@@ -67,6 +67,8 @@ export const BAL = {
   finale: { hands: 7, handsMost: 8, voteAt: 20, bells: 5, bellsLeast: 4, bellAt: 20, startStrength: 80, breakAt: 35, supply: 120, bellmetal: 6 },
   /** The call blade. mend: weeks until a Custodian has put it right. hits: how much it takes in a fight, 0 = nothing goes for it. strain: for everybody, when they wait. waitMost: seconds. */
   blade: { mend: 3, hits: 2, strain: 1, waitMost: 180 },
+  /** The battle on the field. The numbers are explained in docs/BATTLES.md, "The first battle, in full". */
+  battle: { turns: 12, move: 4, carry: 2, slip: 6, shot: -5, half: 20, full: 35, bare: 10, near: 3, far: 5, duck: 20, health: 3, perFoe: 3, more: 1, theirs: 14, perDanger: 3, least: 5, most: 85, grazed: 20, reach: { charge: 4, pulse: 3, talk: 5 } },
 
   difficulty: {
     story: { name: 'Story', text: 'For the story. Most of them come home.', odds: 8, armour: 10, survive: 20, par: -0.5, raids: 0.6, hush: 0.75 },

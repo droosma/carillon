@@ -364,6 +364,18 @@ export interface Clash {
   over: '' | 'won' | 'talked' | 'fled' | 'driven' | 'lost';
   last: { tactic: TacticId; band: Band; chance: number; roll: number; lead: string; text: string; /** As written. */ lines?: string[]; who?: Record<string, string>; changes: Change[] } | null;
   win: string; lose: string;
+  /** The same fight, led on the grid. */ battle?: Battle;
+}
+export interface Fighter {
+  /** A crew id, or 'foe1', 'foe2', ... */ id: string;
+  side: 'ours' | 'theirs'; at: number; actions: number;
+  /** Theirs only: what they can still take. Ours have their health in Crew. */ hp?: number;
+  /** Their leader. */ head?: true;
+  /** Down on the ground, being carried, through the gate, or run off. Left out: on their feet. */ out?: 'down' | 'carried' | 'left' | 'ran';
+}
+export interface Battle {
+  field: Field; who: Fighter[]; turn: number;
+  /** What they have left before they run, and what they began with. */ resolve: number; full: number;
 }
 /** 0 open, 1 low (half cover), 2 tall (full cover, and nobody sees through it). One for each hexagon of HEXES. */
 export interface Field { kind: (0 | 1 | 2)[]; /** Where the call blade stands. */ blade: number }
