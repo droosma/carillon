@@ -8,7 +8,7 @@ const { abs, max, min, hypot, exp, floor, cos, sin, PI } = Math;
 const sat = (v: number) => max(0, min(1, v)), smooth = (a: number, b: number, v: number) => { const t = sat((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 // ---- the wheel --------------------------------------------------------------------------------------------------------------------
-export interface Cast { /** Fatter lines, fewer ridges: for the small ones. */ plain?: boolean; line: number; /** The lines and the lights hang free, this far above the metal. Nobody knows what holds them. */ gap: number; cell: number; /** Light on the front only: the back of this one is never seen. */ front?: boolean }
+export interface Cast { /** Fatter lines, fewer ridges: for the small ones. */ plain?: boolean; line: number; /** The lines and the lights hang free, this far above the metal. Nobody knows what holds them. */ gap: number; cell: number; /** Light on the front only: the back of this one is never seen. */ front?: boolean; /** No lines and no lights: a dead one. */ dark?: boolean }
 const TAU = PI * 2, wrap = (a: number) => a - TAU * floor(a / TAU + 0.5);
 /** Where a point is on one blade: how far along it (0 tail, 1 tip), how far across (-1 inside, 1 outside), and its measures there. */
 interface At { t: number; over: number; u: number; mid: number; half: number; deep: number; z: number }
@@ -26,7 +26,9 @@ export function wheel(o: Cast, blades = ALL, from = -1, to = 2, rough = 0): Shap
   const metal = field((x, y, z) => { let d = 1e9; for (const k of blades) { const a = on(k, x, y), r = 0.01, p = (abs(a.u) - 1) * a.half + r, q = abs(z - a.z) - swell(a, o.plain) + r, e = min(max(p, q), 0) + hypot(max(p, 0), max(q, 0), a.over) - r; d = min(d, max(e, ends(a, x, y, z))); } return d * 0.72; }, ball);
   const line = field((x, y, z) => { let d = 1e9; for (const k of blades) { const a = on(k, x, y), h = swell(a, o.plain), side = z - a.z; d = min(d, max(hypot((a.u - LANE) * a.half, abs(side) - h - o.line - o.gap) - o.line * (0.55 + 0.45 * sin(PI * a.t)), a.over > 0 ? a.over : -1, (abs(a.t - 0.5) - 0.46) * 0.7, o.front ? -side : -1, ends(a, x, y, z))); } return d * 0.8; }, ball);
   const lens = (deep: boolean) => field((x, y, z) => { let d = 1e9; for (const k of blades) { const a = on(k, x, y), n = deep ? o.cell * 1.75 : o.cell, L = o.cell * (deep ? 5.4 : 4.1), side = z - a.z, e = hypot(((a.t - 0.5) * 2 * REACH * a.mid) / L, (a.u * a.half) / n, (abs(side) - swell(a, o.plain) - (deep ? 0.006 : o.gap + o.cell * 0.6)) / (o.cell * 0.85)); d = min(d, o.front && side < 0 ? 1 : max((e - 1) * n * 0.6, ends(a, x, y, z))); } return d; }, ball);
-  return union(paint(cut(metal, lens(true), 0.008), 'bronze', '#6a7871', { vary: 0.15 }), paint(line, 'plaster', '#5fe0d2', { glow: 0.5, vary: 0 }), paint(lens(false), 'plaster', '#a4f5e8', { glow: 0.62, vary: 0 }));
+  const alloy = (s: Shape) => paint(s, 'bronze', '#6a7871', { vary: 0.15 });
+  if (o.dark) return alloy(metal);
+  return union(alloy(cut(metal, lens(true), 0.008)), paint(line, 'plaster', '#5fe0d2', { glow: 0.5, vary: 0 }), paint(lens(false), 'plaster', '#a4f5e8', { glow: 0.62, vary: 0 }));
 }
 /** Green in the creases, copper where hands and centuries have rubbed it. */
 const sheen = (lift = 1) => ([x, y, z]: [number, number, number], n: [number, number, number], m: Mat, ao: number, edge: number) => {
@@ -54,6 +56,13 @@ const hose = (pts: [number, number, number][], r = 0.0095, color = '#2f363b') =>
 /** Broken rock, flat-sided and dark. */
 const shard = (r: number, seed: number, color = '#6f6a66'): Shape => paint(chiselled(turn(box(r, r * 0.62, r * 0.8, r * 0.12), seed * 31, seed * 67, seed * 19), r * 0.5, 0.9 / r, seed), 'slate', color, { vary: 0.22 });
 
+/** One blade of the wheel, or a piece of one, upright in the XY plane round the middle of the wheel. */
+const blade = (c: Cast, from = -1, to = 2, rough = 0): Shape => move(wheel(c, [0], from, to, rough), 0, -OPENING.y, 0);
+/** The call blade: standing on its tail, tip up, leaning towards a gate on its +x side. */
+const call = (c: Cast, from = -1, to = 2, rough = 0): Shape => turn(move(turn(blade(c, from, to, rough), 0, 0, 90), 0.38, 0.17, 0), 0, 0, -9);
+/** Rock that was broken up to set it in the ground. */
+const footing = (): Shape => union(...([[-0.055, 0.06, 0.044], [0.05, 0.064, 0.038], [0.088, -0.012, 0.034], [0.028, -0.064, 0.042], [-0.07, -0.042, 0.034]] as const).map(([x, z, r], i) => move(shard(r, i + 11), x, 0, z)));
+
 const big: Cast = { line: 0.0055, gap: 0.011, cell: 0.0125 }, small: Cast = { plain: true, line: 0.0088, gap: 0.012, cell: 0.0175 }, sky: Cast = { plain: true, line: 0.012, gap: 0.013, cell: 0.021, front: true };
 export const models: Model[] = [
   {
@@ -69,6 +78,15 @@ export const models: Model[] = [
   { // on a planet of the star map
     name: 'gate_orbit', res: 0.0085, tris: 1800, aoReach: 0.05, wear: 1.1, bounds: [[-0.58, -0.16, -0.16], [0.58, 0.98, 0.16]],
     shape: wheel(sky), finish: sheen(1.18),
+  },
+  { // one blade on its own, set upright in broken rock
+    name: 'call_blade', res: 0.006, tris: 1000, aoReach: 0.05, wear: 1.1, bounds: [[-0.16, -0.12, -0.14], [0.26, 0.5, 0.15]],
+    shape: union(call(small), footing()), finish: sheen(1.12),
+  },
+  { // the same, broken through and dead: the upper part lies where it fell
+    name: 'call_blade_out', res: 0.006, tris: 1000, aoReach: 0.05, wear: 1.1, bounds: [[-0.16, -0.12, -0.18], [0.5, 0.36, 0.3]],
+    shape: union(call({ ...small, dark: true }, -1, 0.56, 0.018), footing(), move(turn(turn(move(blade({ ...small, dark: true }, 0.6, 2, 0.018), -0.15, -0.43, 0), -74), 0, -28), 0.24, 0.018, 0.12)),
+    finish: sheen(1.12),
   },
   { // rock that came off it when it was dug out, and two splinters of something that is not rock
     name: 'gate_rubble', res: 0.014, tris: 700, aoReach: 0.12,
