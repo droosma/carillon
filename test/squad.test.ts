@@ -24,7 +24,7 @@ const stage = { gain: 1, scene: new THREE.Scene(), ready: true, size: SIZE, faci
 const ours = (id: string, hex: number, more: Partial<Place> = {}): Place => ({ id, side: 'ours', hex, model: 'us', ...more });
 const theirs = (id: string, hex: number): Place => ({ id, side: 'theirs', hex, model: 'them' });
 
-function squad(who: Place[], calm = false): Squad { const s = new Squad(stage, at); s.calm = calm; s.place(who); return s; }
+function squad(who: Place[], calm = false, floor = stage): Squad { const s = new Squad(floor, at); s.calm = calm; s.place(who); return s; }
 const piece = (s: Squad, id: string) => s['members'].get(id)!.piece;
 const where = (s: Squad, id: string) => piece(s, id).root.position;
 const off = (s: Squad, id: string, hex: number): number => Math.hypot(where(s, id).x - at[hex].x, where(s, id).z - at[hex].z);
@@ -128,6 +128,90 @@ describe('the people of a battle', () => {
     s.drop('a'); s.tick(0.1);
     expect(piece(s, 'b').root.children[0].position.y).toBe(0);
     expect(where(s, 'b').distanceTo(where(s, 'a'))).toBeGreaterThan(0.02);
+  });
+  it('takes somebody up only once the one who carries has bent down', async () => {
+    const b = hexAt(-1, 5), s = squad([ours('a', FIVE[0]), ours('b', b, { down: true })]);
+    void s.lift('a', 'b'); await run(s, 0.3);
+    expect(off(s, 'b', b)).toBeLessThan(1e-6);
+    await run(s, 0.4);
+    expect(where(s, 'b').toArray()).toEqual(where(s, 'a').toArray());
+  });
+  it('leaves somebody where they lie when they are put down before they were taken up', async () => {
+    const b = hexAt(-1, 5), s = squad([ours('a', FIVE[0]), ours('b', b, { down: true })]);
+    void s.lift('a', 'b'); await run(s, 0.3);
+    s.drop('a'); await run(s, 1);
+    expect(off(s, 'b', b)).toBeLessThan(1e-6);
+    expect(s['members'].get('b')!.hex).toBe(b);
+  });
+  it('puts the carried one down in the hexagon where the one who carries falls on the way, on the ground', async () => {
+    const slope = (x: number, z: number) => x * 0.5 + z * 0.3;
+    const s = squad([ours('a', FIVE[0]), ours('b', hexAt(-1, 5), { down: true })], false, { ...stage, height: slope } as Floor);
+    void s.lift('a', 'b'); await run(s, 1.5);
+    void s.walk('a', FIVE); await run(s, 1.5);
+    void s.fall('a'); await run(s, 2);
+    const a = s['members'].get('a')!, b = s['members'].get('b')!;
+    expect(b.hex).toBe(a.hex);
+    expect(off(s, 'b', a.hex)).toBeLessThan(WIDE / 2);
+    expect(where(s, 'b').y).toBeCloseTo(slope(where(s, 'b').x, where(s, 'b').z), 9);
+  });
+  it('looks at somebody else once the one they faced has fallen', async () => {
+    const s = squad([ours('a', hexAt(-2, 4)), theirs('near', hexAt(1, -2)), theirs('far', hexAt(5, -5))]);
+    const facing = () => piece(s, 'a').actor.look!.x;
+    expect(facing()).toBeCloseTo(where(s, 'near').x);
+    void s.fall('near'); await run(s, 1.5);
+    expect(facing()).toBeCloseTo(where(s, 'far').x);
+  });
+  it('ducks, watches, and gets up again', async () => {
+    const s = squad([ours('a', hexAt(0, 3))]), a = piece(s, 'a');
+    s.duck('a', true); expect(a.rest).toBe('crouch');
+    s.duck('a', false); s.watch('a', true); expect(a.rest).toBe('aim');
+    s.watch('a', false); expect(a.rest).toBe('idle');
+    void s.fall('a'); expect(a.down).toBe(true);
+    s.rise('a'); expect(a.down).toBe(false);
+  });
+  it('throws, and the charge goes off before it is over', async () => {
+    const s = squad([ours('a', hexAt(0, 3))]), noise = vi.fn(); s.onNoise = noise;
+    const done = kept(s.throwAt('a', hexAt(0, 0)));
+    await run(s, 1);
+    expect([done(), noise.mock.calls]).toEqual([false, []]);
+    await run(s, 1.1);
+    expect([done(), noise.mock.calls]).toEqual([true, [['blast']]]);
+  });
+  it('sends a pulse, and is over afterwards', async () => {
+    const s = squad([ours('a', hexAt(0, 3))]), noise = vi.fn(); s.onNoise = noise;
+    const done = kept(s.pulse('a'));
+    await run(s, 2.5);
+    expect([done(), noise.mock.calls]).toEqual([false, [['pulse']]]);
+    await run(s, 0.6);
+    expect(done()).toBe(true);
+  });
+  it('talks, and the other answers', async () => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3))]), a = piece(s, 'a').actor, f = piece(s, 'f').actor;
+    const done = kept(s.talk('a', 'f'));
+    await run(s, 0.5);
+    expect([a.talking, !!f.talking, done()]).toEqual([true, false, false]);
+    await run(s, 2);
+    expect([a.talking, f.talking, done()]).toEqual([false, true, false]);
+    await run(s, 1.3);
+    expect([f.talking, done()]).toEqual([false, true]);
+  });
+  it('treats somebody, and is over afterwards', async () => {
+    const s = squad([ours('a', hexAt(0, 3)), ours('b', hexAt(1, 3))]), a = piece(s, 'a');
+    const play = vi.spyOn(a.actor, 'play'), done = kept(s.treat('a', 'b'));
+    expect(play.mock.calls.at(-1)?.[0]).toBe('fix');
+    await run(s, 3);
+    expect(done()).toBe(false);
+    await run(s, 0.7);
+    expect([play.mock.calls.at(-1)?.[0], done()]).toEqual(['idle', true]);
+  });
+  it('casts no shadow of the carried one once the one who carries is through the water', async () => {
+    const s = squad([ours('a', hexAt(0, 1)), ours('b', hexAt(0, 2), { down: true })]), mesh = piece(s, 'b').root.children[0].children[0];
+    mesh.castShadow = true;
+    void s.lift('a', 'b'); await run(s, 1.5);
+    void s.leave('a');
+    let early = 0;
+    await run(s, 6, () => { if (s['members'].has('b') && where(s, 'a').z < 0 && mesh.castShadow) early++; });
+    expect(early).toBe(0);
   });
   it('takes the one who is carried along through the gate', async () => {
     const s = squad([ours('a', hexAt(0, 1)), ours('b', hexAt(-1, 1), { down: true })]);

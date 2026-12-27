@@ -292,7 +292,7 @@ export class Piece {
   /** Somebody who walks through water begins to count when they have arrived; by then there is nothing left of them to see. */
   private vanish(dt: number): void {
     if (!this.door || this.lead.resting) this.since += dt;
-    const share = gone(this.since), d = this.door, p = this.root.position, through = !!d && d.x * p.x + d.y * p.y + d.z * p.z > d.w;
+    const share = gone(this.since), d = this.door, p = this.lead.root.position, through = !!d && d.x * p.x + d.y * p.y + d.z * p.z > d.w;
     this.body.visible = share < 1;
     for (const w of this.worn) { w.now.userData.uFade.value = share; w.mesh.castShadow = w.shadow && share <= 0.5 && !through; }
   }

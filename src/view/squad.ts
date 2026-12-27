@@ -18,6 +18,8 @@ interface Member {
   /** Ends the promise of the walk they are on, and where that walk goes. */
   arrived?: () => void; way: number[];
   carries?: Member; carriedBy?: Member;
+  /** Carried, and already off the ground. */
+  held?: boolean;
 }
 
 /** How high somebody hangs who is carried, for somebody of height 1. */
@@ -87,9 +89,9 @@ export class Squad implements Cast {
 
   fall(id: string): Promise<void> {
     const m = this.members.get(id); if (!m || m.piece.down) return DONE;
-    this.drop(id); this.halt(m); m.ducked = m.watching = false; m.piece.act('idle'); m.piece.fall(true);
-    if (this.calm) { m.piece.tick(5); return DONE; }
-    return this.promise(done => this.later(1200, done));
+    this.halt(m); this.drop(id); m.ducked = m.watching = false; m.piece.act('idle'); m.piece.fall(true);
+    if (this.calm) { m.piece.tick(5); this.faceAll(true); return DONE; }
+    return this.promise(done => this.later(1200, () => { done(); this.faceAll(false); }));
   }
 
   rise(id: string): void {
@@ -103,7 +105,7 @@ export class Squad implements Cast {
     const m = this.up(id), w = this.members.get(whom); if (!m || !w || m === w || m.carries || w.carriedBy) return DONE;
     if (!w.piece.down) void this.fall(whom);
     m.carries = w; w.carriedBy = m;
-    const take = (): void => { if (w.carriedBy === m) { w.hex = m.hex; w.piece.look(null); this.hang(m); } };
+    const take = (): void => { if (w.carriedBy === m) { w.hex = m.hex; w.piece.look(null); w.held = true; this.hang(m); } };
     if (this.calm) { take(); return DONE; }
     return this.deed(m, 0.9, w.piece.root.position, () => { m.piece.act('fix', 0.2); this.later(600, take); });
   }
@@ -111,9 +113,11 @@ export class Squad implements Cast {
   /** Put down whoever this one carries, at their side. */
   drop(id: string): void {
     const m = this.members.get(id), w = m?.carries; if (!m || !w) return;
-    m.carries = w.carriedBy = undefined; w.hex = m.hex;
+    m.carries = w.carriedBy = undefined;
+    if (!w.held) return;
+    w.held = false; w.hex = m.hex;
     const { position, rotation } = m.piece.root, side = m.piece.size * 0.35, p = position.clone();
-    p.x += Math.cos(rotation.y) * side; p.z -= Math.sin(rotation.y) * side;
+    p.x += Math.cos(rotation.y) * side; p.z -= Math.sin(rotation.y) * side; p.y = this.floor.height(p.x, p.z);
     w.piece.root.children[0].position.set(0, 0, 0); w.piece.put(p, rotation.y + Math.PI / 2);
   }
 
@@ -224,7 +228,7 @@ export class Squad implements Cast {
   }
   /** The one who is carried lies across the shoulder of the one who carries. */
   private hang(m: Member): void {
-    const w = m.carries; if (!w) return;
+    const w = m.carries; if (!w?.held) return;
     const { root } = w.piece, body = root.children[0], hips = w.piece.actor.bones.find(b => b.name === 'pelvis');
     root.position.copy(m.piece.root.position); root.rotation.y = m.piece.root.rotation.y + Math.PI / 2;
     const middle = hips ? root.worldToLocal(hips.getWorldPosition(new THREE.Vector3())).sub(body.position) : new THREE.Vector3();
