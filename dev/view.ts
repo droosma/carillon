@@ -1,6 +1,8 @@
 // Look at models up close. Open with `npm run dev`, or shoot it with tools/shoot.mjs.
 //   ?models=lantern_1,lantern_cap_1   these models in a row, on a plain floor. A prefix shows every model that starts with it: ?models=lantern*
 //   ?biome=lantern                    three whole worlds made from the recipe      &marks=great_bell   with landmarks
+//   ?biome=meadow&battle              one planet with the field of a battle on it, the field as text beside it: . open, o low, # tall, B the blade
+//                                     &seed=7 which planet   &pitch=89.9 from straight above   &front from in front of the gate
 //   ?figures=body_vanguard            people, coloured in like the game does       (same as models, but with coat, skin and hair colours)
 // Shared: &t=0.8 time of day (0 dawn, 0.5 noon, 1 dusk, 1.4 night)  &spin=30 turn it  &zoom=1.5 closer  &pitch=35 camera angle  &shot for stills
 import * as THREE from 'three';
@@ -13,6 +15,8 @@ import { recipeFor } from '../src/view/recipes/index.ts';
 import { Lamps } from '../src/view/lamps.ts';
 import { Water } from '../src/view/water.ts';
 import type { BiomeId } from '../src/core/ids.ts';
+import { HEXES, makeField } from '../src/core/battle/field.ts';
+import { arena } from '../src/view/arena.ts';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => +(q.get(k) ?? d), t = num('t', 0.74), still = q.has('shot'), spin = (num('spin', 0) * Math.PI) / 180;
 const get = (f: string) => fetch(`/art/${f}`).then(r => { if (!r.ok) throw new Error(`${f} ${r.status}`); return r.blob(); });
@@ -21,7 +25,16 @@ const packs = Object.keys(import.meta.glob('../tools/art/models/*.ts')).map(p =>
 scene.environment = ambient(film.renderer); scene.environmentIntensity = 0.5; const sky = makeSky(); scene.add(sky);
 const lamps = new Lamps(); scene.add(lamps.mesh); let reach = 1;
 const mesh = (name: string, mat: THREE.Material) => { const m = new THREE.Mesh(geometry(name), mat); m.castShadow = m.receiveShadow = true; return m; }, waters: Water[] = [];
-if (q.has('biome')) {
+if (q.has('battle')) {
+  const mat = surfaceMaterial(), seed = num('seed', 7), field = makeField(seed), d = compose({ biome: (q.get('biome') ?? 'meadow') as BiomeId, seed }), a = arena(d, field, seed);
+  const put = (p: Placed) => { const m = mesh(p.model, mat); m.position.set(p.x, p.y, p.z); m.rotation.set(p.rx ?? 0, p.ry, 0); m.scale.setScalar(p.s); scene.add(m); return m; };
+  put(d.tile); a.props.forEach(put); put(a.blade); const w = new Water(); put(d.gate).add(w.mesh); waters.push(w); for (const l of a.lights) lamps.add(l.x, l.y, l.z, l.reach, l.color);
+  reach = 1.2; const p = (num('pitch', q.has('front') ? 34 : 89.9) * Math.PI) / 180, dist = 3.1 / num('zoom', 1), way = d.gate.ry + spin, mid = a.at[HEXES.findIndex(([x, y]) => x === 0 && y === 0)];
+  cam.position.set(mid.x + Math.sin(way) * Math.cos(p) * dist, mid.y + Math.sin(p) * dist, mid.z + Math.cos(way) * Math.cos(p) * dist); cam.lookAt(mid.x, mid.y, mid.z);
+  // the rows as they are seen with the front of the gate at the bottom
+  const rows = [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map(r => { const line = Array(21).fill(' '); HEXES.forEach(([x, y], i) => { if (y === r) line[10 + (a.mirror ? -1 : 1) * (2 * x + y)] = i === field.blade ? 'B' : '.o#'[field.kind[i]]; }); return line.join(''); });
+  const text = document.createElement('pre'); text.textContent = `${q.get('biome') ?? 'meadow'}, seed ${seed}${a.mirror ? ', mirrored' : ''}\n\n${rows.join('\n')}\n\n. open  o low  # tall  B blade`; text.style.cssText = 'position:fixed;left:16px;top:8px;margin:0;font:16px/1.25 monospace;color:#fff;text-shadow:0 1px 2px #000'; document.body.append(text);
+} else if (q.has('biome')) {
   const mat = surfaceMaterial(), dust = new Dust(); scene.add(makeGiant(), dust.mesh); const biome = q.get('biome') as BiomeId, marks = q.get('marks')?.split(',').map(model => ({ model }));
   [[0, 0], [1, 0], [0, 1], [-1, 1]].slice(0, num('n', 3)).forEach(([a, b], i) => { const d = compose({ biome, seed: num('seed', 7) + i * 31, marks }), g = new THREE.Group(); g.position.set(1.73205 * (a + b / 2) - 0.87, 0, 1.5 * b - 0.6); const put = (p: Placed) => { const m = mesh(p.model, mat); m.position.set(p.x, p.y, p.z); m.rotation.set(p.rx ?? 0, p.ry, 0); m.scale.setScalar(p.s); g.add(m); return m; }; put(d.tile); d.props.forEach(put); if (d.blade) put(d.blade); const w = new Water(); put(d.gate).add(w.mesh); waters.push(w); for (const l of d.lights) lamps.add(g.position.x + l.x, l.y, g.position.z + l.z, l.reach, l.color); scene.add(g); if (i === 0) console.log(`${d.props.length} things on the first world, ${[...new Set(d.props.map(p => p.model))].join(', ')}`); }); void recipeFor;
   reach = 1.9; const p = (num('pitch', 42) * Math.PI) / 180, dist = 6.4 / num('zoom', 1); cam.position.set(Math.sin(spin) * Math.cos(p) * dist, Math.sin(p) * dist, Math.cos(spin) * Math.cos(p) * dist); cam.lookAt(0, -0.05, 0.05);

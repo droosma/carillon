@@ -2,6 +2,8 @@
 // planets of the system in its sky. The team lands by the gate; the player builds on the rest. Only one planet is shown at a time.
 import * as THREE from 'three';
 import type { BiomeId, LandId } from '../core/ids.ts';
+import type { Field } from '../core/types.ts';
+import { arena } from './arena.ts';
 import { compose, EDGE, hexDist, type Diorama, type Placed } from './diorama.ts';
 import { homeTile } from './home.ts';
 import { Lamps } from './lamps.ts';
@@ -36,6 +38,7 @@ export interface Ground {
   /** Landmarks next to the gate, biggest first. */ marks: { model: string; size?: number; room?: number }[];
   /** Models of the planets that hang in the sky. */ sky: string[];
   /** The hexagons round the gate. The first one is the gate's own. */ plots: Plot[];
+  /** A battle is fought here: this is its field. */ field?: Field;
 }
 /** A round piece of ground: x, z, how wide, and from what height on nothing may stand there. Without a height that is everything. */
 export type Circle = [x: number, z: number, wide: number, above?: number];
@@ -187,7 +190,8 @@ export class Landing {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
     }
-    const art = g.home ? homeTile() : compose({ biome: g.biome, seed: g.look, marks: g.marks }),
+    const grown = g.home ? homeTile() : compose({ biome: g.biome, seed: g.look, marks: g.marks }),
+      art = g.field ? { ...grown, ...this.cleared(grown, g.field, g.look) } : grown,
       water = new Water(),
       a = art.gate;
     if (g.mute && art.blade) art.blade = { ...art.blade, model: 'call_blade_out' };
@@ -232,6 +236,10 @@ export class Landing {
     const high = a.y + OPENING.y * a.s;
     sky.uGate.value.set(a.x, high, a.z, g.silent ? 0 : 1);
     sky.uGateWay.value.set(Math.sin(a.ry), 0, Math.cos(a.ry));
+  }
+  private cleared(art: Diorama, field: Field, seed: number): Pick<Diorama, 'props' | 'blade' | 'lights'> {
+    const { props, blade, lights } = arena(art, field, seed);
+    return { props, blade, lights };
   }
   private hang(water: THREE.Object3D, model: string): void {
     for (const b of this.blades.children) (b as THREE.Sprite).material.dispose();
@@ -417,10 +425,12 @@ export class Landing {
         if (has(v)) put({ model: v, x: 0, y: 0.03, z: 0, ry: ((plot.look % 6) * Math.PI) / 3, s: 1 }, piece.at, 0);
         return;
       }
+      // what stands on a field of battle is cover: none of it may be left out
+      const cover = n === 0 && !!s.ground.field;
       art.props.forEach((p, i) => {
         if (!has(p.model)) return;
-        if ((this.lean && p.s <= 0.9 && i % 2) || (s.ground.home && OURS_AT_HOME.has(p.model))) return;
-        if (!marks.has(p.model) && s.clear.length) {
+        if ((this.lean && !cover && p.s <= 0.9 && i % 2) || (s.ground.home && OURS_AT_HOME.has(p.model))) return;
+        if (!cover && !marks.has(p.model) && s.clear.length) {
           at.set(p.x, p.y, p.z).applyMatrix4(piece.at);
           const w = this.reach(p) * 0.8,
             top = at.y + this.tall(p);
