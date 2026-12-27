@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BAL } from '../src/content/balance.ts';
 import { reachable } from '../src/core/adviser.ts';
-import { onward, onReply, launchReply, tripCost } from '../src/core/field.ts';
+import { breakBlade } from '../src/core/blade.ts';
+import { nearby, onward, onReply, launchReply, tripCost } from '../src/core/field.ts';
 import { newGame, run } from '../src/core/game.ts';
+import { gap, neighbours } from '../src/core/hex.ts';
 import { codaGate, placeOf, survey } from '../src/core/map.ts';
 import type { GameState, World } from '../src/core/types.ts';
 import { atGateText } from '../src/ui/onward.tsx';
@@ -38,12 +40,46 @@ describe('from gate to gate', () => {
   it('is not for people who are exhausted, or down', () => { const s = atGate(), w = other(s); s.crew[0].strain = BAL.strain.max - 1; expect(onReply(s, placeOf(w, 0)).ok).toBe(false); s.crew[0].strain = 0; expect(onReply(s, placeOf(w, 0)).ok).toBe(true); s.res.supply = 0; s.field!.haul.res.supply = 0; expect(onReply(s, placeOf(w, 0)).ok).toBe(false); });
   it('never carries anybody on a first mission past the gate', () => { const s = newGame(5); const w = s.worlds[s.flags.first_world]; run(s, { do: 'launch', world: w.i, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] }); done(s); expect(s.field!.step).toBe('over'); });
 });
+/** A signal next door to the gate the team stands at, that the call blade there knows. */
+function signalNextDoor(s: GameState): World {
+  const w = s.worlds[neighbours(s.field!.world).find(i => s.worlds[i].kind === 'world' && i !== 0)!]; w.know = 1; w.silent = false; w.minor = w.owner = w.feature = ''; return w;
+}
+const reaches = (s: GameState, w: World): boolean => nearby(s).some(p => p.i === w.i);
+
+describe('a gate next door, without an address', () => {
+  it('is known to the call blade here, and to nobody at home', () => {
+    const s = atGate(), w = signalNextDoor(s); expect(reaches(s, w)).toBe(true); expect(nearby(s).every(p => p.planet === 0)).toBe(true); expect(onward(s).some(p => p.i === w.i)).toBe(false); expect(onReply(s, placeOf(w, 0)).ok).toBe(true);
+    s.field = null; s.openings = 1; expect(launchReply(s, placeOf(w, 0), s.crew.slice(0, 3), [])).toEqual({ ok: false, why: 'We have no address for that signal. The address computer could find it.' });
+  });
+  it('gives its address to a team that goes there', () => {
+    const s = atGate(), w = signalNextDoor(s), next = neighbours(w.i).map(i => s.worlds[i]);
+    expect(run(s, { do: 'go_on', world: w.i, planet: 0, approach: 'quiet' })).toEqual({ ok: true }); expect(s.field!.world).toBe(w.i); expect(w.know).toBe(2); expect(next.every(o => o.know > 0)).toBe(true);
+    done(s); if (s.field!.step === 'gate') run(s, { do: 'come_home' }); done(s); expect(w.know).toBe(3);
+  });
+  it('takes it out of the computer, which goes on with the next one', () => {
+    const s = atGate(), w = signalNextDoor(s); s.computer.list = [w.i, 99]; s.computer.points[w.i] = 3;
+    run(s, { do: 'go_on', world: w.i, planet: 0, approach: 'quiet' }); expect(s.computer.list).toEqual([99]); expect(s.computer.points[w.i]).toBeUndefined();
+  });
+  it('is not one further off, silent or withheld', () => {
+    const s = atGate(), here = s.worlds[s.field!.world], far = s.worlds.find(w => w.kind === 'world' && !w.coda && gap(here, w) === 2)!; far.know = 1; expect(reaches(s, far)).toBe(false); expect(onReply(s, placeOf(far, 0)).ok).toBe(false);
+    const w = signalNextDoor(s); w.silent = true; expect(reaches(s, w)).toBe(false); expect(onReply(s, placeOf(w, 0)).ok).toBe(false);
+    w.silent = false; w.minor = 'wake'; expect(reaches(s, w)).toBe(false); expect(onReply(s, placeOf(w, 0)).ok).toBe(false);
+  });
+  it('is out of reach while the blade here is out', () => {
+    const s = atGate(), w = signalNextDoor(s), f = s.field!; breakBlade(s, s.worlds[f.world], f.planet); expect(nearby(s)).toEqual([]); expect(onReply(s, placeOf(w, 0)).ok).toBe(false);
+  });
+});
 describe('between two galaxies', () => {
   it('says at a gate how the way home really goes', () => {
     const s = newGame(11, 'standard', true), gate = codaGate(s)!, beyond = s.worlds.find(w => w.coda && w !== gate)!, ours = s.worlds[s.flags.first_world];
     expect(atGateText(s, ours)).toBe('One address leads home. But a gate answers to any address, and there are others in the book.');
     expect(atGateText(s, gate)).toBe('From here a single call reaches home, and only from here. But every other gate of this galaxy answers too.');
     expect(atGateText(s, beyond)).toBe('Home is two calls away: back to the first gate, and on from there. Every other gate of this galaxy answers too.');
+  });
+  it('a call blade knows the gates round it in its own galaxy, and none of the other', () => {
+    const s = atGate(), gate = codaGate(s)!, beyond = s.worlds[neighbours(gate.i)[0]]; beyond.know = 1; gate.know = 1;
+    expect(nearby(s).every(p => !s.worlds[p.i].coda)).toBe(true); expect(onReply(s, placeOf(gate, 0)).ok).toBe(false);
+    s.field!.world = gate.i; s.field!.planet = 0; expect(nearby(s).some(p => p.i === beyond.i)).toBe(true); expect(nearby(s).every(p => s.worlds[p.i].coda)).toBe(true); expect(onReply(s, placeOf(beyond, 0)).ok).toBe(true);
   });
   it('there is one way across: our gate and the first one there', () => {
     const s = newGame(11, 'standard', true); s.study.done.push('long_ring'); s.stats.trips = 9; s.res.supply = 200; const gate = codaGate(s)!, all = s.worlds.filter(w => w.coda), team = s.crew.slice(0, 3); for (const w of all) w.know = 2;

@@ -147,6 +147,10 @@ between neighbours. The one limit is the galaxy (`connects`):
 | the first gate of the Coda | also our own gate, and every gate of the Coda |
 | any other gate of the Coda | every gate of the Coda |
 
+**Next door.** The call blade of a gate also knows the signals in the six hexagons round its system (`nearby`), so `go_on` takes a team to the first planet
+of one without an address. The address is learned on the way (`learned` in `src/core/address.ts`). Not from Earth, and not while the blade is out. No screen
+offers this yet.
+
 So our gate cannot send a team to the other systems of the Coda. They go to the first gate, and go on from there. **Home** is not in this list: it is
 always on offer at the gate, from every system. The words on the screen in the Coda say that a call reaches home only from its first gate, but the button
 works at every gate.

@@ -1,6 +1,7 @@
 // Expeditions: planning, the deck of encounters, pressing on or coming home, and what it all adds up to.
 import { explore } from './ground.ts';
 import { bladeOut, breakBlade, kept, mendBlade } from './blade.ts';
+import { learned } from './address.ts';
 import { BAL } from '../content/balance.ts';
 import { ENCOUNTERS, EPISODES } from '../content/index.ts';
 import { BIOMES } from '../content/biomes.ts';
@@ -10,7 +11,7 @@ import { leads, odds, rollBand, skillOf, weigh, type Odds } from './checks.ts';
 import { closing, fight, newClash, spoils } from './clash.ts';
 import { holds } from './cond.ts';
 import { apply, gain, giveRelic, goMissing, RES_NAME, type FxContext } from './fx.ts';
-import { gap } from './hex.ts';
+import { gap, neighbours } from './hex.ts';
 import { codaGate, connects, learnNear, placeOf, placesOf, survey, withheld } from './map.ts';
 import { carried, common, cost, shared, sum } from './mods.ts';
 import { able, bedTime, bondAll, byId, clamp, gainXp, here, kitSlots, settleDown, strain, surviveParts, teamCap, willing } from './people.ts';
@@ -37,9 +38,9 @@ export const targets = (s: GameState, w: World): Place[] => (w.kind !== 'world' 
 /** Where to go in a system when nobody says: somebody in trouble, the story, then whatever is new. */
 export const bestPlanet = (s: GameState, w: World): number => { const list = targets(s, w), worth = (p: Place) => (p.rescue ? 9 : 0) + (p.site ? 7 : 0) + (p.seen ? 0 : 3) + (p.feature ? 2 : 0) + (p.minor ? 2 : 0) - p.planet * 0.1; return [...list].sort((a, b) => worth(b) - worth(a))[0]?.planet ?? 0; };
 const no = (why: string): Reply => ({ ok: false, why });
-/** What keeps anybody from going to this place, whichever gate they start from. */
-function closed(s: GameState, w: Place): string {
-  if (withheld(s, w)) return 'This address has been erased from every list we have found.'; if (s.worlds[w.i].kind !== 'world' || w.know < 2) return 'We have no address for that signal. The address computer could find it.'; if (w.silent) return 'No answer from there. Not any more.';
+/** What keeps anybody from going to this place, whichever gate they start from. A call blade next to it needs no address. */
+function closed(s: GameState, w: Place, byBlade = false): string {
+  if (withheld(s, w)) return 'This address has been erased from every list we have found.'; if (s.worlds[w.i].kind !== 'world' || (w.know < 2 && !byBlade)) return 'We have no address for that signal. The address computer could find it.'; if (w.silent) return 'No answer from there. Not any more.';
   if (w.planet > 0 && w.know < 3 && !w.site && !w.rescue) return `Its transit gate only answers from inside the system. A team has to reach ${w.system} first.`; return w.left <= 0 && !calling(s, w) ? 'We have found everything there was to find there.' : '';
 }
 
@@ -63,13 +64,18 @@ function arrive(s: GameState, w: Place): void { if (w.owner && w.owner !== 'eart
 export function onward(s: GameState): Place[] {
   const f = s.field; if (!f) return []; const here = s.worlds[f.world]; return s.worlds.filter(w => w.kind === 'world' && connects(s, here, w)).flatMap(w => targets(s, w)).filter(p => !(p.i === f.world && p.planet === f.planet));
 }
+/** Gates that the call blade here knows although we have no address for them: signals in the six hexagons round this system. */
+export function nearby(s: GameState): Place[] {
+  const f = s.field; if (!f) return []; const here = s.worlds[f.world]; if (bladeOut(s, here, f.planet)) return [];
+  return neighbours(here.i).map(i => s.worlds[i]).filter(w => w.kind === 'world' && w.know === 1 && !w.silent && !withheld(s, w) && connects(s, here, w)).map(w => placeOf(w, 0));
+}
 export function onReply(s: GameState, w: Place, a: Approach = s.field?.approach ?? 'standard'): Reply {
-  const f = s.field; if (f?.step !== 'gate') return no('The team is not at a gate.'); const shut = closed(s, w); if (shut) return no(shut); if (!onward(s).some(p => p.i === w.i && p.planet === w.planet)) return no('That gate does not answer this one.');
+  const f = s.field; if (f?.step !== 'gate') return no('The team is not at a gate.'); const same = (p: Place) => p.i === w.i && p.planet === w.planet, byBlade = nearby(s).some(same), shut = closed(s, w, byBlade); if (shut) return no(shut); if (!byBlade && !onward(s).some(same)) return no('That gate does not answer this one.');
   const team = teamOf(s), worn = team.find(c => c.strain + BAL.strain.trip + BAL.trip.onStrain > BAL.strain.max); if (worn) return no(`${worn.short} cannot take another gate without a night's sleep.`); const price = tripCost(s, w, team.length, a, s.worlds[f.world]); return (f.haul.res.supply ?? 0) + s.res.supply < price ? no(`Needs ${price} Supply.`) : { ok: true };
 }
 /** From one gate straight to another. It takes no window of ours, but nobody has slept, and nothing they carry is safe yet. Paid out of what they carry first. */
 export function goOn(s: GameState, w: Place, approach: Approach): Reply {
-  const r = onReply(s, w, approach); if (!r.ok) return r; const f = s.field!, from = standing(s), team = teamOf(s), price = tripCost(s, w, team.length, approach, s.worlds[f.world]), own = Math.min(price, f.haul.res.supply ?? 0); f.haul.res.supply = (f.haul.res.supply ?? 0) - own; s.res.supply -= price - own;
+  const r = onReply(s, w, approach); if (!r.ok) return r; if (s.worlds[w.i].know < 2) learned(s, s.worlds[w.i]); const f = s.field!, from = standing(s), team = teamOf(s), price = tripCost(s, w, team.length, approach, s.worlds[f.world]), own = Math.min(price, f.haul.res.supply ?? 0); f.haul.res.supply = (f.haul.res.supply ?? 0) - own; s.res.supply -= price - own;
   s.echo = clamp(s.echo + echoOf(s, approach, team.length)); s.stats.openings++; s.stats.trips++; for (const c of team) c.trips++; apply(s, [['strain', 'all', BAL.strain.trip + BAL.trip.onStrain]], { team, extra: carried(f.kits, f.approach) });
   Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: w.planet, approach, stage: 0, stages: BAL.approach[approach].stages, finished: false, settled: false, pip: 0, next: null, down: {}, run: null, clash: null, seen: f.seen.filter(k => k !== 'rescue'), spent: [] }); delete f.tried; delete f.opened;
   note(s, `${list(team.map(c => c.short))} went on from ${from.name} to ${w.name}.`, 'trip'); arrive(s, w); return { ok: true };

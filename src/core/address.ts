@@ -28,13 +28,18 @@ export function computeShare(s: GameState, share: number): Reply { if (!BAL.addr
 /** Signals nobody has worked out, cheapest first. */
 export const signals = (s: GameState): World[] => s.worlds.filter(w => w.kind === 'world' && w.know === 1 && !w.silent && !withheld(s, w)).sort((a, b) => addressCost(s, a) - addressPoints(s, a) - addressCost(s, b) + addressPoints(s, b) || a.i - b.i);
 
+/** This address is known now, however we came by it. Takes it out of the computer. */
+export function learned(s: GameState, w: World): void {
+  w.know = 2; for (const i of neighbours(w.i)) if (s.worlds[i].know === 0) s.worlds[i].know = 1; s.computer.list = s.computer.list.filter(i => i !== w.i); delete s.computer.points[w.i];
+}
+
 /** Research flows into the first address in line, and on to the next. Returns what is left over, and what was found. */
 export function calculate(s: GameState, points: number): { left: number; found: World[] } {
   const found: World[] = []; let left = points;
   while (left > 1e-9 && s.computer.list.length) {
     const w = s.worlds[s.computer.list[0]]; if (w.know >= 2 || w.silent) { s.computer.list.shift(); delete s.computer.points[w.i]; continue; }
     const need = Math.max(0, addressCost(s, w) - addressPoints(s, w)), put = Math.min(left, need); s.computer.points[w.i] = addressPoints(s, w) + put; left -= put; if (put < need - 1e-6) break;
-    w.know = 2; for (const i of neighbours(w.i)) if (s.worlds[i].know === 0) s.worlds[i].know = 1; s.computer.list.shift(); delete s.computer.points[w.i]; found.push(w); note(s, `The computer found the address of ${w.name}.`, 'base'); s.log.at(-1)!.at = w.i;
+    learned(s, w); found.push(w); note(s, `The computer found the address of ${w.name}.`, 'base'); s.log.at(-1)!.at = w.i;
   }
   return { left, found };
 }
