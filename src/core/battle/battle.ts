@@ -8,12 +8,14 @@ import { fill } from '../text.ts';
 import type { Band, Battle, Clash, Fighter, GameState, Reply } from '../types.ts';
 import { makeField, movesOf, OUR_START, theirStart, wayOf } from './field.ts';
 import { theirTurn } from './foes.ts';
+import { duck, keepWatch, stride, walkOn } from './ready.ts';
 import { shoot } from './shots.ts';
 
-export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; who: string; at: string } | { a: 'end' };
+export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; who: string; at: string }
+  | { a: 'duck'; who: string } | { a: 'watch'; who: string } | { a: 'end' };
 /** What happened, in order, for the picture. */
 export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number }
-  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true } | { e: 'down'; who: string } | { e: 'duck'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
+  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true } | { e: 'down'; who: string } | { e: 'duck' | 'watch'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
 export type Played = Reply & { events?: BattleEvent[] };
 
 const ACTIONS = 2;
@@ -35,23 +37,37 @@ export function lead(s: GameState): Reply {
 
 /** Where this one can go now, and for how many actions: 1 or 2. */
 export function moves(s: GameState, id: string): Map<number, number> {
-  const b = s.field?.clash?.battle, p = b?.who.find(q => q.id === id); return b && p ? movesOf(b, p) : new Map();
+  const b = s.field?.clash?.battle, p = b?.who.find(q => q.id === id); return b && p ? movesOf(b, p, stride(s, p)) : new Map();
 }
 
 type Act<A extends BattleAct['a']> = (b: Battle, act: Extract<BattleAct, { a: A }>, s: GameState) => Played;
 
-const move: Act<'move'> = (b, act) => {
-  const p = b.who.find(q => q.id === act.who && q.side === 'ours'); if (!p) return no('Nobody of ours by that name is here.');
-  if (p.out) return no('They are not on their feet.'); if (p.actions < 1) return no('They have no actions left.');
-  const cost = movesOf(b, p).get(act.to); if (cost === undefined) return no('They cannot get there.');
+/** The one of ours who is asked to do something, or why they cannot. */
+function ready(b: Battle, who: string): Fighter | string {
+  const p = b.who.find(q => q.id === who && q.side === 'ours'); if (!p) return 'Nobody of ours by that name is here.';
+  if (p.out) return 'They are not on their feet.';
+  return p.actions < 1 ? 'They have no actions left.' : p;
+}
+
+const move: Act<'move'> = (b, act, s) => {
+  const p = ready(b, act.who); if (typeof p === 'string') return no(p);
+  const cost = movesOf(b, p, stride(s, p)).get(act.to); if (cost === undefined) return no('They cannot get there.');
   const way = wayOf(b, p, act.to);
-  p.at = act.to; p.actions -= cost;
-  return { ok: true, events: [{ e: 'move', who: p.id, path: way }] };
+  p.actions -= cost;
+  return { ok: true, events: walkOn(s, p, way) };
+};
+
+const cower: Act<'duck'> = (b, act) => {
+  const p = ready(b, act.who); return typeof p === 'string' ? no(p) : { ok: true, events: duck(p) };
+};
+
+const guard: Act<'watch'> = (b, act, s) => {
+  const p = ready(b, act.who); return typeof p === 'string' ? no(p) : { ok: true, events: keepWatch(s, p) };
 };
 
 /** A side begins its turn: heads come up, and whoever was pinned has one action less. */
 function begin(b: Battle, side: Fighter['side']): void {
-  for (const p of b.who) if (p.side === side) { p.actions = p.out ? 0 : ACTIONS - (p.pinned ? 1 : 0); delete p.pinned; delete p.ducked; }
+  for (const p of b.who) if (p.side === side) { p.actions = p.out ? 0 : ACTIONS - (p.pinned ? 1 : 0); delete p.pinned; delete p.ducked; delete p.watch; }
 }
 
 const end: Act<'end'> = (b, _, s) => {
@@ -67,7 +83,7 @@ const end: Act<'end'> = (b, _, s) => {
 
 const shot: Act<'shoot'> = (_, act, s) => shoot(s, act.who, act.at);
 
-const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, end };
+const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, duck: cower, watch: guard, end };
 
 /** A battle that is over says what happened last, and then everything follows as after a quick fight. */
 export function endBattle(s: GameState, who = ''): void {

@@ -1,10 +1,12 @@
-// Our shots at the wardens, and what they do to their resolve. docs/BATTLES.md, "Shooting" and "Resolve".
+// Shots from both sides, and what ours do to the resolve of the wardens. docs/BATTLES.md, "Shooting" and "Resolve".
 import { BAL } from '../../content/balance.ts';
 import { FOES } from '../../content/foes.ts';
 import { oddsWith, rollBand, type Odds } from '../checks.ts';
-import { stageOf } from '../field.ts';
-import { common, type Part } from '../mods.ts';
-import { able, byId, clamp, gainXp } from '../people.ts';
+import { stageOf, teamOf } from '../field.ts';
+import { gear } from '../fx.ts';
+import { carried, common, type Part } from '../mods.ts';
+import { able, byId, clamp, gainXp, strain, wound } from '../people.ts';
+import { d100 } from '../rng.ts';
 import { parOf } from '../scene.ts';
 import type { Band, Battle, Clash, Field, Fighter, GameState, Tag } from '../types.ts';
 import type { BattleEvent, Played } from './battle.ts';
@@ -72,22 +74,55 @@ function shake(c: Clash, b: Battle, n: number): BattleEvent[] {
   return [...events, { e: 'over', how: c.over }];
 }
 
-function fall(t: Fighter): void { t.out = 'down'; t.actions = 0; delete t.pinned; delete t.ducked; }
+function fall(t: Fighter): void { t.out = 'down'; t.actions = 0; delete t.pinned; delete t.ducked; delete t.watch; }
 
-export function shoot(s: GameState, who: string, at: string): Played {
-  const a = aim(s, who, at); if ('why' in a) return { ok: false, why: a.why };
-  const c = s.field!.clash!, b = c.battle!, p = b.who.find(q => q.id === who)!, t = b.who.find(q => q.id === at)!;
-  if (p.actions < 1) return { ok: false, why: 'They have no actions left.' };
+export const standing = (b: Battle): Fighter[] => b.who.filter(p => p.side === 'ours' && !p.out);
 
+/** One of ours lets go of a shot that there is: the die, the damage and what it does to their resolve. */
+function loose(s: GameState, p: Fighter, t: Fighter, a: Aim, watch: { watch?: true } = {}): BattleEvent[] {
+  const c = s.field!.clash!, b = c.battle!;
   const { band } = rollBand(s, a.odds), hurt = Math.min(HURT[band], t.hp!);
-  p.actions = 0; if (!p.learned) { p.learned = true; gainXp(s, a.odds.lead, BAL.xp.lead); }
-  const events: BattleEvent[] = [{ e: 'shot', who, at, band, hurt }];
+  if (!p.learned) { p.learned = true; gainXp(s, a.odds.lead, BAL.xp.lead); }
+  const events: BattleEvent[] = [{ e: 'shot', who: p.id, at: t.id, band, hurt, ...watch }];
   if (band === 'setback') t.pinned = true;
-  if (!hurt) return { ok: true, events };
+  if (!hurt) return events;
 
   t.hp! -= hurt;
   let loss = hurt + (a.cover === 0 ? 1 : 0);
-  if (!t.hp) { fall(t); events.push({ e: 'down', who: at }); loss += t.head ? 2 : 1; }
+  if (!t.hp) { fall(t); events.push({ e: 'down', who: t.id }); loss += t.head ? 2 : 1; }
   events.push(...shake(c, b, loss));
-  return { ok: true, events };
+  return events;
+}
+
+export function shoot(s: GameState, who: string, at: string): Played {
+  const a = aim(s, who, at); if ('why' in a) return { ok: false, why: a.why };
+  const b = s.field!.clash!.battle!, p = b.who.find(q => q.id === who)!, t = b.who.find(q => q.id === at)!;
+  if (p.actions < 1) return { ok: false, why: 'They have no actions left.' };
+  p.actions = 0;
+  return { ok: true, events: loose(s, p, t, a) };
+}
+
+/** A warden shoots at one of ours, with a chance out of a hundred. */
+export function theirShot(s: GameState, p: Fighter, at: Fighter, chance: number, watch: { watch?: true } = {}): BattleEvent[] {
+  const f = s.field!, c = f.clash!, b = c.battle!, who = byId(s, at.id)!, roll = d100(s), shot = { e: 'shot' as const, who: p.id, at: at.id, ...watch };
+  p.actions = 0;
+  if (roll > chance) {
+    if (roll > chance + BAL.battle.grazed || at.shaken || who.role === 'vanguard') return [{ ...shot, band: 'failure', hurt: 0 }];
+    at.shaken = true; strain(who, 1);
+    return [{ ...shot, band: 'setback', hurt: 0, near: true }];
+  }
+  const had = who.hp; wound(s, who, 1, gear({ team: teamOf(s), extra: carried(f.kits, f.approach) }));
+  const events: BattleEvent[] = [{ ...shot, band: 'success', hurt: had - who.hp }];
+  if (who.hp > 0) return events;
+  fall(at); events.push({ e: 'down', who: at.id });
+  if (!standing(b).length) { c.over = 'lost'; events.push({ e: 'over', how: c.over }); }
+  return events;
+}
+
+/** The shot of somebody who keeps watch, at somebody who is walking past, with the odds of this moment. */
+export function watchShot(s: GameState, p: Fighter, at: Fighter): BattleEvent[] {
+  p.watch!--;
+  if (p.side === 'theirs') return theirShot(s, p, at, theirChance(s, p.at, at.id).chance, { watch: true });
+  const a = aim(s, p.id, at.id);
+  return 'why' in a ? [] : loose(s, p, at, a, { watch: true });
 }
