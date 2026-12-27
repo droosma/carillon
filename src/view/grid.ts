@@ -72,6 +72,19 @@ class Stroke {
   }
 }
 
+/** How the ground of a hexagon tilts, from where its neighbours lie: the rise for a step in x and in z. */
+export function slopeOf(at: Arena['at'], i: number): [x: number, z: number] {
+  const o = at[i];
+  let xx = 0, xz = 0, zz = 0, xy = 0, zy = 0;
+  for (const n of next(i)) {
+    if (n < 0) continue;
+    const dx = at[n].x - o.x, dy = at[n].y - o.y, dz = at[n].z - o.z;
+    xx += dx * dx; xz += dx * dz; zz += dz * dz; xy += dx * dy; zy += dz * dy;
+  }
+  const det = xx * zz - xz * xz;
+  return det ? [(xy * zz - zy * xz) / det, (zy * xx - xy * xz) / det] : [0, 0];
+}
+
 export class Grid {
   readonly root = new THREE.Group();
   calm = false;
@@ -130,14 +143,7 @@ export class Grid {
   }
 
   private lie(i: number, turn: number): THREE.Matrix4 {
-    const o = this.at[i];
-    let xx = 0, xz = 0, zz = 0, xy = 0, zy = 0;
-    for (const n of next(i)) {
-      if (n < 0) continue;
-      const dx = this.at[n].x - o.x, dy = this.at[n].y - o.y, dz = this.at[n].z - o.z;
-      xx += dx * dx; xz += dx * dz; zz += dz * dz; xy += dx * dy; zy += dz * dy;
-    }
-    const det = xx * zz - xz * xz, gx = det ? (xy * zz - zy * xz) / det : 0, gz = det ? (zy * xx - xy * xz) / det : 0;
+    const o = this.at[i], [gx, gz] = slopeOf(this.at, i);
     const slope = new THREE.Matrix4().set(1, 0, 0, o.x, gx, 1, gz, o.y + LIFT, 0, 0, 1, o.z, 0, 0, 0, 1);
     return slope.multiply(new THREE.Matrix4().makeRotationY(turn));
   }

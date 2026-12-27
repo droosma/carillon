@@ -8,7 +8,7 @@ import { recipeFor } from './recipes/index.ts';
 export const WIDE = 0.12;                                     // one hexagon from side to side
 /** What hangs over the field lower than this goes away. */
 const HEAD = 0.2;
-export interface Arena { /** The middle of every hexagon, on the ground of the tile. */ at: { x: number; y: number; z: number }[]; /** Shown as in a mirror. */ mirror: boolean; props: Placed[]; blade: Placed; lights: Diorama['lights'] }
+export interface Arena { /** The middle of every hexagon, on the ground of the tile. */ at: { x: number; y: number; z: number }[]; /** Shown as in a mirror. */ mirror: boolean; props: Placed[]; /** Those of the props that the rules count: none of them may go. */ cover: Set<Placed>; blade: Placed; lights: Diorama['lights'] }
 
 type Kind = 'meadow' | 'lantern';
 /** A model, the size that brings it to the right height, and how far it is raised off the ground. */
@@ -48,7 +48,7 @@ export function arena(art: Diorama, field: Field, seed: number): Arena {
   });
   const bx = at[field.blade].x, bz = at[field.blade].z, size = art.blade?.s ?? gate.s;
   const blade: Placed = { model: art.blade?.model ?? 'call_blade', x: bx, y: at[field.blade].y + 0.03 * size, z: bz, ry: Math.atan2(bz - gate.z, gate.x - bx), s: size };
-  const a: Arena = { at, mirror, props: [], blade, lights: [] };
+  const a: Arena = { at, mirror, props: [], cover: new Set(), blade, lights: [] };
 
   const within = (p: Placed): boolean => {
     if (hexUnder(a, p.x, p.z) >= 0) return true;
@@ -83,6 +83,7 @@ export function arena(art: Diorama, field: Field, seed: number): Arena {
     }
     const p: Placed = { model, x: at[i].x - dx, y: at[i].y + lift, z: at[i].z - dz, ry, s };
     a.props.push(p);
+    a.cover.add(p);
     a.lights.push(...lightsOf(recipeFor(kind), p));
   });
   return a;
