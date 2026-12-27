@@ -62,6 +62,21 @@ describe('their way to the blade', () => {
     expect(tryAct(s, { a: 'leave', who: who(s, 0) })).toMatchObject({ ok: false, why: `${BLADE_BROKEN}.` });
   });
 
+  it('is the one who has the shortest walk to it, and the next one when that one is out', () => {
+    const s = field({ a: [1, -5], foe1: [5, -5], foe2: [3, -2] }), far = () => steps(fighter(s, 'foe1').at, BLADE());
+    const start = fighter(s, 'foe1').at, before = far(), events: BattleEvent[] = [];
+    for (let turn = 0; turn < 3 && battle(s).blade === 2; turn++) events.push(...act(s, { a: 'end' }));
+    expect(events.filter(e => e.e === 'blade').map(e => e.who)).toContain('foe2');
+    expect(events.filter(e => e.e === 'blade' && e.who !== 'foe2')).toEqual([]);
+    expect(far()).toBeGreaterThanOrEqual(before);
+
+    const t = field({ a: [1, -5], foe1: [5, -5], foe2: [3, -2] });
+    expect(fighter(t, 'foe1').at).toBe(start);
+    fighter(t, 'foe2').out = 'down';
+    act(t, { a: 'end' });
+    expect(steps(fighter(t, 'foe1').at, BLADE())).toBeLessThan(before);
+  });
+
   it('says in the report that the blade is broken', () => {
     const s = field({ a: [-5, 5], foe1: [2, 0] }, 1);
     for (let q = -5; q <= 0; q++) battle(s).field.kind[hexAt(q, 3)] = 2;
@@ -186,17 +201,18 @@ describe('a battle in which ours only run for the gate', () => {
     for (let seed = 1; seed <= 200; seed++) {
       const s = led(seed), c = s.field!.clash!;
       for (const id of s.field!.team) crew(s, id).hp = 2;
+      const somebodyCanAct = () => { if (!c.over) expect(s.field!.team.some(id => !fighter(s, id).out), `seed ${seed}`).toBe(true); };
       for (let turn = 0; turn < BAL.battle.turns && !c.over; turn++) {
         for (const id of s.field!.team) {
           const p = fighter(s, id);
-          for (const q of s.field!.team) if (!c.over && !p.out) tryAct(s, { a: 'lift', who: id, whom: q });
+          for (const q of s.field!.team) if (!c.over && !p.out) { tryAct(s, { a: 'lift', who: id, whom: q }); somebodyCanAct(); }
           if (!c.over && !p.out && !WAY_OUT.includes(p.at)) {
             const to = [...moves(s, id).keys()].sort((x, y) => steps(x, WAY_OUT[0]) - steps(y, WAY_OUT[0]))[0];
-            if (to !== undefined) act(s, { a: 'move', who: id, to });
+            if (to !== undefined) { act(s, { a: 'move', who: id, to }); somebodyCanAct(); }
           }
-          if (!c.over && !p.out) tryAct(s, { a: 'leave', who: id });
+          if (!c.over && !p.out) { tryAct(s, { a: 'leave', who: id }); somebodyCanAct(); }
         }
-        if (!c.over) act(s, { a: 'end' });
+        if (!c.over) { act(s, { a: 'end' }); somebodyCanAct(); }
       }
       expect(c.over, `seed ${seed}`).not.toBe('');
       if (c.over === 'fled') expect(battle(s).who.filter(p => p.side === 'ours').map(p => p.out)).toEqual(['left', 'left', 'left']);
