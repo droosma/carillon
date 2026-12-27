@@ -89,17 +89,22 @@ describe('the gate in the base', () => {
   });
 });
 
+async function attack(): Promise<{ s: ReturnType<typeof begin>; company: Company; base: Cutaway }> {
+  const { base, company } = chamber();
+  await openTheatre({} as HTMLCanvasElement, () => {});
+  await loadRest(() => {});
+  Object.assign(theatre, { siege: company });
+  const s = begin('standard', true, 7);
+  s.queue = [];
+  startRaid(s, 'bailiffs');
+  ui.stage = 'game';
+  ui.guard = [...s.raid!.defenders];
+  return { s, company, base };
+}
+
 describe('the gate in the base during an attack', () => {
   it('is open from the muster until the clash is over, even with attackers still standing', async () => {
-    const { base, company } = chamber();
-    await openTheatre({} as HTMLCanvasElement, () => {});
-    await loadRest(() => {});
-    Object.assign(theatre, { siege: company });
-    const s = begin('standard', true, 7);
-    s.queue = [];
-    startRaid(s, 'bailiffs');
-    ui.stage = 'game';
-    ui.guard = [...s.raid!.defenders];
+    const { s, base } = await attack();
     const shine = (): number => { sync(); run(base, 0.5); return base.water.shine.value; };
 
     expect(s.raid!.step).toBe('muster');
@@ -113,5 +118,31 @@ describe('the gate in the base during an attack', () => {
     expect(s.raid!.clash!.resolve).toBeGreaterThan(0);
     expect(shine()).toBe(0);
     expect(shine()).toBe(0);
+  });
+
+  it('leaves nobody of the attackers in the chamber after a purge, also when the picture is drawn again', async () => {
+    const { s, company } = await attack();
+    sync();
+    expect(act({ do: 'muster', team: ui.guard }).ok).toBe(true);
+    s.raid!.clash!.resolve = 1;
+    sync();
+    expect(company.theirs().length).toBeGreaterThan(0);
+
+    expect(act({ do: 'last_resort' }).ok).toBe(true);
+    sync();
+    expect(company.theirs()).toEqual([]);
+    sync();
+    expect(company.theirs()).toEqual([]);
+  });
+
+  it('keeps the attackers in the chamber after a fight that was lost without a purge', async () => {
+    const { s, company } = await attack();
+    sync();
+    expect(act({ do: 'muster', team: ui.guard }).ok).toBe(true);
+    sync();
+    s.raid!.clash!.over = 'lost';
+    sync();
+    sync();
+    expect(company.theirs().length).toBeGreaterThan(0);
   });
 });
