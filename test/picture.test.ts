@@ -102,7 +102,7 @@ describe('leaving', () => {
 
   /** A company on bare, level ground, with the gate at the middle and its front towards +z. */
   function company(): Company {
-    const stage = { gain: 1, scene: new THREE.Scene(), ready: true, size: 0.5, facing: 0, spot: (x: number, z: number) => new THREE.Vector3(x, 0, z), height: () => 0, stir: () => {}, clear: () => {} };
+    const stage = { gain: 1, scene: new THREE.Scene(), ready: true, size: 0.5, facing: 0, spot: (x: number, z: number) => new THREE.Vector3(x, 0, z), height: () => 0, stir: () => {}, clear: () => {}, door: () => {} };
     return new Company(stage as unknown as Stage);
   }
   function standing(x: number, z: number): { piece: Piece; body: THREE.Group } {
