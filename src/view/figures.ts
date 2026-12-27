@@ -7,7 +7,7 @@ import { Actor, type Act } from './actor.ts';
 import { Beast } from './beast.ts';
 import { geometry, has, variants } from './models.ts';
 import { move } from './moves.ts';
-import { surfaceMaterial } from './surface.ts';
+import { leavingCopy, surfaceMaterial } from './surface.ts';
 
 /** How tall a person is on a world, and in a room of the station. */
 export const ON_WORLD = 0.122, IN_ROOM = 0.36;
@@ -121,6 +121,13 @@ const IN_HAND: Record<string, string> = { aim: 'sidearm', crouch: 'sidearm', cas
 /** Beyond this many metres somebody jogs. */
 const FAR = 6;
 
+/** Leaving, from 0 (all there) to 1 (gone), after so many seconds: a second to walk through or fade. */
+export const gone = (seconds: number): number => Math.min(1, Math.max(0, seconds));
+/** A gate to leave by: a point in the water, and the way they walk through it. */
+export interface Door { at: THREE.Vector3; way: THREE.Vector3 }
+/** What a part of somebody wore before they began to leave, and what it wears now. */
+interface Worn { mesh: THREE.Mesh; was: THREE.Material; now: THREE.MeshStandardMaterial; shadow: boolean }
+
 /** Somebody standing somewhere: they walk, turn, nod, get hurt and fall. */
 export class Piece {
   readonly root = new THREE.Group();
@@ -142,14 +149,19 @@ export class Piece {
   private face = 0;
   /** Seconds left of what they are busy with. */
   private left = 0;
-  private gone = 0;
+  /** Seconds they have been going, the water they go through if any, and their own copies of what they wear. */
+  private since = 0;
   private leaving = false;
+  private door: THREE.Vector4 | null = null;
+  private worn: Worn[] = [];
 
   constructor(id: string, body: THREE.Group, size: number) {
     this.id = id; this.size = size; this.body = body; this.actor = actorIn(body);
     this.root.add(body); body.scale.setScalar(size);
   }
   get resting(): boolean { return this.done >= 1; }
+  /** Seconds until they are where they are going. */
+  get due(): number { return this.resting ? 0 : Math.max(0, this.wait) + (1 - this.done) * this.long; }
 
   put(p: THREE.Vector3, face: number): this {
     for (const v of [this.root.position, this.from, this.to]) v.copy(p);
@@ -173,7 +185,25 @@ export class Piece {
   nudge(): void { this.actor.over(luck(this.id) % 2 ? 'hit_chest' : 'hit_head', { fade: 0.08 }); }
   /** That went well. */
   jump(): void { this.actor.over('yes', { fade: 0.25 }); }
-  leave(): void { this.leaving = true; }
+  /** How somebody goes. Through a door they end at the surface of its water, part by part. Without one they fade. */
+  leave(door?: Door): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    if (door) { const n = door.way.clone().setY(0).normalize(); this.door = new THREE.Vector4(n.x, n.y, n.z, n.dot(door.at)); }
+    const copies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+    this.body.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const was = o.material as THREE.MeshStandardMaterial;
+      let now = copies.get(was);
+      if (!now) { copies.set(was, (now = leavingCopy(was))); if (this.door) (now.userData.uLeave.value as THREE.Vector4).copy(this.door); }
+      this.worn.push({ mesh: o, was, now, shadow: o.castShadow }); o.material = now;
+    });
+  }
+  /** Give back what was shared with others, once they are off the stage. */
+  release(): void {
+    for (const w of this.worn) { w.mesh.material = w.was; w.mesh.castShadow = w.shadow; w.now.dispose(); }
+    this.worn = [];
+  }
   /** Look at something, or at nothing in particular. */
   look(p: THREE.Vector3 | null): void { this.actor.look = p; }
   /** Say something: the mouth moves, and the hands too. */
@@ -205,9 +235,15 @@ export class Piece {
       next?.();
     }
     this.stride(dt, a);
-    this.gone += ((this.leaving ? 1 : 0) - this.gone) * (1 - Math.exp(-dt * 9));
-    body.visible = this.gone < 0.97; body.scale.setScalar(this.size * (1 - this.gone * 0.35));
+    if (this.leaving) this.vanish(dt);
     if (body.visible) a.tick(dt);
+  }
+  /** Somebody who walks through water begins to count when they have arrived; by then there is nothing left of them to see. */
+  private vanish(dt: number): void {
+    if (!this.door || this.resting) this.since += dt;
+    const share = gone(this.since), d = this.door, p = this.root.position, through = !!d && d.x * p.x + d.y * p.y + d.z * p.z > d.w;
+    this.body.visible = share < 1;
+    for (const w of this.worn) { w.now.userData.uFade.value = share; w.mesh.castShadow = w.shadow && share <= 0.5 && !through; }
   }
   /** One step of a walk: speed up, keep the pace, slow down; the feet keep time with the ground. */
   private stride(dt: number, a: Actor): void {

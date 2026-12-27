@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Deeds, type Cast, type Noise } from './deeds.ts';
 import { Effects } from './effects.ts';
-import { creature, modelsFor, person, Piece, roomOf, type Someone } from './figures.ts';
+import { creature, modelsFor, person, Piece, roomOf, type Door, type Someone } from './figures.ts';
 import type { Floor, Spot } from './floor.ts';
 
 /** Half the room a person takes up from shoulder to shoulder, for somebody of height 1. */
@@ -156,7 +156,26 @@ export class Company implements Cast {
     const from = floor.invaded ? floor.spot(0, 0.02) : floor.spot(spot[0] + 0.22, spot[1] + 0.05), face = floor.facing + (floor.invaded ? 0 : -0.9);
     p.put(from, face); p.walk(to, { wait: floor.invaded ? 0.2 + i * 0.5 : i * 0.12, face }); this.others.push(p);
   }
-  private dismiss(): void { for (const p of this.others) { p.leave(); this.going.push(p); this.places.delete(p); } this.others = []; }
+  /** Those who were there turn away from our people, walk a little and fade. Whoever is lying down fades where they are. */
+  private dismiss(): void {
+    const { floor } = this, team = [...this.team.values()];
+    const from = team.length ? team.reduce((sum, p) => sum.add(p.root.position), new THREE.Vector3()).divideScalar(team.length) : this.centre();
+    for (const p of this.others) {
+      if (!p.down) {
+        const way = p.root.position.clone().sub(from).setY(0).normalize(), to = p.root.position.clone().addScaledVector(way, 0.6 * floor.size);
+        to.y = floor.height(to.x, to.z); p.look(null); p.walk(to, { face: Math.atan2(way.x, way.z) });
+      }
+      p.leave(); this.going.push(p); this.places.delete(p);
+    }
+    this.others = [];
+  }
+  /** The water of the gate, and the way into it. */
+  private door(): Door { const { floor } = this; return { at: floor.spot(0, 0), way: new THREE.Vector3(-Math.sin(floor.facing), 0, -Math.cos(floor.facing)) }; }
+  /** Walk into the water, and one step beyond it, so that all of them is through: more of a step for the bigger ones. */
+  private through(p: Piece, door: Door, o: { wait?: number; face?: number } = {}): void {
+    const step = this.floor.size * (0.2 + 2 * (this.places.get(p)?.room ?? SHOULDER));
+    p.walk(door.at.clone().addScaledVector(door.way, step), o); p.leave(door);
+  }
   /** Guards in two lines, from the gate towards whoever is watching, face to face. */
   parade(who: string, n: number): void {
     this.enter([], true); const { floor } = this, models = modelsFor(who); if (!models.length) return;
@@ -167,20 +186,20 @@ export class Company implements Cast {
   }
   /** The air leaves the room, and takes everybody with it who has no business here. */
   sweep(): void {
-    const { floor, effects } = this, door = floor.spot(0, 0), at = floor.spot(0, 2 * floor.size); floor.stir(1);
+    const { floor, effects } = this, door = this.door(), at = floor.spot(0, 2 * floor.size); floor.stir(1);
     effects.flash(at, '#e8fbff', 9 * floor.size, 0.9); for (let k = 0; k < 3; k++) effects.ring(at, '#d8f4ff', 5 * floor.size, 1.1, k * 0.16);
-    for (const p of this.theirs()) { p.fall(true); p.walk(door, { then: () => p.leave() }); }
+    for (const p of this.theirs()) { p.fall(true); this.through(p, door); }
   }
   /** Back through the gate. */
   exit(): void {
     const { floor } = this; if (!floor.ready) return;
-    this.last = null; this.meet(''); floor.stir(); const door = floor.spot(0, 0);
-    [...this.team.values()].forEach((p, i) => { p.fall(false); p.walk(door, { wait: 0.3 + i * 0.3, face: floor.facing + Math.PI, then: () => p.leave() }); });
+    this.last = null; this.meet(''); floor.stir(); const door = this.door();
+    [...this.team.values()].forEach((p, i) => { p.fall(false); this.through(p, door, { wait: 0.1 + i * 0.3, face: floor.facing + Math.PI }); });
   }
   /** How long the last of them needs to get there, in seconds. */
-  get walking(): number { return this.team.size * 0.3 + 2.3; }
+  get walking(): number { return Math.max(0, ...[...this.team.values()].map(p => p.due)) + 0.1; }
   clear(): void {
-    this.deeds.stop(); for (const p of [...this.everybody(), ...this.going]) this.root.remove(p.root);
+    this.deeds.stop(); for (const p of [...this.everybody(), ...this.going]) { p.release(); this.root.remove(p.root); }
     this.angle = null; this.last = null; this.team.clear(); this.places.clear(); this.others = []; this.going = []; this.about = '';
     if (this.floor.ready) this.floor.clear([]);
   }
