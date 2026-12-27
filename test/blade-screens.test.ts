@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
 import { SCENES } from '../src/content/index.ts';
 import { BAL } from '../src/content/balance.ts';
+import { BIOMES } from '../src/content/biomes.ts';
 import { bladeOut, breakBlade } from '../src/core/blade.ts';
 import { survey } from '../src/core/map.ts';
 import type { Card } from '../src/core/types.ts';
@@ -13,6 +14,7 @@ import { begin, game, ui } from '../src/ui/session.ts';
 
 vi.mock('../src/ui/stage.ts', async original => ({ ...await original<object>(), lookAt: () => {} }));
 vi.mock('../src/ui/pictures.ts', async original => ({ ...await original<object>(), globePicture: () => '' }));
+vi.mock('../src/ui/parts.tsx', async original => ({ ...await original<object>(), tip: (body: () => unknown) => ({ 'data-tip': body }) }));
 
 vi.mock('preact/hooks', async original => ({ ...await original<object>(), useRef: () => ({ current: null }), useEffect: () => {}, useLayoutEffect: () => {} }));
 
@@ -73,6 +75,12 @@ describe('a broken blade at a glance', () => {
     another(); breakBlade(game(), game().worlds[near], 0);
     const [first, ...rest] = inList(); expect(first).toEqual([HERE]); expect(rest.length).toBeGreaterThan(0); expect(rest.flat()).toEqual([]);
     expect(overPlanets()).toEqual([HERE]); ui.world = -1; expect(onMap()).toEqual([`Call blade broken on ${name(0)}`]);
+  });
+  it('says it in the tip of that planet in the list, under what the planet is like', () => {
+    const tips = (): string[][] => nodes(planner()).filter(n => n.props.role === 'tab').map(n => paragraphs((n.props['data-tip'] as () => unknown)()));
+    const like = game().worlds[near].planets.map(p => BIOMES[p.biome].text), whole = like.map(t => [t]);
+    expect(tips()).toEqual(whole);
+    breakBlade(game(), game().worlds[near], 0); expect(tips()).toEqual([[like[0], HERE], ...whole.slice(1)]);
   });
   it('marks a planet with nothing left to find', () => { game().worlds[near].planets[0].left = 0; breakBlade(game(), game().worlds[near], 0); expect(inList()[0]).toEqual([HERE]); });
   it('marks the system once for two broken blades and names both planets', () => {
