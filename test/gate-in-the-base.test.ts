@@ -104,7 +104,7 @@ async function attack(): Promise<{ s: ReturnType<typeof begin>; company: Company
 
 describe('the gate in the base during an attack', () => {
   it('is open from the muster until the clash is over, even with attackers still standing', async () => {
-    const { s, company, base } = await attack();
+    const { s, base } = await attack();
     const shine = (): number => { sync(); run(base, 0.5); return base.water.shine.value; };
 
     expect(s.raid!.step).toBe('muster');
