@@ -5,9 +5,10 @@ import { KITS, RELICS } from '../content/gear.ts';
 import { ARRIVE, HOME } from '../content/voices.ts';
 import { optionViews, preview, stageOf, standing, survival, teamChance, teamOf } from '../core/field.ts';
 import { castOf, sceneLines, sceneOf, sceneText, type OptionView, type Stage } from '../core/scene.ts';
+import type { Odds } from '../core/checks.ts';
 import { list } from '../core/text.ts';
 import { span } from '../core/time.ts';
-import type { Change, Crew, Expedition, GameState, Outcome, Res, SceneRun } from '../core/types.ts';
+import type { Change, Crew, Expedition, GameState, Outcome, Res, SceneRun, Skill } from '../core/types.ts';
 import { Aloud, people, peopleOf, useAloud } from './aloud.tsx';
 import { Icon } from './icons.tsx';
 import { BAND, Button, Changes, Crest, cx, Danger, Dots, Face, Health, hideTip, Key, Mask, OddsBar, OddsSum, ResTag, SKILL_NAME, Strain, tip } from './parts.tsx';
@@ -17,21 +18,31 @@ import { AtGate } from './onward.tsx';
 import { faceOf } from './stage.ts';
 
 // ---- the choices -----------------------------------------------------------------------------------------------------------
-/** Someone else than suggested takes the lead: the next best, round and round. */
-function other(o: OptionView): void { const at = Math.max(0, o.who.findIndex(k => k.lead.id === (ui.leads[o.id] ?? o.odds!.lead.id))), next = o.who[(at + 1) % o.who.length]; hideTip(); set({ leads: { ...ui.leads, [o.id]: next.lead.id } }); }
+/** The face of who leads. A click gives the next best, round and round. */
+function leadButton(id: string, who: Odds[], odds: Odds, skill: Skill | null) {
+  const other = (): void => { if (who.length < 2) return; hideTip(); set({ leads: { ...ui.leads, [id]: who[(who.indexOf(odds) + 1) % who.length].lead.id } }); };
+  return <button type="button" class="lead" aria-label={`${odds.lead.short} leads. Somebody else`} onClick={other} {...tip(() => <div class="sum"><OddsSum odds={odds} skill={skill} />{who.length > 1 && <small>Click for somebody else: {who.filter(k => k !== odds).map(k => `${k.lead.short} ${k.chance}%`).join(', ')}.</small>}</div>)}><Face of={odds.lead} size={46} /><em>{odds.lead.short}</em></button>;
+}
+interface Choice { key: string; n: number; /** Where the choice of who leads is kept. */ memory: string; who: Odds[]; skill: Skill | null; open: boolean; why?: string; label: string; /** Enter takes it too. */ enter?: boolean; meta: (lead?: Crew) => preact.ComponentChildren; crests?: preact.ComponentChildren; pick: (lead?: string) => void }
+/** The card of one choice, with the face of who leads beside it. */
+export function choiceCard({ key, n, memory, who, skill, open, why, label, enter, meta, crests, pick }: Choice) {
+  const odds = who.find(k => k.lead.id === ui.leads[memory]) ?? who[0] ?? null, tone = !odds ? '' : odds.chance >= 65 ? 'good' : odds.chance < 45 ? 'bad' : '', num = `${n + 1}`;
+  return <div key={key} class={cx('option', !open && 'locked', !odds && 'sure')} style={{ '--n': n } as preact.CSSProperties}>
+    {odds && leadButton(memory, who, odds, skill)}
+    <button type="button" class="choose" data-hot={enter ? `${num} Enter` : num} aria-disabled={open ? undefined : 'true'} onClick={() => { hideTip(); pick(odds?.lead.id); }} {...(odds ? tip(() => <OddsSum odds={odds} skill={skill} />) : why ? tip(() => <p class="why">{why}</p>) : {})}>
+      <span class="label"><Key k={num} />{enter && <Key k="Enter" />}<b>{label}</b>{odds && <strong class={tone}>{odds.chance}%</strong>}</span>
+      {odds && <OddsBar odds={odds} />}
+      <span class="meta">{meta(odds?.lead)}{!open && why && <i class="loss">{why}</i>}</span>
+      {crests}
+    </button>
+  </div>;
+}
 export function Choices({ views, pick }: { views: OptionView[]; pick: (id: string, lead?: string) => void }) {
-  return <div class="options">{views.map((o, i) => {
-    const odds = o.odds ? o.who.find(k => k.lead.id === ui.leads[o.id]) ?? o.odds : null, tone = !odds ? '' : odds.chance >= 65 ? 'good' : odds.chance < 45 ? 'bad' : '';
-    return <div key={o.id} class={cx('option', !o.open && 'locked', !odds && 'sure')} style={{ '--n': i } as preact.CSSProperties}>
-      {odds && <button type="button" class="lead" aria-label={`${odds.lead.short} leads. Somebody else`} onClick={() => o.who.length > 1 && other(o)} {...tip(() => <div class="sum"><OddsSum odds={odds} skill={o.skill} />{o.who.length > 1 && <small>Click for somebody else: {o.who.filter(k => k !== odds).map(k => `${k.lead.short} ${k.chance}%`).join(', ')}.</small>}</div>)}><Face of={odds.lead} size={46} /><em>{odds.lead.short}</em></button>}
-      <button type="button" class="choose" data-hot={`${i + 1}`} aria-disabled={o.open ? undefined : 'true'} onClick={() => { hideTip(); pick(o.id, odds?.lead.id); }} {...(odds ? tip(() => <OddsSum odds={odds} skill={o.skill} />) : o.why ? tip(() => <p class="why">{o.why}</p>) : {})}>
-        <span class="label"><Key k={`${i + 1}`} /><b>{o.label}</b>{odds && <strong class={tone}>{odds.chance}%</strong>}</span>
-        {odds && <OddsBar odds={odds} />}
-        <span class="meta">{o.skill && <i class="skill"><Icon name={o.skill} size={14} />{SKILL_NAME[o.skill]}</i>}{o.cost.map(([r, n]) => <i key={r} class="cost">Costs <ResTag res={r} n={n} /></i>)}{o.reward && <i class="gain">{o.reward}</i>}{odds && o.fails(odds.lead) && <i class="loss">If not: {o.fails(odds.lead)}</i>}{!o.open && o.why && <i class="loss">{o.why}</i>}</span>
-        {o.crests.length > 0 && <span class="crests">{o.crests.map(c => <Crest key={c.id} id={c.id} size={20} v={c.v} />)}</span>}
-      </button>
-    </div>;
-  })}</div>;
+  return <div class="options">{views.map((o, i) => choiceCard({
+    key: o.id, n: i, memory: o.id, who: o.who, skill: o.skill, open: o.open, why: o.why, label: o.label, pick: lead => pick(o.id, lead),
+    meta: lead => <>{o.skill && <i class="skill"><Icon name={o.skill} size={14} />{SKILL_NAME[o.skill]}</i>}{o.cost.map(([r, n]) => <i key={r} class="cost">Costs <ResTag res={r} n={n} /></i>)}{o.reward && <i class="gain">{o.reward}</i>}{lead && o.fails(lead) && <i class="loss">If not: {o.fails(lead)}</i>}</>,
+    crests: o.crests.length > 0 && <span class="crests">{o.crests.map(c => <Crest key={c.id} id={c.id} size={20} v={c.v} />)}</span>,
+  }))}</div>;
 }
 /** What came of it. The needle runs along the bar before the words appear. */
 export function Result({ last, next, label = 'Go on' }: { last: Outcome; next: () => void; label?: string }) {
