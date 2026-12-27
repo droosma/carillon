@@ -21,12 +21,13 @@ beforeEach(() => { const s = begin('standard', false, 11); s.stats.trips = 1; s.
 
 const planner = (planet = 0): unknown => { openWorld(near, planet); expect(ui.plan!.planet).toBe(planet); return SystemPanel({ s: game() }); };
 const warning = (panel: unknown): string[] => paragraphs(panel).filter(t => t.includes('call blade'));
+const atButton = (panel: unknown): string[] => warning(nodes(panel).find(n => n.props.class === 'launch'));
 const send = (panel: unknown): Node => nodes(panel).find(n => n.props.class === 'sends')!;
 
 describe('the planner', () => {
   it('says that the blade is broken and for how long, and still sends the team', () => {
     breakBlade(game(), game().worlds[near], 0); const panel = planner();
-    expect(warning(panel)).toEqual(['The call blade there is broken, for another 7 min 30 s. The way home costs a gate window, a repair, or time.']);
+    expect(atButton(panel)).toEqual(['The call blade there is broken, for another 7 min 30 s. The way home costs a gate window, a repair, or time.']);
     expect(send(panel).props.no).toBeUndefined(); (send(panel).props.onClick as () => void)(); expect(game().field?.world).toBe(near);
   });
   it('says nothing about a whole blade', () => { expect(warning(planner())).toEqual([]); });
