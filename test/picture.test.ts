@@ -5,9 +5,10 @@ import { Company } from '../src/view/company.ts';
 import { gone, Piece } from '../src/view/figures.ts';
 import type { Floor as Stage } from '../src/view/floor.ts';
 import { frames } from '../src/view/frames.ts';
+import { seat } from '../src/view/galaxy.ts';
 import { Floor } from '../src/view/life-ground.ts';
 import { loadMoves } from '../src/view/moves.ts';
-import { surfaceMaterial } from '../src/view/surface.ts';
+import { RISE, surfaceMaterial } from '../src/view/surface.ts';
 
 /** A floor like that of a planet with things standing about, the same one as in tools/checks/floor.mjs. */
 function floor(seed: number): { f: Floor; r: () => number } {
@@ -143,5 +144,11 @@ describe('leaving', () => {
     for (let i = 0; i < 200; i++) c.tick(0.05);
     expect(piece.root.position.z).toBeLessThan(0);
     expect(body.visible).toBe(false);
+  });
+});
+
+describe('a gate on the star map', () => {
+  it('ends round its water, whether it is selected, pointed at or neither', () => {
+    for (const mood of [0, 0.6, 1]) expect(seat(0.05, mood) + RISE * mood, `mood ${mood}`).toBeCloseTo(0.05, 6);
   });
 });

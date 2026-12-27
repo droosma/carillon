@@ -9,7 +9,7 @@ import type { BiomeId } from '../core/ids.ts';
 import { OPENING } from './gate-shape.ts';
 import { geometry, has } from './models.ts';
 
-import { shared, surfaceMaterial } from './surface.ts';
+import { RISE, shared, surfaceMaterial } from './surface.ts';
 
 export type StarKind = 'amber' | 'gold' | 'white' | 'blue' | 'red' | 'twin';
 export interface PlanetView { biome: BiomeId | 'earth'; look: number; /** There is still something here to look at. */ left: boolean }
@@ -34,6 +34,8 @@ const hexDist = (x: number, z: number): number => Math.max(Math.abs(x), Math.abs
 const STAR: Record<StarKind, { color: string; light: string; size: number }> = { amber: { color: '#ff9a3c', light: '#ffc48a', size: 0.095 }, gold: { color: '#ffc65c', light: '#ffe2b0', size: 0.093 }, white: { color: '#ffe9cf', light: '#fff4e6', size: 0.086 }, blue: { color: '#8fbcff', light: '#cfe0ff', size: 0.108 }, red: { color: '#ff5a34', light: '#ffa184', size: 0.074 }, twin: { color: '#ffb257', light: '#ffd9ae', size: 0.058 } };
 /** Radians a second along an orbit. The Earth needs ten minutes, whatever is farther out needs longer, and a moon needs two. */
 const pace = (orbit: number, moon = false): number => (Math.PI * 2) / (moon ? 120 : Math.max(330, Math.min(3000, 600 * (orbit / 0.19) ** 1.5)));
+
+export const seat = (y: number, mood: number): number => y - RISE * mood;
 
 interface Body { near: string; far: string; orbit: number; size: number; phase: number; spin: number; lean: number; planet: number; gate: boolean; /** Goes round another body instead of the star. */ round: number; ring: string; belt: boolean }
 const lcg = (seed: number) => { let s = ((seed * 48271) % 2147483646) + 1; for (let i = 0; i < 3; i++) s = (s * 16807) % 2147483647; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
@@ -224,7 +226,8 @@ void main() { vec3 wave = vec3(0.); for (int i = 0; i < 6; i++) { if (uPulse[i].
           const wheel = this.swarm('gate_orbit'), close = far < 1.7, tall = size * 1.6, to = this.look.subVectors(cam.position, at); this.p.copy(at);
           if (!close) { const wide = far * 0.0062 * grow; this.p.y += size + wide * 1.05; this.m.compose(this.p, this.qf.identity(), this.sc.setScalar(wide)); this.marks.put(this.m, { aHue: mute ? [0.32, 0.36, 0.42, 0.2] : [0.30, 0.86, 0.78, 0.2 + ((s.look % 71) / 71) * 0.8] }); continue; }
           this.qf.setFromEuler(this.e.set(-Math.atan2(to.y, Math.hypot(to.x, to.z)) * 0.72, Math.atan2(to.x, to.z), 0, 'YXZ')); this.e.order = 'XYZ';
-          this.p.y += size * 0.93; this.m.compose(this.p, this.qf, this.sc.setScalar(tall)); wheel?.put(this.m, { aState: state, aStar: [at.x + to.x, at.y + to.y + 1, at.z + to.z, star4[3]], aStarC: [0.9, 1, 1] }); if (!mute) this.water.put(this.m, { aStir: [p.stir, s.look % 10] });
+          this.p.y += size * 0.93; this.m.compose(this.p, this.qf, this.sc.setScalar(tall)); if (!mute) this.water.put(this.m, { aStir: [p.stir, s.look % 10] });
+          this.p.y = seat(this.p.y, state[2]); this.m.compose(this.p, this.qf, this.sc); wheel?.put(this.m, { aState: state, aStar: [at.x + to.x, at.y + to.y + 1, at.z + to.z, star4[3]], aStarC: [0.9, 1, 1] });
         }
       }
     }

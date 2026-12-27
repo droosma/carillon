@@ -6,7 +6,7 @@ import { sixOf } from '../core/symbols.ts';
 import { clockReply } from '../core/week.ts';
 import type { News } from '../core/types.ts';
 import { sound } from '../audio/sound.ts';
-import { comeBack, elapse, game, onAct, playing, redraw, saveTo, set, settings, tellNews, toast, ui } from './session.ts';
+import { comeBack, elapse, game, onAct, planning, playing, redraw, saveTo, set, tellNews, toast, ui } from './session.ts';
 import { nextStop } from '../core/labour.ts';
 import { door } from './clock.tsx';
 import { settle, theatre } from './stage.ts';
@@ -22,7 +22,7 @@ const NOBODY = 240_000;
 export type Still = '' | 'paused' | 'reading' | 'menu' | 'planning' | 'busy' | 'early';
 export function still(): Still {
   if (!playing() || ui.stage !== 'game') return 'busy'; const s = game(); if (ui.busy || !clockReply(s).ok) return 'busy'; if (!shown(s, 'clock')) return 'early'; if (ui.back || ui.elsewhere) return 'reading';
-  if (s.owed > 0) return ''; if (ui.panel === 'menu' || ui.panel === 'help') return 'menu'; if (settings.wait && ui.world >= 0 && ui.plan) return 'planning'; return ui.speed ? '' : 'paused';
+  if (s.owed > 0) return ''; if (ui.panel === 'menu' || ui.panel === 'help') return 'menu'; if (planning()) return 'planning'; return ui.speed ? '' : 'paused';
 }
 export function setSpeed(n: 0 | 1 | 2 | 3): void { if (ui.speed === n) return; sound.click(); set({ speed: n, idle: false }); }
 let lately: 1 | 2 | 3 = 1;

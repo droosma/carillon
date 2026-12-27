@@ -11,7 +11,7 @@ import { apart, codaGate } from '../core/map.ts';
 import { episode } from '../core/story.ts';
 import { signed } from '../core/text.ts';
 import { span } from '../core/time.ts';
-import type { Approach, Expedition, GameState, Place } from '../core/types.ts';
+import type { Approach, Expedition, GameState, Place, World } from '../core/types.ts';
 import { Icon } from './icons.tsx';
 import { Button, Changes, cx, Danger, Face, ResTag, SKILL_NAME, tip } from './parts.tsx';
 import { Haul, Team } from './scene.tsx';
@@ -31,12 +31,18 @@ export function chooseStop(s: GameState, world: number, planet = -1): void {
 /** The way so far: Earth, and every gate since. */
 function Way({ s, f }: { s: GameState; f: Expedition }) { return f.stops?.length ? <p class="way" aria-label="The way so far">{['Earth', ...f.stops.map(k => s.worlds[k.world].planets[k.planet].name), standing(s).name].map((n, i) => <span key={i}>{i > 0 && <Icon name="next" size={13} />}{n}</span>)}</p> : null; }
 
+/** What the screen says about the way home, from the gate of this system. */
+export function atGateText(s: GameState, w: Pick<World, 'i' | 'coda'>): string {
+  if (!w.coda) return 'One address leads home. But a gate answers to any address, and there are others in the book.';
+  return isCrossing(s, w.i) ? 'From here a single call reaches home, and only from here. But every other gate of this galaxy answers too.' : 'Home is two calls away: back to the first gate, and on from there. Every other gate of this galaxy answers too.';
+}
+
 export function AtGate({ s, f }: { s: GameState; f: Expedition }) {
-  if (ui.leap) return <Leap s={s} f={f} />; const w = standing(s), list = onward(s), team = teamOf(s), over = list.length && !!w.coda;
+  if (ui.leap) return <Leap s={s} f={f} />; const w = standing(s), list = onward(s), team = teamOf(s);
   const open = (): void => { const best = [...list].sort((a, b) => pull(b) - pull(a) || tripCost(s, a, team.length, f.approach, s.worlds[f.world]) - tripCost(s, b, team.length, f.approach, s.worlds[f.world]))[0]; set({ leap: { world: best.i, planet: best.planet, approach: shown(s, 'approach') ? f.approach : 'quiet' } }); };
   return <><section class="scene between atgate" role="dialog" aria-label="At the gate">
     <header><p class="where"><b>{w.name}</b> <Danger tier={w.tier} /></p><Haul f={f} /></header><div class="title"><h2>At the gate</h2></div><Way s={s} f={f} />
-    <p class="story">{over ? 'From here a single call reaches home, and only from here. But every other gate of this galaxy answers too.' : 'One address leads home. But a gate answers to any address, and there are others in the book.'}</p>
+    <p class="story">{atGateText(s, w)}</p>
     {!!f.told?.length && <Changes list={f.told} />}
     <p class="hint">Going on takes no gate window from the base. It costs Supply, everybody gets more tired, and what they carry is only safe at home.</p>
     <div class="two"><Button icon="opening" hot="o" onClick={open}>On to another gate</Button><Button kind="gold" icon="way" hot="Enter" onClick={() => act({ do: 'come_home' })}>Home</Button></div>
