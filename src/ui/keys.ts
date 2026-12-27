@@ -1,4 +1,4 @@
-// Every button that has a key says so itself (data-hot). A key presses the topmost visible button that carries it.
+// Every button that has a key says so itself (data-hot). A key presses the topmost visible button that carries it, and a button may carry more than one, with spaces between.
 import { front } from '../core/game.ts';
 import { sound } from '../audio/sound.ts';
 import { shown } from '../core/adviser.ts';
@@ -9,7 +9,7 @@ import { game, playing, ui } from './session.ts';
 import { skip, theatre } from './stage.ts';
 
 const typing = (): boolean => { const a = document.activeElement; return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement; };
-function press(hot: string): boolean { const all = [...document.querySelectorAll<HTMLElement>('[data-hot]')].filter(b => b.dataset.hot!.toLowerCase() === hot.toLowerCase() && b.offsetParent !== null); const b = all.at(-1); if (!b) return false; b.click(); return true; }
+function press(hot: string): boolean { const all = [...document.querySelectorAll<HTMLElement>('[data-hot]')].filter(b => b.dataset.hot!.toLowerCase().split(' ').includes(hot.toLowerCase()) && b.offsetParent !== null); const b = all.at(-1); if (!b) return false; b.click(); return true; }
 export function listen(): void {
   addEventListener('pointerdown', () => { sound.wake(); if (ui.busy) skip(); }, true);
   // a button that was clicked with the mouse does not keep the focus, or the next Enter would press it again instead of what the screen offers

@@ -1,12 +1,13 @@
 // What the screen does with a trip, and when. The pictures and the sound are stand-ins that only write down what they are told.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { addressOf } from '../src/core/address.ts';
+import { breakBlade } from '../src/core/blade.ts';
 import { onward, optionViews, stageOf } from '../src/core/field.ts';
 import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import { opening } from '../src/core/symbols.ts';
 import type { GameState } from '../src/core/types.ts';
-import { openTheatre } from '../src/ui/stage.ts';
+import { loadRest, openTheatre, sync } from '../src/ui/stage.ts';
 import { act, begin, game, ui } from '../src/ui/session.ts';
 
 const heard = vi.hoisted(() => {
@@ -55,5 +56,15 @@ describe('the gate a team flies to', () => {
     expect(act({ do: 'go_on', world: next.i, planet: next.planet, approach: 'quiet' }).ok).toBe(true); await vi.advanceTimersByTimeAsync(20000);
     const open = named('map.open', next.i, true);
     expect(since('toPlanet', open)).toBeCloseTo(1950, -1); expect(named('land.show')).toBeGreaterThan(open); expect(named('map.open', next.i, false)).toBeGreaterThan(named('land.show'));
+  });
+});
+
+describe('a way out of a shut gate', () => {
+  it.each(['home', 'wait'] as const)('moves the camera as the way home does, and does not land the team again: %s', async how => {
+    await loadRest(() => {});
+    const { launch } = ready(), s = game(); expect(run(s, { ...launch, team: [...launch.team], kits: [] }).ok).toBe(true); toGate(s);
+    breakBlade(s, s.worlds[s.field!.world], s.field!.planet); run(s, { do: 'come_home' }); expect(s.field!.step).toBe('shut'); s.openings = how === 'home' ? 1 : 0; sync(); heard.list.length = 0;
+    expect(act({ do: 'open_gate', how }).ok).toBe(true); sync(); await vi.advanceTimersByTimeAsync(5000);
+    expect(named('toWorld', 1.35)).toBeGreaterThan(-1); expect(named('company.meet')).toBeGreaterThan(-1); expect(named('land.show')).toBe(-1);
   });
 });

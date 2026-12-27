@@ -197,7 +197,8 @@ onAct(c => {
     const last = s.raid?.clash?.last; if (last?.lead) theatre.siege.perform(last.lead, c.tactic, last.band === 'success' || last.band === 'triumph');
   }
   if (f && (c.do === 'field_next' || c.do === 'press_on')) { if (c.do === 'press_on') sound.step(); meet(s); if (f.step === 'over') { ui.found = f.report?.found ?? []; ui.from = f.world; } theatre.toWorld(f.step === 'clash' ? 0.8 : f.step === 'over' ? 1.35 : 1); }
-  if (f && c.do === 'come_home') { ui.found = f.report?.found ?? []; ui.from = f.world; meet(s); theatre.toWorld(1.35); }
+  if (f && c.do === 'open_gate') landed = `${f.world}:${f.planet}:${s.stats.openings}`;
+  if (f && (c.do === 'come_home' || c.do === 'open_gate')) { ui.found = f.report?.found ?? []; ui.from = f.world; meet(s); theatre.toWorld(1.35); }
   if (c.do === 'answer' || c.do === 'raid_fight') { const q = front(s), band = c.do === 'raid_fight' ? s.raid?.clash?.last?.band : q?.type === 'scene' ? q.run.last?.band : null; if (band) sound.outcome(band); }
   if (c.do === 'build' || c.do === 'move_room' || c.do === 'work') sound.build();
 });

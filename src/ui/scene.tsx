@@ -12,6 +12,7 @@ import { Aloud, people, peopleOf, useAloud } from './aloud.tsx';
 import { Icon } from './icons.tsx';
 import { BAND, Button, Changes, Crest, cx, Danger, Dots, Face, Health, hideTip, Key, Mask, OddsBar, OddsSum, ResTag, SKILL_NAME, Strain, tip } from './parts.tsx';
 import { act, set, ui } from './session.ts';
+import { ShutGate } from './blade.tsx';
 import { AtGate } from './onward.tsx';
 import { faceOf } from './stage.ts';
 
@@ -63,7 +64,7 @@ export function Team({ s }: { s: GameState }) { return <div class="team" role="g
 function Where({ s, f }: { s: GameState; f: Expedition }) { const w = standing(s); return <><p class="where"><b>{w.name}</b> <Danger tier={w.tier} />{f.wayHome ? <span>on the way back</span> : f.stages > 1 && <span class="stage"><Dots n={f.stage} of={f.stages} /></span>}</p><Haul f={f} /></>; }
 
 export function Field({ s }: { s: GameState }) {
-  const f = s.field!, st = stageOf(s); if (f.step === 'over') return <Home s={s} f={f} />; if (f.step === 'between') return <Between s={s} f={f} />; if (f.step === 'gate') return <AtGate s={s} f={f} />; if (!f.run) return null; const w = standing(s), first = f.stage <= 1 && !f.run.last && !f.wayHome, told = first ? ARRIVE[w.biome][(w.look + s.week) % ARRIVE[w.biome].length] : '', a = teamOf(s)[w.look % teamOf(s).length], line = told.replace(/\{a\}/g, a.short);
+  const f = s.field!, st = stageOf(s); if (f.step === 'over') return <Home s={s} f={f} />; if (f.step === 'between') return <Between s={s} f={f} />; if (f.step === 'gate') return <AtGate s={s} f={f} />; if (f.step === 'shut') return <ShutGate s={s} f={f} />; if (!f.run) return null; const w = standing(s), first = f.stage <= 1 && !f.run.last && !f.wayHome, told = first ? ARRIVE[w.biome][(w.look + s.week) % ARRIVE[w.biome].length] : '', a = teamOf(s)[w.look % teamOf(s).length], line = told.replace(/\{a\}/g, a.short);
   return <><Panel s={s} run={f.run} st={st} head={<Where s={s} f={f} />} pick={(option, lead) => act({ do: 'field_choose', option, lead })} next={() => act({ do: 'field_next' })} first={told ? { line: told, a } : undefined} />{line && <p class="arrive" key={w.look}>{line}</p>}<Team s={s} /></>;
 }
 const HARD: [number, string][] = [[4, 'much harder than the last'], [2, 'harder than usual'], [0, 'about as hard as you would expect'], [-9, 'easier than usual']];
