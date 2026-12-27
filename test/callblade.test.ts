@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Landing, type Ground } from '../src/view/landing.ts';
-import { geometry, loadPack } from '../src/view/models.ts';
+import { geometry, has, loadPack } from '../src/view/models.ts';
 
 // the soft spot of light is painted on a canvas, which there is none of here
 vi.mock('../src/view/glow.ts', () => ({ glow: () => new THREE.Texture() }));
@@ -18,8 +18,36 @@ const stands = (l: Landing, model: string): boolean => {
 };
 type Blade = { uFlat: { value: THREE.Vector3 }; uClimb: { value: number } };
 
-beforeAll(async () => {
-  for (const pack of ['gate', 'terrain', 'flora']) await loadPack(new Blob([readFileSync(`public/art/${pack}.bin`)]));
+const load = async (...packs: string[]): Promise<void> => {
+  for (const pack of packs) await loadPack(new Blob([readFileSync(`public/art/${pack}.bin`)]));
+};
+/** How many things of the ground are drawn. */
+const things = (l: Landing): number =>
+  (l as unknown as { root: THREE.Group }).root.children.reduce((n, m) => n + (m as THREE.InstancedMesh).count, 0);
+
+beforeAll(() => load('gate', 'terrain'));
+
+// has to run first: a pack that is loaded stays loaded
+describe('a planet while the pack of its flora is not there', () => {
+  it('makes room for people and leaves out what it has no art for', () => {
+    const l = new Landing();
+    l.show(ground);
+    const art = l.site!.art;
+    expect(art.props.some(p => !has(p.model))).toBe(true);
+    expect(() => l.makeRoom([[0, 0, 0.3]])).not.toThrow();
+    expect(stands(l, art.gate.model)).toBe(true);
+  });
+});
+
+describe('a planet with all its art', () => {
+  beforeAll(() => load('flora'));
+  it('draws the tile, the gate, the blade and everything that grows there', () => {
+    const l = new Landing();
+    l.show(ground);
+    const { props } = l.site!.art;
+    expect(props.length).toBeGreaterThan(0);
+    expect(things(l)).toBe(3 + props.length);
+  });
 });
 
 describe('the call blade on a planet', () => {
