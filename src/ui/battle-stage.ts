@@ -9,13 +9,14 @@ import { standing } from '../core/field.ts';
 import { byId } from '../core/people.ts';
 import type { Battle, Fighter, GameState } from '../core/types.ts';
 import { modelsFor } from '../view/figures.ts';
+import { BLADES } from '../view/gate-shape.ts';
 import type { Mark } from '../view/grid.ts';
 import type { Place } from '../view/squad.ts';
 import { settings } from './session.ts';
 import { act1, groundOf, pause, skyOf, theatre } from './stage.ts';
 
 /** In milliseconds. */
-const PACE = { hex: 160, shot: 700, down: 900, run: 1400, between: 250, calm: 200 };
+const PACE = { hex: 160, shot: 700, down: 900, run: 1400, leave: 1600, lift: 900, drop: 300, talk: 2200, patch: 2000, blade: 700, broken: 1100, between: 250, calm: 200 };
 /** A whole turn of theirs is over in this time, a little under 8 seconds. */
 const LONGEST = 7600;
 
@@ -24,6 +25,8 @@ let shown: Battle | null = null;
 const where = new Map<string, number>();
 let queue: Promise<void> = Promise.resolve();
 let waiting = 0, dropped = 0;
+/** How many are on their way into the gate. It is lit as long as there is one. */
+let leaving = 0;
 
 /** Is a battle on the screen? */
 export const onField = (s: GameState): boolean => !!s.field?.clash?.battle;
@@ -33,7 +36,7 @@ export function forgetField(): boolean { const had = !!shown; shown = null; wher
 
 function places(s: GameState, b: Battle): Place[] {
   const models = modelsFor(s.field!.clash!.foe), theirs = b.who.filter(p => p.side === 'theirs');
-  return b.who.filter(stillThere).map(p => ({ id: p.id, side: p.side, hex: p.at, model: p.side === 'ours' ? byId(s, p.id)! : models[theirs.indexOf(p) % models.length], down: p.out === 'down', ducked: !!p.ducked }));
+  return b.who.filter(p => stillThere(p) || p.out === 'carried').map(p => ({ id: p.id, side: p.side, hex: p.at, model: p.side === 'ours' ? byId(s, p.id)! : models[theirs.indexOf(p) % models.length], down: !!p.out, ducked: !!p.ducked, ...(p.carries ? { carries: p.carries } : {}) }));
 }
 
 /** Cover and watch as the rules have them now. */
@@ -52,12 +55,24 @@ export function setField(s: GameState): void {
   }
   const { squad } = theatre.battle!;
   squad.calm = settings.calm; squad.place(places(s, b)); stances(b);
+  if (b.blade === 0) theatre.breakBlade();
   where.clear(); for (const q of b.who) where.set(q.id, q.at);
   mark(s, '', -1, null);
 }
 
 /** Who does something in this event, for the breath between two of them. A shot from a watch is not a turn of its own. */
-const actor = (e: BattleEvent): string => (e.e === 'move' || e.e === 'duck' || e.e === 'watch' || (e.e === 'shot' && !e.watch) ? e.who : '');
+const actor = (e: BattleEvent): string => ('who' in e && e.e !== 'down' && !(e.e === 'shot' && e.watch) ? e.who : '');
+
+/** How long it takes to see an event. */
+function lasts(e: BattleEvent): number {
+  switch (e.e) {
+    case 'move': return PACE.hex * (e.path.length - 1);
+    case 'over': return e.how === 'won' || e.how === 'talked' ? PACE.run : 0;
+    case 'blade': return e.left ? PACE.blade : PACE.broken;
+    case 'shot': case 'down': case 'leave': case 'lift': case 'drop': case 'talk': case 'patch': return PACE[e.e];
+    default: return 0;
+  }
+}
 
 /** How long each event is given, and how long one waits before it. */
 function timing(list: BattleEvent[]): { wait: number; long: number }[] {
@@ -66,8 +81,7 @@ function timing(list: BattleEvent[]): { wait: number; long: number }[] {
     if (e.e === 'turn') { theirs = e.side === 'theirs'; last = ''; }
     const who = actor(e), another = !!who && !!last && who !== last; if (who) last = who;
     if (settings.calm) return { wait: another ? PACE.calm : 0, long: 0 };
-    const long = e.e === 'move' ? PACE.hex * (e.path.length - 1) : e.e === 'shot' ? PACE.shot : e.e === 'down' ? PACE.down : e.e === 'over' && (e.how === 'won' || e.how === 'talked') ? PACE.run : 0;
-    return { wait: another && theirs ? PACE.between : 0, long };
+    return { wait: another && theirs ? PACE.between : 0, long: lasts(e) };
   });
   const total = out.reduce((n, t) => n + t.wait + t.long, 0), share = settings.calm ? 1 : Math.min(1, LONGEST / total);
   return out.map(t => ({ wait: t.wait * share, long: t.long * share }));
@@ -86,7 +100,26 @@ function play(b: Battle, e: BattleEvent, long: number): void {
     case 'turn': for (const p of b.who) if (p.side === e.side) { squad.duck(p.id, false); squad.watch(p.id, false); } return;
     case 'over': if (e.how === 'won' || e.how === 'talked') void squad.run(b.who.filter(p => p.out === 'ran').map(p => p.id)); return;
     case 'resolve': return;
+    case 'talk': look(e.at); void squad.talk(e.who, e.at); return;
+    case 'patch': look(e.whom); void squad.treat(e.who, e.whom); return;
+    case 'blade': theatre.follow(b.field.blade); void squad.hit(e.who, b.field.blade); if (!e.left) theatre.breakBlade(); return;
+    case 'leave': {
+      look(e.who); theatre.land.dial(BLADES, true); leaving++;
+      void squad.leave(e.who).then(() => { if (!--leaving && shown === b) theatre.land.dial(0, false); });
+      return;
+    }
+    case 'lift': look(e.who); void squad.lift(e.who, e.whom); return;
+    case 'drop': look(e.who); squad.drop(e.who); return;
   }
+  const never: never = e;
+  return never;
+}
+
+/** The rules have the last word: whatever is not where they have it is put there. */
+function verify(s: GameState, b: Battle): void {
+  const wrong = theatre.battle!.squad.differs(places(s, b));
+  if (wrong.length) { console.error(`The picture of the battle differs from the rules: ${wrong.join('; ')}`); setField(s); }
+  else { stances(b); mark(s, '', -1, null); }
 }
 
 async function perform(s: GameState, b: Battle, list: BattleEvent[]): Promise<void> {
@@ -103,7 +136,7 @@ async function perform(s: GameState, b: Battle, list: BattleEvent[]): Promise<vo
     if (gone()) return;
     // somebody is in a hurry: everything is where it belongs, at once
     if (cut) { dropped++; setField(s); }
-    else if (waiting === 1) { stances(b); mark(s, '', -1, null); }
+    else if (waiting === 1) verify(s, b);
   } catch (e) {
     dropped++; forgetField();
     throw e;

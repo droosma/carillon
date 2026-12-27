@@ -8,7 +8,7 @@ import { away, creature, doorOf, faceTo, person, Piece, roomOf, SHOULDER, throug
 import type { Floor } from './floor.ts';
 
 type Side = 'ours' | 'theirs';
-export interface Place { id: string; side: Side; hex: number; model: Someone | string; down?: boolean; ducked?: boolean }
+export interface Place { id: string; side: Side; hex: number; model: Someone | string; down?: boolean; ducked?: boolean; /** Who is over their shoulder. */ carries?: string }
 
 interface Member {
   piece: Piece; side: Side; hex: number; room: number;
@@ -24,6 +24,7 @@ interface Member {
 
 /** How high somebody hangs who is carried, for somebody of height 1. */
 const OVER = 0.83;
+const SPARK = '#ffd9a0';
 const DONE = Promise.resolve();
 
 export class Squad implements Cast {
@@ -61,7 +62,25 @@ export class Squad implements Cast {
       if (w.down) piece.fall(true); else piece.act(this.stance(m), 0.01);
       piece.tick(5);
     }
+    for (const w of who) {
+      const m = this.members.get(w.id)!, c = w.carries ? this.members.get(w.carries) : undefined; if (!c) continue;
+      m.carries = c; c.carriedBy = m; c.held = true; this.hang(m);
+    }
     this.faceAll(true);
+  }
+
+  /** Who is not where they should be. Whoever is on their way out counts as gone. */
+  differs(want: Place[]): string[] {
+    const here = new Map([...this.members].filter(([, m]) => !m.leaving && !m.carriedBy?.leaving)), wrong: string[] = [];
+    for (const w of want) {
+      const m = here.get(w.id); here.delete(w.id);
+      if (!m) { wrong.push(`${w.id} is missing`); continue; }
+      const hex = m.carriedBy?.hex ?? m.hex;
+      if (hex !== w.hex) wrong.push(`${w.id} is on ${hex}, not on ${w.hex}`);
+      if (m.piece.down !== !!w.down) wrong.push(`${w.id} ${w.down ? 'is not lying' : 'is lying'}`);
+      if (m.carries?.piece.id !== w.carries) wrong.push(`${w.id} carries ${m.carries?.piece.id ?? 'nobody'}, not ${w.carries ?? 'nobody'}`);
+    }
+    return [...wrong, ...[...here.keys()].map(id => `${id} is still there`)];
   }
 
   walk(id: string, path: number[], seconds?: number): Promise<void> {
@@ -131,6 +150,19 @@ export class Squad implements Cast {
       this.floor.stir(); through(m.piece, door, m.room, { then: () => this.later(1000, () => { this.remove(m); done(); }) });
       m.carries?.piece.leave(door, m.piece);
       this.faceAll(false);
+    });
+  }
+
+  /** A blow against what stands on that hexagon, with sparks where it lands. */
+  hit(id: string, hex: number): Promise<void> {
+    const m = this.up(id); if (!m || this.calm) return DONE;
+    const at = this.spot(hex);
+    return this.deed(m, 0.7, at, () => {
+      m.piece.once('throw');
+      this.later(350, () => {
+        const p = at.clone().lerp(m.piece.root.position, 0.25); p.y += m.piece.size * 0.6;
+        this.effects.flash(p, SPARK, m.piece.size * 0.5, 0.3); this.effects.burst(p, SPARK, 24, m.piece.size * 0.05);
+      });
     });
   }
 
