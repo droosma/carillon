@@ -20,7 +20,7 @@ export function Before({ s }: { s: GameState }) {
   const tactics = (): void => { byTactic.add(c); set({}); };
   return <><section class="scene fight before" role="dialog" aria-label={`A fight with ${foe.name}`}><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={f} /></header>
     <div class="score"><Mask id={c.foe} size={84} /><div><h2>{foe.name}</h2><p>{foe.text}</p></div></div><p class="story foe-line">{foe.opening}</p>
-    <div class="two"><Button hot="1" no="The battle on the ground is not ready yet."><b>Lead it yourself</b><small>On the ground, one at a time. About six turns.</small><small>Not ready yet, so it cannot be chosen.</small></Button><Button kind="gold" hot="2" onClick={() => act({ do: 'auto' })}><b>Auto resolve</b><small>Over in a moment.</small><small>To win {win}%</small></Button></div>
+    <div class="two"><Button hot="1" onClick={() => act({ do: 'lead' })}><b>Lead it yourself</b><small>On the ground, one at a time. About six turns.</small></Button><Button kind="gold" hot="2" onClick={() => act({ do: 'auto' })}><b>Auto resolve</b><small>Over in a moment.</small><small>To win {win}%</small></Button></div>
     <Button kind="quiet" hot="3" class="small by-tactic" onClick={tactics}>Tactic by tactic</Button>
   </section><Team s={s} /></>;
 }

@@ -6,6 +6,7 @@ import { sound } from '../audio/sound.ts';
 import { Crew } from './crew.tsx';
 import { Ending, SeasonCard } from './ending.tsx';
 import { Envoys } from './envoys.tsx';
+import { BattleScreen } from './battle.tsx';
 import { FieldFight, RaidScreen } from './fight.tsx';
 import { LandScreen } from './land.tsx';
 import { Back, Elsewhere, Feed, Paused } from './clock.tsx';
@@ -37,7 +38,7 @@ export function App() {
 }
 function Game() {
   const s = game(), q = front(s), f = s.field; useEffect(() => { const wide = innerWidth > 760; theatre?.shift(!wide ? 0 : f || q ? -0.17 : ui.land || ui.world >= 0 ? -0.12 : ui.panel === 'station' ? -0.15 : 0, !wide && (f || q || ui.land || ui.world >= 0) ? 0.2 : 0); }, [!!f, !!q, !!ui.land, ui.panel, ui.world >= 0]); useEffect(() => { if (q?.type === 'raid') sound.alarm(); }, [q?.type]);
-  if (f) return <div class={cx('game', ui.busy && 'busy')} key="field">{f.step === 'clash' ? <FieldFight s={s} /> : <Field s={s} />}</div>;
+  if (f) return <div class={cx('game', ui.busy && 'busy')} key="field">{f.step !== 'clash' ? <Field s={s} /> : f.clash?.battle ? <BattleScreen s={s} /> : <FieldFight s={s} />}</div>;
   if (q) return <div class={cx('game', ui.busy && 'busy')} key="front">{q.type === 'scene' ? <StationScene s={s} run={q.run} card={q.card} /> : q.type === 'raid' ? <RaidScreen s={s} /> : q.type === 'season' ? <SeasonCard n={q.n} /> : <Ending s={s} id={q.id} />}</div>;
   if (s.ending) return <div class="game" key="end"><Ending s={s} id={s.ending} /></div>;
   const map = !ui.land && ui.panel !== 'station';

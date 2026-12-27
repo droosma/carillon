@@ -39,8 +39,8 @@ describe('before a fight', () => {
   it.each<[string, { foe?: string; place?: 'station' }]>([['a Custodian', { foe: 'jack' }], ['a fight in the base', { place: 'station' }]])('is not offered for %s', async (_, setup) => {
     expect((await page('?battle', setup)).choice()).toBe(0);
   });
-  it('shows that leading is not ready, and gives the button nothing to do', async () => {
-    const p = await page('?battle'), lead = p.button('1'); expect(lead.props.no).toMatch(/not ready/); expect(text(lead.props.children)).toContain('cannot be chosen'); expect(lead.props.onClick).toBeUndefined();
+  it('leads the fight on the ground with Lead it yourself', async () => {
+    const p = await page('?battle'), lead = p.button('1'); expect(lead.props.no).toBeUndefined(); expect(text(lead.props.children)).not.toMatch(/not ready|cannot be chosen/i); lead.props.onClick(); expect(p.session.game().field!.clash!.battle).toBeDefined(); expect(p.choice()).toBe(0);
   });
   it('settles the fight with Auto resolve', async () => {
     const p = await page('?battle'); p.button('2').props.onClick(); expect(p.session.game().field!.clash!.over).toBeTruthy(); expect(p.choice()).toBe(0);

@@ -163,7 +163,7 @@ export async function showEvents(s: GameState, list: BattleEvent[]): Promise<voi
 const around = (b: Battle, hex: number): (0 | 1 | 2)[] => next(hex).map(n => (n < 0 ? 0 : b.field.kind[n]));
 
 /** What the grid says now: the reach of who is chosen, who can be shot at, the way there, the shields where the pointer is. */
-export function mark(s: GameState, chosen: string, hover: number, aiming: string | null): void {
+export function mark(s: GameState, chosen: string, hover: number, aiming: string | null, blown = -1): void {
   const view = theatre.battle, c = s.field?.clash, b = c?.battle; if (!view || !b) return;
   const p = c.over ? undefined : b.who.find(q => q.id === chosen && q.side === 'ours' && !q.out), marks: Mark[] = b.field.kind.map(() => 'none');
   const reach = p ? moves(s, p.id) : new Map<number, number>(), open = hover >= 0 && b.field.kind[hover] === 0;
@@ -171,6 +171,7 @@ export function mark(s: GameState, chosen: string, hover: number, aiming: string
   if (p) for (const t of targets(s, p.id)) marks[b.who.find(q => q.id === t.at)!.at] = 'aim';
   const hit = (foe: Fighter): boolean => theirChance(s, foe.at, p!.id, hover).chance > 0;
   if (p && reach.has(hover) && b.who.some(q => q.side === 'theirs' && !q.out && hit(q))) marks[hover] = 'danger';
+  if (blown >= 0) for (const hex of [blown, ...next(blown)]) if (hex >= 0) marks[hex] = 'danger';
   view.grid.show(marks, hover, p ? p.at : -1);
   view.grid.shields(open ? hover : -1, open ? around(b, hover) : []);
   view.grid.way(p && reach.has(hover) ? wayOf(b, p, hover) : []);

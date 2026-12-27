@@ -11,7 +11,7 @@ import { skip, theatre } from './stage.ts';
 const typing = (): boolean => { const a = document.activeElement; return a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement; };
 function press(hot: string): boolean { const all = [...document.querySelectorAll<HTMLElement>('[data-hot]')].filter(b => b.dataset.hot!.toLowerCase().split(' ').includes(hot.toLowerCase()) && b.offsetParent !== null); const b = all.at(-1); if (!b) return false; b.click(); return true; }
 export function listen(): void {
-  addEventListener('pointerdown', () => { sound.wake(); if (ui.busy) skip(); }, true);
+  addEventListener('pointerdown', () => { sound.wake(); ui.hurried = ui.busy; if (ui.busy) skip(); }, true);
   // a button that was clicked with the mouse does not keep the focus, or the next Enter would press it again instead of what the screen offers
   addEventListener('click', e => {
     const b = (e.target as Element | null)?.closest('button');

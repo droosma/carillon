@@ -1,0 +1,35 @@
+.game>.battle{position:absolute;inset:0;pointer-events:none}
+.game.busy>.battle{opacity:1;translate:none}
+.battle>*{pointer-events:auto}
+.battle-head{position:absolute;left:0;right:0;top:0;max-height:var(--top);padding:8px 190px 0;display:grid;justify-items:center;gap:4px;pointer-events:none!important;text-shadow:0 1px 4px #000,0 0 8px #000}
+.battle-head>*{pointer-events:auto}
+.battle-score{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 18px;padding:5px 16px;border-radius:4px 12px;background:#0b141ce6;box-shadow:0 0 0 1px var(--line2)}
+.battle-score .turn{font:700 20px/1.2 var(--title);color:var(--gold)}.battle-score .turn.theirs{color:var(--bad)}
+.battle-score .morale{display:flex;align-items:center;gap:7px}.battle-score .bar{width:110px}.battle-score .blade{color:var(--amber)}
+.battle-hint{max-width:640px;text-align:center;line-height:1.25;font-size:15.3px}
+.game .battle-auto{position:absolute;right:12px;top:10px;background:#070d13d9}
+.battle-cards{position:absolute;left:12px;bottom:10px;display:flex;gap:5px;max-height:calc(var(--bottom) - 14px)}
+.card-mate{width:74px;display:grid;justify-items:center;align-content:start;gap:2px;padding:5px 2px 4px;border-radius:10px;background:#070d13e6;box-shadow:0 0 0 1px var(--line);font-size:13.8px;line-height:1.1}
+.card-mate b{max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card-mate .row{display:flex;gap:3px;align-items:center;height:13px;color:var(--dim)}
+.card-mate em{font-size:12px;color:var(--amber)}.card-mate.on{background:#d3985f40;box-shadow:0 0 0 2px var(--gold)}.card-mate.spent:not(.on){opacity:.65}
+.card-mate.down{box-shadow:0 0 0 1.5px var(--red)}.card-mate .dots.acts i{width:9px;height:9px}
+.battle-acts{position:absolute;right:12px;bottom:10px;display:flex;gap:5px;align-items:stretch;height:calc(var(--bottom) - 18px)}
+.game .btn.deed{flex-direction:column;justify-content:flex-start;gap:2px;width:100px;padding:7px 4px;line-height:1.15;overflow:hidden}
+.game .btn.deed b{font-size:14.8px}.game .btn.deed small{font-size:12px;font-weight:400}.game .btn.deed i{font-size:11.5px;font-weight:400;line-height:1.15}
+.game .btn.deed.on{box-shadow:inset 0 0 0 2px var(--gold)}.game .btn.deed.end{width:112px;margin-left:8px}
+.battle-over h2{margin-top:12px}.battle-over .btn{margin-top:6px}
+
+@media (min-width:761px) and (max-width:1240px){.game .btn.deed{width:84px}.game .btn.deed.end{width:92px;margin-left:2px}.card-mate{width:64px}.card-mate b{max-width:60px}}
+
+@media (max-width:760px){
+  .battle-head{max-height:88px;overflow:hidden;padding:4px 96px 0 4px;gap:2px}
+  .battle-score{gap:0 10px;padding:3px 8px;font-size:13.8px}.battle-score .turn{font-size:16px}.battle-score .bar{width:56px}
+  .battle-hint{font-size:13px}
+  .game .battle-auto{right:4px;top:4px;width:90px;padding:4px 2px;white-space:normal;line-height:1.2;font-size:12px}
+  .battle-cards{left:0;right:0;bottom:auto;top:90px;justify-content:center;gap:4px;max-height:calc(var(--top-narrow) - 90px)}
+  .card-mate{width:70px;padding:2px;font-size:12px;gap:1px}
+  .card-mate .face{width:36px!important;height:40px!important}
+  .battle-acts{left:4px;right:4px;bottom:4px;display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:1fr;gap:4px;height:calc(var(--bottom-narrow) - 8px)}
+  .game .btn.deed,.game .btn.deed.end{width:auto;min-width:0;margin:0;padding:4px 2px}
+  .game .btn.deed b{font-size:13px}.game .btn.deed small,.game .btn.deed i{font-size:10.5px}
+}

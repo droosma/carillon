@@ -26,6 +26,8 @@ export interface Ui {
   toasts: Toast[]; /** Rule number of advice that was waved away, and in which week. */ quiet: Record<number, number>;
   /** Seen for the first time this session, to make new things light up. */ fresh: Partial<Record<System, boolean>>;
   hover: number; error: string;
+  battle: { chosen: string; doing: '' | 'shoot' | 'charge' | 'talk' | 'patch' | 'lift'; at: string };
+  hurried: boolean;
   /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number } | null;
   /** Worlds that lit up on the last trip, to be shown when the team is home, and the gate it came home from. */ found: number[]; from: number;
   /** How fast the clock runs: 0 stands still, 1 is a second for a second. */ speed: 0 | 1 | 2 | 3;
@@ -37,7 +39,7 @@ export interface Ui {
   /** The same game has gone on in another tab. This one stands still until somebody decides. */ elsewhere: boolean;
 }
 export interface FeedItem extends News { id: number }
-export const ui: Ui = { stage: 'loading', panel: null, world: -1, plan: null, slot: null, person: '', power: '', topic: '', guard: [], leads: {}, busy: false, toasts: [], quiet: {}, fresh: {}, hover: -1, error: '', found: [], from: 0, land: null, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false };
+export const ui: Ui = { stage: 'loading', panel: null, world: -1, plan: null, slot: null, person: '', power: '', topic: '', guard: [], leads: {}, busy: false, toasts: [], quiet: {}, fresh: {}, hover: -1, error: '', battle: { chosen: '', doing: '', at: '' }, hurried: false, found: [], from: 0, land: null, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false };
 
 const subs = new Set<() => void>(); let turn = 0, asked = false;
 /** Draw everything again, once, soon. */

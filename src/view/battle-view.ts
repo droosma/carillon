@@ -65,17 +65,23 @@ export class BattleView {
 }
 
 // ---- the camera ------------------------------------------------------------------------------------------------------------------
-/** The lowest point of the picture that is not under a panel, from -1 at the foot of the screen to 1 at its head. */
-const foot = (narrow: boolean): number => (narrow ? -1 / 3 : -1);
+export const BARS = { wide: { top: 96, bottom: 150 }, narrow: { top: 196, bottom: 216 } };
+export interface Frame { low: number; high: number }
+export function frameOf(narrow: boolean, height: number): Frame {
+  const bars = narrow ? BARS.narrow : BARS.wide;
+  return { low: -1 + (2 * bars.bottom) / height, high: 1 - (2 * bars.top) / height };
+}
+const HEAD = 0.11;
 
 /** How far away the camera has to be for the whole field to be in the picture. */
-function fit(rig: Rig, at: Arena['at'], aim: Aim, narrow: boolean): number {
+function fit(rig: Rig, at: Arena['at'], aim: Aim, frame: Frame): number {
   const corners = at.flatMap(h => Array.from({ length: 6 }, (_, k) => new THREE.Vector3(h.x + (Math.cos((k * Math.PI) / 3) * WIDE) / 2, h.y, h.z + (Math.sin((k * Math.PI) / 3) * WIDE) / 2)));
-  const low = foot(narrow) + 0.06, p = new THREE.Vector3();
+  corners.push(...at.map(h => new THREE.Vector3(h.x, h.y + HEAD, h.z)));
+  const low = frame.low + 0.02, high = Math.min(0.9, frame.high - 0.02), p = new THREE.Vector3();
   let near = NEAR, far = 12;
   for (let n = 0; n < 16; n++) {
     const dist = (near + far) / 2, cam = rig.would({ ...aim, dist });
-    if (corners.every(c => { p.copy(c).project(cam); return Math.abs(p.x) < 0.96 && p.y > low && p.y < 0.9; })) far = dist;
+    if (corners.every(c => { p.copy(c).project(cam); return Math.abs(p.x) < 0.96 && p.y > low && p.y < high; })) far = dist;
     else near = dist;
   }
   return far;
@@ -118,7 +124,7 @@ function sightLines(at: Arena['at'], eye: THREE.Vector3): Circle[] {
 export interface Look { aim: Aim; limits: Limits; /** What has to make way. */ room: Circle[] }
 
 /** The first look at a battle: at the middle of the field, from where most of it can be seen. */
-export function firstLook(rig: Rig, site: Site, narrow: boolean): Look {
+export function firstLook(rig: Rig, site: Site, frame: Frame): Look {
   const arena = site.arena!, { gate, props } = site.art, middle = arena.at[hexAt(0, 0)];
   const marks = new Set(site.ground.marks.map(m => m.model));
   const things: THREE.Object3D[] = [gate, arena.blade, ...props.filter(p => arena.cover.has(p) || marks.has(p.model))].filter(p => has(p.model)).map(solid);
@@ -126,26 +132,26 @@ export function firstLook(rig: Rig, site: Site, narrow: boolean): Look {
   let best: Aim | null = null, most = -1;
   for (const turn of TURNS) {
     const aim: Aim = { x: middle.x, y: middle.y, z: middle.z, dist: 0, yaw: gate.ry + turn, pitch: PITCH };
-    aim.dist = fit(rig, arena.at, aim, narrow);
+    aim.dist = fit(rig, arena.at, aim, frame);
     const count = seen(arena, things, rig.would(aim).position);
     if (count > most) { most = count; best = aim; }
   }
-  return lookFrom(rig, arena, best!, narrow);
+  return lookFrom(rig, arena, best!, frame);
 }
 
 /** The same look on a screen of another size or shape: as far away as it takes now. */
-export function lookFrom(rig: Rig, arena: Arena, from: Aim, narrow: boolean): Look {
-  const middle = arena.at[hexAt(0, 0)], aim = { ...from, dist: fit(rig, arena.at, from, narrow) };
+export function lookFrom(rig: Rig, arena: Arena, from: Aim, frame: Frame): Look {
+  const middle = arena.at[hexAt(0, 0)], aim = { ...from, dist: fit(rig, arena.at, from, frame) };
   const limits: Limits = { dist: [NEAR, aim.dist * 1.25], pitch: [0.55, 1.2], reach: Math.hypot(middle.x, middle.z) + WIDE * 5.5 };
   return { aim, limits, room: sightLines(arena.at, rig.would(aim).position) };
 }
 
 /**
- * Where the camera has to look for a point to be within the middle two thirds of the picture: as little away from where it looks now as
+ * Where the camera has to look for a point to be within the middle two thirds of the free part of the picture: as little away from where it looks now as
  * will do. Null when the point is there already.
  */
-export function bring(rig: Rig, at: { x: number; y: number; z: number }, narrow: boolean): { x: number; z: number } | null {
-  const from = rig.goal, low = foot(narrow), middle = (1 + low) / 2, half = (1 - low) / 3, p = new THREE.Vector3();
+export function bring(rig: Rig, at: { x: number; y: number; z: number }, frame: Frame): { x: number; z: number } | null {
+  const from = rig.goal, middle = (frame.high + frame.low) / 2, half = (frame.high - frame.low) / 3, p = new THREE.Vector3();
   const there = (t: number) => ({ x: from.x + (at.x - from.x) * t, z: from.z + (at.z - from.z) * t });
   const inside = (t: number): boolean => { p.set(at.x, at.y, at.z).project(rig.would({ ...from, ...there(t) })); return Math.abs(p.x) <= 2 / 3 && Math.abs(p.y - middle) <= half; };
   if (inside(0)) return null;
