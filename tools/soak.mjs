@@ -65,12 +65,12 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album }) 
     await wait(1300); for (let i = 0; i < 90 && eye().away > 0.03; i++) await wait(100);
     await window.__picture(`${kind()}, week ${game()?.week}`); th.freeze(true);
   };
-  await begin(seed); await wait(600); let used = 0, last = performance.now(), before = '', same = 0, moved = last;
+  await begin(seed); await wait(600); let used = 0, last = performance.now(), before = '', same = 0, moved = 0;
   while (used < seconds * 1000 && !(until && (game()?.week ?? 0) >= until)) {
     // Either the clock moves or the screen does. When neither has for a while, whatever was tried, there is no way on from here.
     const s = game(), u = c.ui, t = performance.now(), sign = `${s?.week} ${s?.second} ${u.stage} ${document.querySelector('#app').textContent}`;
-    used += Math.min(250, t - last); last = t; if (sign !== before) { before = sign; same = 0; moved = t; } else same++;
-    if (same > 25 && t - moved > 8000)
+    used += Math.min(250, t - last); last = t; if (sign !== before) { before = sign; same = 0; moved = used; } else same++;
+    if (same > 25 && used - moved > 8000)
       return { stuck: trail.slice(-12), at: kind(), busy: u.busy, speed: u.speed, screen: sign.slice(0, 300), count, steps, week: s?.week };
     if (u.stage === 'title') { // it pressed "To the title", or the story is over
       const door = all('.t-door.first')[0]; tick(door ? 'continue' : 'another game');
@@ -80,6 +80,10 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album }) 
     if (album) { const k = kind(); seen[k] = (seen[k] ?? 0) + 1; if (seen[k] <= album) await picture(); }
     let b = null, name = ''; const pick = (k, sel, odds = 1) => { if (b || r() > odds) return; const l = all(sel); if (l.length) { b = any(l); name = k; } };
     pick('result', '.result .btn.gold'); pick('fight', '.tactic .choose'); pick('option', '.option .choose'); pick('between', '.between .two .btn');
+    if (!b && document.querySelector('.scene.leap')) {
+      const back = '.scene.leap .launch .btn:not(.gold)';
+      pick('back', back, 0.1); pick('launch', '.scene.leap .btn.gold', 0.8); pick('another stop', '.scene.leap .stop:not(.on)', 0.5); pick('how', '.scene.leap .approach button:not(.on)', 0.5); pick('back', back);
+    }
     pick('scene button', '.scene .btn.gold'); pick('season', '.seasoncard .btn'); pick('last pages', '.ending .btn.gold'); pick('last pages', '.ending .btn');
     pick('while we were gone', '.back .btn.gold'); pick('launch', '.system .launch .btn.gold', 0.8); pick('calculate', '.computer .btn.gold', 0.5);
     pick('build here', '.work', 0.9); pick('plot', '.landpanel .btn.wide', 0.4); pick('card', '.asked .card', 0.15);
