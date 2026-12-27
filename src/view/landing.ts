@@ -31,6 +31,7 @@ export interface Ground {
   biome: BiomeId;
   look: number;
   silent: boolean;
+  /** The call blade is broken. */ mute?: boolean;
   /** Landmarks next to the gate, biggest first. */ marks: { model: string; size?: number; room?: number }[];
   /** Models of the planets that hang in the sky. */ sky: string[];
   /** The hexagons round the gate. The first one is the gate's own. */ plots: Plot[];
@@ -53,6 +54,8 @@ interface Piece {
 }
 /** Distance between two hexagons: just enough to see where one ends. */
 const STEP = 0.885;
+/** How far the line of light of a call blade is dimmed where the light has not climbed to yet. */
+const UNLIT = 0.85;
 export const plotAt = (q: number, r: number): [number, number] => [Math.sqrt(3) * (q + r / 2) * STEP, 1.5 * r * STEP];
 /** What the ground of a tile looks like on average, for things that have to match it. */
 const soils = new Map<string, string>();
@@ -95,6 +98,10 @@ export class Landing {
   private readonly pick0: THREE.Mesh;
   private readonly ghost = new THREE.Group();
   private readonly wheel = outdoors(surfaceMaterial({ states: true }));
+  private readonly blade = outdoors(surfaceMaterial({ states: true }));
+  private climbed = 0;
+  /** From where to where the line of light runs up the blade, in the space of its model. */
+  private line: [foot: number, tip: number] = [0, 0];
   private readonly blades = new THREE.Group();
   private light: THREE.Texture | null = null;
   private want = { lit: 0, open: false };
@@ -181,13 +188,15 @@ export class Landing {
     const art = g.home ? homeTile() : compose({ biome: g.biome, seed: g.look, marks: g.marks }),
       water = new Water(),
       a = art.gate;
+    if (g.mute && art.blade) art.blade = { ...art.blade, model: 'call_blade_out' };
     water.mesh.position.set(a.x, a.y, a.z);
     water.mesh.rotation.y = a.ry;
     water.mesh.scale.setScalar(a.s);
     water.mesh.visible = !g.silent;
     this.scene.add(water.mesh);
     water.shine.value = 0;
-    this.call(0, false);
+    this.dial(0, false);
+    this.call(0);
     this.hang(water.mesh, a.model);
     const clear = this.site?.ground.look === g.look && this.site.ground.biome === g.biome ? this.site.clear : [];
     this.site = { ground: g, at: new THREE.Vector3(), art, water, clear };
@@ -241,8 +250,36 @@ export class Landing {
       this.blades.add(b);
     }
   }
-  call(lit: number, open: boolean): void {
+  /** The lights of the wheel, and whether its water stands. */
+  dial(lit: number, open: boolean): void {
     this.want = { lit, open };
+  }
+  /** Light climbs the call blade: 0 dark, 1 to the tip. Follows the bells of the address. */
+  call(part: number): void {
+    this.climbed = THREE.MathUtils.clamp(part, 0, 1);
+    this.climb();
+  }
+  private climb(): void {
+    const own = this.blade.userData as { uFlat: { value: THREE.Vector3 }; uClimb: { value: number } },
+      [foot, tip] = this.line,
+      over = 0.001;
+    own.uFlat.value.z = UNLIT;
+    own.uClimb.value = this.climbed ? foot + (tip - foot) * this.climbed + over : foot - over;
+  }
+  /** Where the model glows, from its lowest point to its highest. */
+  private lineOf(model: string): [number, number] {
+    if (!has(model)) return [0, 0];
+    const g = geometry(model),
+      p = g.getAttribute('position'),
+      tint = g.getAttribute('aTint');
+    let foot = Infinity,
+      tip = -Infinity;
+    for (let i = 0; i < p.count; i++)
+      if (tint.getW(i) > 0.3) {
+        foot = Math.min(foot, p.getY(i));
+        tip = Math.max(tip, p.getY(i));
+      }
+    return tip > foot ? [foot, tip] : [0, 0];
   }
   private answer(s: Site, dt: number): void {
     const to = (now: number, on: boolean) => now + THREE.MathUtils.clamp((on && !s.ground.silent ? 1 : 0) - now, -dt * 4, dt * 4);
@@ -402,7 +439,8 @@ export class Landing {
       const st = new Float32Array(list.length * 4);
       list.forEach((e, i) => st.set([mute, e.dim, 0, -99], i * 4));
       g.setAttribute('aState', new THREE.InstancedBufferAttribute(st, 4));
-      const m = new THREE.InstancedMesh(g, model === s.art.gate.model ? this.wheel : /^(land|work)_/.test(model) ? this.soil() : this.live, list.length);
+      const own = model === s.art.gate.model ? this.wheel : model === s.art.blade?.model ? this.blade : /^(land|work)_/.test(model) ? this.soil() : this.live,
+        m = new THREE.InstancedMesh(g, own, list.length);
       list.forEach((e, i) => {
         m.setMatrixAt(i, e.m);
         if (e.piece) e.piece.tile = { mesh: m, i };
@@ -411,6 +449,8 @@ export class Landing {
       m.frustumCulled = false;
       this.root.add(m);
     }
+    this.line = this.lineOf(s.art.blade?.model ?? '');
+    this.climb();
   }
   /**
    * Height of the ground anywhere on the nineteen hexagons. They lie on a round planet, so they tilt, and the edge of one can lie over the
