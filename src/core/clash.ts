@@ -28,7 +28,7 @@ export interface TacticView {
 }
 type FightStage = Stage & { team: Crew[] };
 /** Wounds if this goes wrong: the leader, and somebody else. */
-const costs = (c: Clash, t: TacticDef): { lead: number; other: number } => (t.risk === 'none' || t.risk === 'strain' ? { lead: 0, other: 0 } : { lead: c.shield ? 0 : c.harm, other: t.risk === 'two' ? 1 : 0 });
+export const costs = (c: Clash, t: TacticDef): { lead: number; other: number } => (t.risk === 'none' || t.risk === 'strain' ? { lead: 0, other: 0 } : { lead: c.shield ? 0 : c.harm, other: t.risk === 'two' ? 1 : 0 });
 export function tacticViews(s: GameState, c: Clash, st: FightStage): TacticView[] {
   const team = able(st.team), f = foe(c.foe), out: TacticView[] = []; if (!team.length) return out; const also = defence(s, c);
   for (const id of tacticIds) {

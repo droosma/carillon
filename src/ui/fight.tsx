@@ -1,8 +1,8 @@
 // A fight: one thing a round, with the odds and the price of failing on the table. The same for the door of the station.
 import { useMemo } from 'preact/hooks';
 import { BAL } from '../content/balance.ts';
-import { FOES } from '../content/foes.ts';
-import { BLADE_HARM, forecast, tacticViews, type TacticView } from '../core/clash.ts';
+import { FOES, TACTICS } from '../content/foes.ts';
+import { BLADE_HARM, costs, forecast, tacticViews, type TacticView } from '../core/clash.ts';
 import { stageOf, standing, teamOf } from '../core/field.ts';
 import type { Stage } from '../core/scene.ts';
 import { able } from '../core/people.ts';
@@ -18,9 +18,9 @@ import { act, set, ui } from './session.ts';
 
 const HOT: Record<TacticId, string> = { hold: '1', assault: '2', flank: '3', charge: '4', tone: '5', parley: '6', patch: '7', fallback: '9' };
 /** What the price of failing means for the call blade, when somebody is after it. */
-function bladeCost(c: Clash, t: TacticId, up: number): string {
+function bladeCost(c: Clash, t: TacticId, up: number, lead: Crew): string {
   if (!c.blade) return '';
-  const drivenOff = c.round >= c.rounds || up <= 1;
+  const drivenOff = c.round >= c.rounds || (up <= 1 && lead.hp <= costs(c, TACTICS[t]).lead);
   if (t === 'hold') return drivenOff ? '. They drive us off, and the call blade breaks' : '. The call blade is safe';
   return drivenOff || t === 'fallback' || c.blade <= BLADE_HARM.failure ? ' and the call blade breaks' : ' and the call blade is hit';
 }
@@ -29,7 +29,7 @@ function Tactics({ c, views, up, pick }: { c: Clash; views: TacticView[]; up: nu
     <button type="button" class="choose" data-hot={HOT[v.id]} aria-disabled={v.open ? undefined : 'true'} onClick={() => { hideTip(); pick(v.id, o.lead.id); }} {...tip(() => <div class="sum"><p class="why">{v.why || v.text}</p><OddsSum odds={o} /></div>)}>
       <span class="label"><Icon name={v.id} size={20} /><b>{v.name}</b><Key k={HOT[v.id]} /></span>
       <span class="row"><strong class={o.chance >= 65 ? 'good' : o.chance < 45 ? 'bad' : ''}>{o.chance}%</strong><OddsBar odds={o} /></span>
-      <small class="gain">{v.id === 'parley' ? 'Ends it' : v.id === 'patch' ? 'Mends a wound' : v.id === 'fallback' ? 'Home, with most of it' : v.hits > 1 ? `Takes ${v.hits} resolve` : 'Takes 1 resolve'}</small><small class="loss">{v.why || `If not: ${v.fails(o.lead)}${bladeCost(c, v.id, up)}`}</small>
+      <small class="gain">{v.id === 'parley' ? 'Ends it' : v.id === 'patch' ? 'Mends a wound' : v.id === 'fallback' ? 'Home, with most of it' : v.hits > 1 ? `Takes ${v.hits} resolve` : 'Takes 1 resolve'}</small><small class="loss">{v.why || `If not: ${v.fails(o.lead)}${bladeCost(c, v.id, up, o.lead)}`}</small>
     </button>
     <button type="button" class="lead" aria-label={`${o.lead.short} leads. Somebody else`} onClick={() => { if (v.who.length < 2) return; hideTip(); set({ leads: { ...ui.leads, [`t_${v.id}`]: v.who[(at + 1) % v.who.length].lead.id } }); }}><Face of={o.lead} size={34} /></button>
   </div>; })}</div>;
