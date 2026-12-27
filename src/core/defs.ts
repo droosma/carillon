@@ -26,7 +26,7 @@ export interface PerkDef { name: string; role: RoleId; tier: 2 | 3 | 4; text: st
 export interface TraitDef { name: string; text: string; good: boolean; mods: Mod[] }
 export interface CrewDef { name: string; short: string; role: RoleId; they: 'she' | 'he' | 'they'; age: number; from: string; bio: string; skill: Record<Skill, number>; traits: TraitId[]; look: CrewLook; /** On the team from week one. */ start: boolean }
 /** How hard they are follows from the danger of the place. crowd: more of them, each weaker. elite: fewer, better. boss: more and better. */
-export interface FoeDef { name: string; text: string; kind: 'plain' | 'crowd' | 'elite' | 'boss'; mindless: boolean; tier: [number, number]; biomes?: BiomeId[]; spoils: Fx[]; opening: string; broken: string; routed: string; talked?: string; tags: Tag[] }
+export interface FoeDef { name: string; text: string; kind: 'plain' | 'crowd' | 'elite' | 'boss'; mindless: boolean; tier: [number, number]; biomes?: BiomeId[]; spoils: Fx[]; opening: string; broken: string; routed: string; talked?: string; tags: Tag[]; /** Goes for the call blade: to keep us here, for its metal, or for its light. */ blade?: true }
 export interface TacticDef { name: string; text: string; role?: RoleId; skill: Skill; diff: number; tags: Tag[]; once?: boolean; /** Hits on a success. */ hits: number; /** What a failure does: a wound to the leader, that and one more to somebody else, or only nerves. */ risk: 'wound' | 'two' | 'strain' | 'none'; good: string[]; bad: string[]; place?: 'field' | 'station' }
 export interface LastingDef { name: string; text: string; good: boolean; mods: Mod[]; /** Runs when it is over. */ after?: Fx[] }
 export type Ids = { foe: FoeId; minor: MinorId; perk: PerkId; treaty: TreatyId };

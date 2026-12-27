@@ -13,10 +13,10 @@ import type { Band, Change, Clash, Crew, FoeId, GameState, TacticId } from './ty
 
 export const tacticIds = Object.keys(TACTICS) as TacticId[];
 const foe = (id: FoeId): FoeDef => FOES[id], tactic = (id: TacticId): TacticDef => TACTICS[id];
-export interface ClashOptions { danger: number; stage?: number; raid?: boolean; /** Part of a story scene: how loud we are has nothing to do with it. */ story?: boolean; strength?: number; resolve?: number; win?: string; lose?: string; pay?: number }
+export interface ClashOptions { danger: number; stage?: number; raid?: boolean; /** Part of a story scene: how loud we are has nothing to do with it. */ story?: boolean; strength?: number; resolve?: number; win?: string; lose?: string; pay?: number; /** How much the call blade takes. 0: it is out of this. */ blade?: number }
 export function newClash(s: GameState, id: FoeId, o: ClashOptions): Clash {
   const f = foe(id), [more, better] = BAL.clash.kinds[f.kind], full = Math.max(1, BAL.clash.resolve[o.danger - 1] + more + (o.resolve ?? 0) + (o.raid ? (o.story ? BAL.raid.storyResolve : BAL.raid.resolve[s.season - 1]) : 0)); s.seen[`foe_${id}`] = s.week;
-  return { foe: id, resolve: full, full, strength: better + (f.mindless ? BAL.clash.mindless : 0) + (o.strength ?? 0) + (o.raid ? (o.story ? BAL.raid.story[s.season - 1] : BAL.raid.strength[s.season - 1] + Math.max(0, Math.floor((s.echo - BAL.raid.from) / BAL.raid.perStrength))) : 0), round: 1, rounds: o.raid ? BAL.clash.raidRounds : BAL.clash.rounds, used: [], edge: '', shield: false, harm: o.danger + (o.stage ?? 1) - 1 >= BAL.clash.heavyFrom ? 2 : 1, pay: o.pay ?? 1, place: o.raid ? 'station' : 'field', over: '', last: null, win: o.win ?? '', lose: o.lose ?? '' };
+  return { foe: id, resolve: full, full, strength: better + (f.mindless ? BAL.clash.mindless : 0) + (o.strength ?? 0) + (o.raid ? (o.story ? BAL.raid.story[s.season - 1] : BAL.raid.strength[s.season - 1] + Math.max(0, Math.floor((s.echo - BAL.raid.from) / BAL.raid.perStrength))) : 0), round: 1, rounds: o.raid ? BAL.clash.raidRounds : BAL.clash.rounds, used: [], edge: '', shield: false, harm: o.danger + (o.stage ?? 1) - 1 >= BAL.clash.heavyFrom ? 2 : 1, pay: o.pay ?? 1, place: o.raid ? 'station' : 'field', over: '', last: null, win: o.win ?? '', lose: o.lose ?? '', ...(f.blade && o.blade ? { blade: o.blade } : {}) };
 }
 export interface TacticView {
   id: TacticId; name: string; text: string; odds: Odds;
@@ -47,6 +47,7 @@ export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: F
   const t = tactic(id), { roll, band } = rollBand(s, o), won = band === 'triumph' || band === 'success', part = band === 'setback', lead = o.lead, changes: Change[] = [], extra: Source[] = gear(x), safe = c.shield, k = costs(c, t);
   const say = (text: string, tone: Change['tone'], kind = 'clash') => changes.push({ text, tone, kind }), other = () => ranked(able(st.team), 'force').find(p => p !== lead), nerve = () => { strain(lead, 1); say(`${lead.short} is shaken`, 'bad', 'strain'); };
   if (t.once) c.used.push(id); c.edge = ''; c.shield = false; x.lead = lead; if (gainXp(s, lead, BAL.xp.lead)) say(`${lead.short} has learned something new`, 'good', 'level');
+  const hitBlade = (n: number) => { if (!c.blade) return; c.blade = Math.max(0, c.blade - n); say(c.blade ? 'The call blade is hit' : 'The call blade is broken. Nobody opens this gate from here', 'bad', 'blade'); };
   const hit = (n: number) => { c.resolve = Math.max(0, c.resolve - n); say(n > 1 ? `They lose ${n} resolve` : 'They lose 1 resolve', 'good'); };
   if (t.once && (id === 'charge' || id === 'tone')) { s.echo = Math.min(100, s.echo + BAL.clash.noise); say(`Echo +${BAL.clash.noise}`, 'bad', 'echo'); }
   if (id === 'fallback') { c.over = band === 'failure' ? 'driven' : 'fled'; if (band === 'failure') changes.push(...wound(s, lead, k.lead, extra)); }
@@ -58,6 +59,7 @@ export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: F
   } else { if (t.risk === 'strain') nerve(); else { strain(lead, BAL.strain.failure); if (safe) say(`${lead.short} would have been hurt`, 'good', 'armour'); changes.push(...wound(s, lead, k.lead, extra)); const p = k.other ? other() : undefined; if (p) changes.push(...wound(s, p, k.other, extra)); } }
   c.round++; if (!c.over && c.place === 'field' && !able(st.team).length) c.over = 'lost'; // far from home, beating them is no use if nobody can walk
   if (!c.over && c.resolve <= 0) c.over = 'won'; if (!c.over && !able(st.team).length) c.over = 'lost'; if (!c.over && c.round > c.rounds) c.over = 'driven';
+  if (id !== 'hold' && (part || band === 'failure')) hitBlade(part ? 1 : 2); if (c.over === 'driven' || c.over === 'lost') hitBlade(c.blade ?? 0);
   const line = pick(s, won || part ? t.good : t.bad); c.last = { tactic: id, band, chance: o.chance, roll, lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes };
   return { ok: true, r: { changes, band } };
 }
