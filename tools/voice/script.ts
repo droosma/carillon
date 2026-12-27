@@ -2,7 +2,7 @@
 //   node tools/voice/script.ts [out.json]      out: .cache/voice/script.json, and .cache/voice/quotes.json for the casting
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { ENCOUNTERS, EPISODES, EVENTS, SCENES } from '../../src/content/index.ts';
-import { FOES, TACTICS } from '../../src/content/foes.ts';
+import { FOES, LAST_WORDS, TACTICS } from '../../src/content/foes.ts';
 import { PROLOGUE } from '../../src/content/prologue.ts';
 import { ARRIVE, HOME, SEASONS } from '../../src/content/voices.ts';
 import { BAL } from '../../src/content/balance.ts';
@@ -45,6 +45,7 @@ for (const [id, s] of Object.entries(SCENES) as [string, Any][]) {
 for (const t of [...BAL.priceHard, ...BAL.priceSoft, ...BAL.priceLoud]) add('fights', 'fight', t);
 for (const [id, f] of Object.entries(FOES) as [string, Any][]) for (const t of [f.opening, f.broken, f.routed, f.talked]) add('fights', 'fight', t, id);
 for (const t of Object.values(TACTICS) as unknown as Any[]) for (const x of [...t.good, ...t.bad]) add('fights', 'fight', x);
+for (const x of Object.values(LAST_WORDS).flat()) add('fights', 'fight', x);
 for (const list of Object.values(ARRIVE) as unknown as string[][]) for (const t of list) add('arrivals', 'world', t);
 for (const list of Object.values(HOME) as unknown as string[][]) for (const t of list) add('arrivals', 'world', t);
 

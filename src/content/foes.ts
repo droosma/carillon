@@ -26,3 +26,12 @@ export const TACTICS: Record<TacticId, TacticDef> = {
   patch: { name: 'Field surgery', text: 'Treat one wound, here, now. Once per fight.', role: 'medic', skill: 'lore', diff: 0, tags: ['medical'], once: true, hits: 0, risk: 'none', good: ['{lead} works by the light of somebody else\'s helmet, and does not hurry.', '"Look at me, not at that," says {lead}. By then it is closed.', 'Forty seconds, one clamp, one long breath. {lead} nods.'], bad: ['The ground jumps, and the clamp goes with it.', '{lead} needs both hands and a light. There is only one of each.', 'They are on top of you before {lead} can open the seal.'] },
   fallback: { name: 'Withdraw to the gate', text: 'Break contact and get out, with most of what you have, if you can.', skill: 'scout', diff: 0, tags: ['combat'], hits: 0, risk: 'wound', place: 'field', good: ['{lead} counts everybody through the water, twice, and follows.', 'Smoke, a sprint, cold water. Behind you the gate goes flat and dark.', '{lead} calls it early, and calls it right. They are firing at where you were.'], bad: ['A case goes down in the open. Nobody can go back for it.', 'They have worked out where the gate is too.', '{lead} is last out, and it shows.'] },
 };
+
+/** The last thing that happened in a battle led on the ground, for each way it can end. */
+export const LAST_WORDS: Record<'won' | 'talked' | 'fled' | 'driven' | 'lost', string[]> = {
+  won: ['{lead} hits the last one who still stood.', 'The last rifle drops. {lead} holds the aim a moment longer.', '{lead} fires once more, and the last of them breaks.'],
+  talked: ['{lead} stops talking. Nobody raises a rifle again.', 'The last warden hears {lead} out, and lowers the muzzle.', '{lead} says it once more, slowly. This time it carries.'],
+  fled: ['{lead} looks back once, and steps into the gate.', '{lead} counts everybody through, then follows.', 'The gate takes {lead} last. Shots cross the empty ground.'],
+  driven: ['More grey collars come over the ridge. There is no holding this.', 'A second patrol arrives at a run. It is time to go.', 'Boots answer boots from every side. The team gives up the ground.'],
+  lost: ['The last of the team goes down, and the field is quiet.', 'Nobody is left to raise a weapon.', 'The shooting stops. None of the team gets up.'],
+};

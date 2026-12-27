@@ -362,7 +362,7 @@ export interface Clash {
   place: 'field' | 'station';
   /** driven: time ran out. fled: they chose to leave. lost: nobody is left standing. */
   over: '' | 'won' | 'talked' | 'fled' | 'driven' | 'lost';
-  last: { tactic: TacticId; band: Band; chance: number; roll: number; lead: string; text: string; /** As written. */ lines?: string[]; who?: Record<string, string>; changes: Change[] } | null;
+  last: { /** These four are left out when a battle led on the ground ends. */ tactic?: TacticId; band?: Band; chance?: number; roll?: number; lead: string; text: string; /** As written. */ lines?: string[]; who?: Record<string, string>; changes: Change[] } | null;
   win: string; lose: string;
   /** The same fight, led on the grid. */ battle?: Battle;
 }

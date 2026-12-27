@@ -49,7 +49,6 @@ export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: F
   const t = tactic(id), { roll, band } = rollBand(s, o), won = band === 'triumph' || band === 'success', part = band === 'setback', lead = o.lead, changes: Change[] = [], extra: Source[] = gear(x), safe = c.shield, k = costs(c, t);
   const say = (text: string, tone: Change['tone'], kind = 'clash') => changes.push({ text, tone, kind }), other = () => ranked(able(st.team), 'force').find(p => p !== lead), nerve = () => { strain(lead, 1); say(`${lead.short} is shaken`, 'bad', 'strain'); };
   if (t.once) c.used.push(id); c.edge = ''; c.shield = false; x.lead = lead; if (gainXp(s, lead, BAL.xp.lead)) say(`${lead.short} has learned something new`, 'good', 'level');
-  const hitBlade = (n: number) => { if (!c.blade) return; c.blade = Math.max(0, c.blade - n); say(c.blade ? 'The call blade is hit' : 'The call blade is broken. Nobody opens this gate from here', 'bad', 'blade'); };
   const hit = (n: number) => { c.resolve = Math.max(0, c.resolve - n); say(n > 1 ? `They lose ${n} resolve` : 'They lose 1 resolve', 'good'); };
   if (t.once && (id === 'charge' || id === 'tone')) { s.echo = Math.min(100, s.echo + BAL.clash.noise); say(`Echo +${BAL.clash.noise}`, 'bad', 'echo'); }
   if (id === 'fallback') { c.over = band === 'failure' ? 'driven' : 'fled'; if (band === 'failure') changes.push(...wound(s, lead, k.lead, extra)); }
@@ -61,9 +60,13 @@ export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: F
   } else { if (t.risk === 'strain') nerve(); else { strain(lead, BAL.strain.failure); if (safe) say(`${lead.short} would have been hurt`, 'good', 'armour'); changes.push(...wound(s, lead, k.lead, extra)); const p = k.other ? other() : undefined; if (p) changes.push(...wound(s, p, k.other, extra)); } }
   c.round++; if (!c.over && c.place === 'field' && !able(st.team).length) c.over = 'lost'; // far from home, beating them is no use if nobody can walk
   if (!c.over && c.resolve <= 0) c.over = 'won'; if (!c.over && !able(st.team).length) c.over = 'lost'; if (!c.over && c.round > c.rounds) c.over = 'driven';
-  if (id !== 'hold' && (part || band === 'failure')) hitBlade(part ? BLADE_HARM.setback : BLADE_HARM.failure); if (c.over === 'driven' || c.over === 'lost') hitBlade(c.blade ?? 0);
+  if (id !== 'hold' && (part || band === 'failure')) hitBlade(c, part ? BLADE_HARM.setback : BLADE_HARM.failure, changes); if (c.over === 'driven' || c.over === 'lost') hitBlade(c, c.blade ?? 0, changes);
   const line = pick(s, won || part ? t.good : t.bad); c.last = { tactic: id, band, chance: o.chance, roll, lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes };
   return { ok: true, r: { changes, band } };
+}
+/** The call blade takes so much, and breaks when it can take no more. */
+export function hitBlade(c: Clash, n: number, changes: Change[]): void {
+  if (!c.blade) return; c.blade = Math.max(0, c.blade - n); changes.push({ text: c.blade ? 'The call blade is hit' : 'The call blade is broken. Nobody opens this gate from here', tone: 'bad', kind: 'blade' });
 }
 /** What a beaten enemy leaves behind. Nothing, if you talked them round: they still need it. */
 export const spoils = (s: GameState, c: Clash, x: FxContext): Change[] => (c.over === 'won' ? apply(s, foe(c.foe).spoils, { ...x, times: c.pay }) : []);

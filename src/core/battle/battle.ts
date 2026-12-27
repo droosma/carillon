@@ -1,6 +1,10 @@
 // A battle on the field: who stands where, whose turn it is, two actions each. It belongs to a fight and is kept in it.
 import { BAL } from '../../content/balance.ts';
+import { LAST_WORDS } from '../../content/foes.ts';
+import { closeFight, teamOf } from '../field.ts';
 import { able, byId } from '../people.ts';
+import { pick } from '../rng.ts';
+import { fill } from '../text.ts';
 import type { Band, Battle, Clash, Fighter, GameState, Reply } from '../types.ts';
 import { makeField, OUR_START, path, reach, theirStart } from './field.ts';
 import { shoot } from './shots.ts';
@@ -69,7 +73,16 @@ const shot: Act<'shoot'> = (_, act, s) => shoot(s, act.who, act.at);
 
 const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, end };
 
+/** A battle that is over says what happened last, and then everything follows as after a quick fight. */
+export function endBattle(s: GameState, who = ''): void {
+  const c = s.field?.clash; if (!c || !c.over) return;
+  const team = teamOf(s), lead = team.find(p => p.id === who) ?? able(team)[0] ?? team[0], line = pick(s, LAST_WORDS[c.over]);
+  c.last = { lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes: [] };
+  closeFight(s);
+}
+
 export function playBattle(s: GameState, act: BattleAct): Played {
   const c = s.field?.clash, b = c?.battle; if (!c || !b || c.over) return no('There is no battle.');
-  return (ACTS[act.a] as Act<BattleAct['a']>)(b, act, s);
+  const played = (ACTS[act.a] as Act<BattleAct['a']>)(b, act, s); if (c.over) endBattle(s, 'who' in act ? act.who : '');
+  return played;
 }
