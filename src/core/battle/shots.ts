@@ -67,12 +67,12 @@ export function theirChance(s: GameState, from: number, at: string, where?: numb
 }
 
 /** Their resolve falls. The fight follows in proportion, and at nothing they all run. */
-function shake(c: Clash, b: Battle, n: number): BattleEvent[] {
+export function shake(c: Clash, b: Battle, n: number, how: 'won' | 'talked' = 'won'): BattleEvent[] {
   const lost = Math.min(n, b.resolve); if (!lost) return [];
   b.resolve -= lost; c.resolve = Math.ceil(c.full * b.resolve / b.full);
   const events: BattleEvent[] = [{ e: 'resolve', left: b.resolve, lost }]; if (b.resolve) return events;
   for (const q of b.who) if (q.side === 'theirs' && !q.out) { q.out = 'ran'; q.actions = 0; }
-  c.over = 'won';
+  c.over = how;
   return [...events, { e: 'over', how: c.over }];
 }
 

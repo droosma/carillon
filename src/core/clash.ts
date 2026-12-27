@@ -30,12 +30,17 @@ export interface TacticView {
 type FightStage = Stage & { team: Crew[] };
 /** Wounds if this goes wrong: the leader, and somebody else. */
 export const costs = (c: Clash, t: TacticDef): { lead: number; other: number } => (t.risk === 'none' || t.risk === 'strain' ? { lead: 0, other: 0 } : { lead: c.shield ? 0 : c.harm, other: t.risk === 'two' ? 1 : 0 });
+/** The odds of a tactic with each of those who could lead it, best first. */
+export function tacticOdds(s: GameState, c: Clash, st: FightStage, id: TacticId): Odds[] {
+  const t = tactic(id), diff = t.diff + (id === 'patch' || id === 'fallback' ? 0 : c.strength) + (id === 'parley' ? BAL.clash.talk * Math.max(0, c.resolve - 1) : 0);
+  return leads(s, able(st.team), { skill: t.skill, diff, tags: [...t.tags, ...foe(c.foe).tags.filter(k => k !== 'combat')] }, { par: parOf(s, st), pip: st.pip, kits: st.kits, approach: st.approach, lessons: s.lessons, edge: c.edge, also: defence(s, c) }).filter(o => !t.role || o.lead.role === t.role);
+}
 export function tacticViews(s: GameState, c: Clash, st: FightStage): TacticView[] {
-  const team = able(st.team), f = foe(c.foe), out: TacticView[] = []; if (!team.length) return out; const also = defence(s, c);
+  const team = able(st.team), f = foe(c.foe), out: TacticView[] = []; if (!team.length) return out;
   for (const id of tacticIds) {
     const t = tactic(id); if (t.place && t.place !== c.place) continue; const may = t.role ? team.filter(p => p.role === t.role) : team; if (!may.length) continue;
-    const spent = !!t.once && c.used.includes(id), deaf = id === 'parley' && f.mindless, whole = id === 'patch' && !team.some(p => p.hp < p.maxHp), diff = t.diff + (id === 'patch' || id === 'fallback' ? 0 : c.strength) + (id === 'parley' ? BAL.clash.talk * Math.max(0, c.resolve - 1) : 0);
-    const who = leads(s, team, { skill: t.skill, diff, tags: [...t.tags, ...f.tags.filter(k => k !== 'combat')] }, { par: parOf(s, st), pip: st.pip, kits: st.kits, approach: st.approach, lessons: s.lessons, edge: c.edge, also }).filter(o => may.includes(o.lead)), k = costs(c, t);
+    const spent = !!t.once && c.used.includes(id), deaf = id === 'parley' && f.mindless, whole = id === 'patch' && !team.some(p => p.hp < p.maxHp);
+    const who = tacticOdds(s, c, st, id), k = costs(c, t);
     const fails = (lead: Crew): string => (id === 'parley' ? 'They press harder' : id === 'patch' ? 'The wound stays open' : id === 'fallback' ? `Half of it is left behind, and ${harmText({ lead: k.lead, other: 0, down: false }, lead)}` : t.risk === 'strain' ? `${lead.short} is shaken` : c.shield ? `${lead.short} is safe this round${k.other ? '. Somebody else takes a wound' : ''}` : harmText({ ...k, down: false }, lead));
     out.push({ id, name: t.name, text: t.text, odds: who[0], who, hits: t.hits, fails, open: !spent && !deaf && !whole, why: spent ? 'Once per fight' : deaf ? 'Nothing there to talk to' : whole ? 'Nobody is wounded' : '' });
   }

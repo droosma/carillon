@@ -9,14 +9,17 @@ import type { Band, Battle, Change, Clash, Fighter, GameState, Reply } from '../
 import { makeField, movesOf, OUR_START, theirStart, wayOf } from './field.ts';
 import { theirTurn } from './foes.ts';
 import { BLADE_BROKEN, leave, lift, setDown } from './gate.ts';
-import { duck, keepWatch, stride, walkOn } from './ready.ts';
+import { duck, keepWatch, ready, stride, upright, walkOn } from './ready.ts';
 import { shoot } from './shots.ts';
+import { patch, settle, talk } from './words.ts';
 
 export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; who: string; at: string }
+  | { a: 'talk'; who: string; at: string } | { a: 'patch'; who: string; whom: string }
   | { a: 'duck'; who: string } | { a: 'watch'; who: string } | { a: 'leave'; who: string } | { a: 'lift'; who: string; whom: string } | { a: 'drop'; who: string } | { a: 'end' };
 /** What happened, in order, for the picture. */
 export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number }
   | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true } | { e: 'down'; who: string }
+  | { e: 'talk'; who: string; at: string; band: Band } | { e: 'patch'; who: string; whom: string; band: Band }
   | { e: 'blade'; who: string; left: number } | { e: 'leave'; who: string; with?: string } | { e: 'lift' | 'drop'; who: string; whom: string } | { e: 'duck' | 'watch'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
 export type Played = Reply & { events?: BattleEvent[] };
 
@@ -50,17 +53,6 @@ export function moves(s: GameState, id: string): Map<number, number> {
 }
 
 type Act<A extends BattleAct['a']> = (b: Battle, act: Extract<BattleAct, { a: A }>, s: GameState) => Played;
-
-/** The one of ours who is asked to do something that costs nothing, or why they cannot. */
-function upright(b: Battle, who: string): Fighter | string {
-  const p = b.who.find(q => q.id === who && q.side === 'ours'); if (!p) return 'Nobody of ours by that name is here.';
-  return p.out ? 'They are not on their feet.' : p;
-}
-
-/** The same, for something that costs an action. */
-function ready(b: Battle, who: string): Fighter | string {
-  const p = upright(b, who); return typeof p !== 'string' && p.actions < 1 ? 'They have no actions left.' : p;
-}
 
 const move: Act<'move'> = (b, act, s) => {
   const p = ready(b, act.who); if (typeof p === 'string') return no(p);
@@ -99,7 +91,7 @@ function begin(b: Battle, side: Fighter['side']): void {
 
 const end: Act<'end'> = (b, _, s) => {
   const c = s.field!.clash!, events: BattleEvent[] = [{ e: 'turn', side: 'theirs', turn: b.turn }];
-  begin(b, 'theirs');
+  begin(b, 'theirs'); settle(b);
   events.push(...theirTurn(s));
   if (!c.over && b.turn >= BAL.battle.turns) { c.over = 'driven'; events.push({ e: 'over', how: c.over }); }
   if (c.over) return { ok: true, events };
@@ -109,8 +101,10 @@ const end: Act<'end'> = (b, _, s) => {
 };
 
 const shot: Act<'shoot'> = (_, act, s) => shoot(s, act.who, act.at);
+const speak: Act<'talk'> = (_, act, s) => talk(s, act.who, act.at);
+const mend: Act<'patch'> = (_, act, s) => patch(s, act.who, act.whom);
 
-const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, duck: cower, watch: guard, leave: through, lift: pickUp, drop: putDown, end };
+const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, talk: speak, patch: mend, duck: cower, watch: guard, leave: through, lift: pickUp, drop: putDown, end };
 
 /** A battle that is over says what happened last, and then everything follows as after a quick fight. */
 export function endBattle(s: GameState, who = ''): void {
