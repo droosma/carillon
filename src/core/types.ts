@@ -372,7 +372,8 @@ export interface Fighter {
   /** Theirs only: what they can still take. Ours have their health in Crew. */ hp?: number;
   /** Their leader. */ head?: true;
   /** Has one action less in their next turn. */ pinned?: true;
-  /** Keeps their head down until their next turn. */ ducked?: true;
+  /** 20 harder to hit until their next turn. */ ducked?: true;
+  /** Shots they still have while they keep watch. */ watch?: number;
   /** Has had the experience of this battle. */ learned?: true;
   /** Ours only: a near miss has cost its Strain in this battle. */ shaken?: true;
   /** Down on the ground, being carried, through the gate, or run off. Left out: on their feet. */ out?: 'down' | 'carried' | 'left' | 'ran';

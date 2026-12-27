@@ -1,17 +1,11 @@
-// The turn of the wardens: where they go, whom they shoot at, when they keep their heads down. docs/BATTLES.md, "How they think".
+// The turn of the wardens: where they go, whom they shoot at, when they keep watch or take cover. docs/BATTLES.md, "How they think".
 import { BAL } from '../../content/balance.ts';
-import { teamOf } from '../field.ts';
-import { gear } from '../fx.ts';
-import { carried } from '../mods.ts';
-import { byId, strain, wound } from '../people.ts';
-import { d100 } from '../rng.ts';
-import type { Battle, Fighter, GameState } from '../types.ts';
+import type { Fighter, GameState } from '../types.ts';
 import type { BattleEvent } from './battle.ts';
 import { HEXES, movesOf, reach, wayOf } from './field.ts';
-import { theirChance, theirGround } from './shots.ts';
+import { duck, keepWatch, stride, walkOn } from './ready.ts';
+import { standing, theirChance, theirGround, theirShot } from './shots.ts';
 import { sees } from './sight.ts';
-
-const standing = (b: Battle): Fighter[] => b.who.filter(p => p.side === 'ours' && !p.out);
 
 /** Whom this one could shoot at from a hexagon, easiest first. */
 function marks(s: GameState, from: number): { at: Fighter; chance: number }[] {
@@ -36,30 +30,19 @@ function better(s: GameState, p: Fighter): number {
   return to;
 }
 
-function fire(s: GameState, p: Fighter, at: Fighter, chance: number): BattleEvent[] {
-  const f = s.field!, c = f.clash!, b = c.battle!, who = byId(s, at.id)!, roll = d100(s), shot = { e: 'shot' as const, who: p.id, at: at.id };
-  p.actions = 0;
-  if (roll > chance) {
-    if (roll > chance + BAL.battle.grazed || at.shaken) return [{ ...shot, band: 'failure', hurt: 0 }];
-    at.shaken = true; strain(who, 1);
-    return [{ ...shot, band: 'setback', hurt: 0, near: true }];
-  }
-  const had = who.hp; wound(s, who, 1, gear({ team: teamOf(s), extra: carried(f.kits, f.approach) }));
-  const events: BattleEvent[] = [{ ...shot, band: 'success', hurt: had - who.hp }];
-  if (who.hp > 0) return events;
-  at.out = 'down'; at.actions = 0; delete at.pinned; delete at.ducked; events.push({ e: 'down', who: at.id });
-  if (!standing(b).length) { c.over = 'lost'; events.push({ e: 'over', how: c.over }); }
-  return events;
+/** Whether one of ours could walk into what this one sees, with one move. */
+function expects(s: GameState, p: Fighter): boolean {
+  const b = s.field!.clash!.battle!;
+  return standing(b).some(q => [...movesOf(b, { ...q, actions: 1 }, stride(s, q)).keys()].some(h => sees(b.field, p.at, h)));
 }
 
 /** One action of one warden. */
 function act(s: GameState, p: Fighter): BattleEvent[] {
   const b = s.field!.clash!.battle!, to = better(s, p);
-  if (to >= 0) { const way = wayOf(b, p, to); p.at = to; p.actions--; return [{ e: 'move', who: p.id, path: way }]; }
+  if (to >= 0) { const way = wayOf(b, p, to); p.actions--; return walkOn(s, p, way); }
   const [mark] = marks(s, p.at);
-  if (mark && mark.chance >= BAL.battle.think.shoot) return fire(s, p, mark.at, mark.chance);
-  p.actions = 0; p.ducked = true;
-  return [{ e: 'duck', who: p.id }];
+  if (mark && mark.chance >= BAL.battle.think.shoot) return theirShot(s, p, mark.at, mark.chance);
+  return expects(s, p) ? keepWatch(s, p) : duck(p);
 }
 
 /** The whole turn of the others, one after the other. Returns what happened, in order. */

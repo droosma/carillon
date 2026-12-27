@@ -79,10 +79,10 @@ export function path(f: Field, from: number, to: number, through: (i: number) =>
 export const onField = (p: Fighter): boolean => !p.out || p.out === 'down';
 
 /** Where this one can go now, and for how many actions: 1 or 2. */
-export function movesOf(b: Battle, p: Fighter): Map<number, number> {
+export function movesOf(b: Battle, p: Fighter, stride: number = BAL.battle.move): Map<number, number> {
   const out = new Map<number, number>(); if (p.out || p.actions < 1) return out;
   const others = b.who.filter(q => q !== p && onField(q)), taken = new Set(others.map(q => q.at)), shut = new Set(others.filter(q => q.side !== p.side).map(q => q.at));
-  for (const [i, n] of reach(b.field, p.at, BAL.battle.move * p.actions, i => !shut.has(i))) if (n > 0 && !taken.has(i)) out.set(i, Math.ceil(n / BAL.battle.move));
+  for (const [i, n] of reach(b.field, p.at, stride * p.actions, i => !shut.has(i))) if (n > 0 && !taken.has(i)) out.set(i, Math.ceil(n / stride));
   return out;
 }
 
