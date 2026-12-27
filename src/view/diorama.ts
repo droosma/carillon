@@ -23,6 +23,9 @@ export function blocks(p: Placed): (x: number, z: number) => number {
   return (x, z) => { const dx = x - p.x, dz = z - p.z, u = (dx * c - dz * n) / p.s, v = (dx * n + dz * c) / p.s; return Math.hypot(Math.max(0, x0 - u, u - x1), Math.max(0, z0 - v, v - z1)) * p.s; };
 }
 
+/** The thing that throws each light of a composed planet. A light that is not here belongs to no thing that can go away. */
+export const thrownBy = new WeakMap<Diorama['lights'][number], Placed>();
+
 /** The light that a thing throws on the ground, by the recipe of its planet. */
 export function lightsOf(recipe: Recipe, p: Placed): Diorama['lights'] {
   return (recipe.lights ?? []).filter(l => p.model === l.model || p.model.startsWith(`${l.model}_`)).map(l => { const k = Math.cos(p.ry), q = Math.sin(p.ry); return { x: p.x + (l.at[0] * k + l.at[2] * q) * p.s, y: p.y + l.at[1] * p.s, z: p.z + (-l.at[0] * q + l.at[2] * k) * p.s, color: l.color, reach: l.reach * p.s }; });
@@ -36,7 +39,7 @@ export function compose(look: Look): Diorama {
   const taken: [number, number, number][] = [], free = (x: number, z: number, room: number) => hexDist(x, z) < EDGE - 0.09 && taken.every(([a, b, q]) => Math.hypot(a - x, b - z) > q + room), props: Placed[] = [], lights: Diorama['lights'] = [];
   const spots = recipe.gates?.map(([x, z]) => world(x, z)) ?? Array.from({ length: 14 }, () => { const a = r() * 6.283, d = 0.12 + r() * 0.3; return [Math.cos(a) * d, Math.sin(a) * d] as [number, number]; });
   const [gx, gz] = spots.map(p => ({ p, v: slope(p[0], p[1]) + (p[1] < -0.1 ? 0.12 : 0) + r() * 0.05 })).sort((a, b) => a.v - b.v)[0].p, gs = 0.3, gate: Placed = { model: 'gate_small', x: gx, y: ground(gx, gz) + 0.03 * gs, z: gz, ry: Math.max(-0.6, Math.min(0.6, -gx * 0.9)) + (r() - 0.5) * 0.4, s: gs }, bare = look.bare; if (!bare) taken.push([gx, gz, 0.17]);
-  const add = (model: string, x: number, z: number, s: number, o: { sink?: number; tilt?: number; lift?: number; ry?: number } = {}) => { const p: Placed = { model, x, y: ground(x, z) - (o.sink ?? 0) * s + (o.lift ?? 0), z, ry: o.ry ?? r() * 6.283, s, rx: o.tilt ? ((r() - 0.5) * 2 * o.tilt * Math.PI) / 180 : 0 }; props.push(p); lights.push(...lightsOf(recipe, p)); };
+  const add = (model: string, x: number, z: number, s: number, o: { sink?: number; tilt?: number; lift?: number; ry?: number } = {}) => { const p: Placed = { model, x, y: ground(x, z) - (o.sink ?? 0) * s + (o.lift ?? 0), z, ry: o.ry ?? r() * 6.283, s, rx: o.tilt ? ((r() - 0.5) * 2 * o.tilt * Math.PI) / 180 : 0 }; props.push(p); for (const l of lightsOf(recipe, p)) { thrownBy.set(l, p); lights.push(l); } };
   if (bare) {
     const base = bare.base && (has(bare.base) || variants(bare.base).length) ? choose(bare.base, r) : '', core = bare.core && has(bare.core) ? bare.core : '', y0 = Math.min(ground(0, 0), ground(0.2, 0), ground(-0.2, 0), ground(0, 0.2), ground(0, -0.2)) * 0.6 + ground(0, 0) * 0.4; let top = 0;
     if (base) { props.push({ model: base, x: 0, y: y0 - 0.012, z: 0, ry: core ? 0.4 : r() * 6.283, s: 1 }); if (base.startsWith('land_high')) top = 0.33; }

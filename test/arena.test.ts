@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { HEXES, hexAt, makeField, next } from '../src/core/battle/field.ts';
 import { arena, hexUnder, WIDE, type Arena } from '../src/view/arena.ts';
-import { compose, EDGE, hexDist, type Diorama, type Placed } from '../src/view/diorama.ts';
+import { compose, EDGE, hexDist, lightsOf, type Diorama, type Placed } from '../src/view/diorama.ts';
 import { Landing, type Ground } from '../src/view/landing.ts';
 import { geometry, groundAt, loadPack } from '../src/view/models.ts';
+import { recipeFor } from '../src/view/recipes/index.ts';
 
 // the soft spot of light is painted on a canvas, which there is none of here
 vi.mock('../src/view/glow.ts', () => ({ glow: () => new THREE.Texture() }));
@@ -56,6 +57,12 @@ describe.each(['meadow', 'lantern'] as const)('the field of a battle on a %s pla
         }
       });
     }
+  });
+
+  it('has exactly the lights of what stands there', () => {
+    for (const { a, seed } of all) expect(a.lights, `seed ${seed}`).toEqual(a.props.flatMap(p => lightsOf(recipeFor(biome), p)));
+    // a lantern planet has plants that glow, some of which make way for the field
+    if (biome === 'lantern') expect(all.some(({ a, art }) => art.lights.some(l => !a.lights.includes(l)))).toBe(true);
   });
 
   it('has things of the right size that stay on their own hexagon', () => {
@@ -127,7 +134,7 @@ describe.each(['meadow', 'lantern'] as const)('the field of a battle on a %s pla
     const bare = l.site!.art;
     l.show({ ...planet, field });
     const art = l.site!.art, a = arena(bare, field, seed);
-    expect([art.props, art.blade, art.gate]).toEqual([a.props, a.blade, bare.gate]);
+    expect([art.props, art.lights, art.blade, art.gate]).toEqual([a.props, a.lights, a.blade, bare.gate]);
     l.lean = true;
     l.makeRoom([[0, 0, 2]]);
     expect(drawn()).toBe(3 + a.props.length);

@@ -1,7 +1,7 @@
 // Turns the landscape round a gate into the ground of a battle. Arithmetic only: the same planet and field always look the same.
 import { HEXES, hexAt } from '../core/battle/field.ts';
 import type { Field } from '../core/types.ts';
-import { blocks, lightsOf, type Diorama, type Placed } from './diorama.ts';
+import { blocks, lightsOf, thrownBy, type Diorama, type Placed } from './diorama.ts';
 import { geometry, groundAt, has } from './models.ts';
 import { recipeFor } from './recipes/index.ts';
 
@@ -64,8 +64,7 @@ export function arena(art: Diorama, field: Field, seed: number): Arena {
   };
   const gone = new Set(art.props.filter(within));
   a.props = art.props.filter(p => !gone.has(p));
-  const off = (l: { x: number; z: number }, p: Placed) => Math.hypot(p.x - l.x, p.z - l.z);
-  a.lights = art.lights.filter(l => !art.props.length || !gone.has(art.props.reduce((best, p) => (off(l, p) < off(l, best) ? p : best))));
+  a.lights = art.lights.filter(l => !gone.has(thrownBy.get(l)!));
 
   const kind: Kind = tile.model.startsWith('lantern') ? 'lantern' : 'meadow';
   let state = ((seed + 4421) * 2654435761) >>> 0 || 1;
