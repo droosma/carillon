@@ -79,6 +79,38 @@ since the last success makes the next check easier. People who go down are carri
 
 Fights last four rounds, six at our own gate: one tactic a round, each person's job opening another one.
 
+## Symbols
+
+`src/core/symbols.ts`, drawn in `src/view/signs.ts`. A gate is a fixed point in space and time. Its address is written with an alphabet of **28 symbols**:
+seven shapes (arch, bowl, sail, wave, ring, echo, branch), and each shape plain, with a light, with a bar, or with two lights. A symbol is named that way, for
+example "sail with a bar". The number of a symbol gives both: the rest after division by 7 is the shape, the whole part is the mark.
+
+A call is **seven symbols**, in this order:
+
+| | name on the screen | what it says |
+|---|---|---|
+| 1 | Along | where the system is along the disc of the galaxy (in the Coda: how far past the rim) |
+| 2 | Across | where it is across the disc |
+| 3 | Height | how far above or below the disc |
+| 4 | Light | when it is: how old the light is that we see |
+| 5 | Drift | how far the star has moved since that light left |
+| 6 | Pace | how its clocks run against ours |
+| 7 | us | the sign of the gate that calls |
+
+The first six belong to the destination. They come from its place on the map and its own number (`look`), so they are the same from every gate, and every
+planet round one star shares them. No two systems share the first two. The computer has to find these six, and shows them one by one. The seventh is known:
+it is the gate we stand at. So the last symbol of an address changes when a team calls from another gate. Two other gates may have the same sign. The
+distances, speeds and clock differences that the screens show beside a symbol are there to read: no rule uses them.
+
+Three symbols mean something by themselves and are never used in any other way. All three are arches:
+
+- the **plain arch** is our own gate;
+- the **arch with a bar** is the first gate of the Coda;
+- the **arch with two lights** is the other galaxy. A call from one galaxy to the other has it as an extra symbol before the last one, so eight in all.
+
+Every symbol has a bell of its own, from the deepest (ours) upwards on a scale of five notes. A call is played as one stroke per symbol, with a longer
+pause before the last. So an address can be read, and it can be heard.
+
 ## Addresses
 
 `src/core/address.ts`. A gate we can hear but have no address for is a **signal**. The address computer turns Research into an address: 5 one step
@@ -91,6 +123,48 @@ An address is never found at the press of a button: the computer works on it eve
 is left stands beside the signal. Only a complete address blows the rest of the fog away.
 
 A gate goes **straight** to any address. The map shows that: one arc of light from Earth to every system we have an address for, high over everything in between, and no lines between neighbours. Distance only matters for the price of an address and of a mission.
+
+## From gate to gate
+
+`onward`, `goOn` and `settle` in `src/core/field.ts`, `connects` in `src/core/map.ts`, the screen in `src/ui/onward.tsx`. A team does not have to come home
+after one mission. It can stand at the gate there and call the next one.
+
+**When the choice comes.** After the last encounter, or when the player calls them back between two encounters, the team is at the gate if all of this is
+true. If not, they go home. A choice in a scene that sends the team home does so at once, without this.
+
+- It is the second mission of the game or later (`trip.onFrom`). Every gate they go on to counts as a mission too.
+- Nobody is down, and they were not driven back.
+- At least one other gate can be taken now, as a Quiet mission.
+
+**Where they can go.** Every planet in that galaxy that we have an address for and that still has something to find, or something waiting. That includes the
+other planets round the same star, under the usual rule for them: a team has been in the system, or the story or a rescue calls. There are no lines
+between neighbours. The one limit is the galaxy (`connects`):
+
+| from | reaches |
+|---|---|
+| any gate of our galaxy | every gate of our galaxy |
+| our own gate at Carillon | also the first gate of the Coda |
+| the first gate of the Coda | also our own gate, and every gate of the Coda |
+| any other gate of the Coda | every gate of the Coda |
+
+So our gate cannot send a team to the other systems of the Coda. They go to the first gate, and go on from there. **Home** is not in this list: it is
+always on offer at the gate, from every system. The words on the screen in the Coda say that a call reaches home only from its first gate, but the button
+works at every gate.
+
+**What happens at each stop**, before the choice (`settle`, once for every stop): new addresses and a new system on the map, Mandate for a new system,
+a great gate counted, experience for the team, and one mission less left to find on that planet. An address found here can be used at once.
+
+**What it costs.** Going on uses no gate window of the base. It does cost:
+
+- **Supply**: the distance in hexagons from the gate where they stand (at most 7, and nothing round the same star), one for each person, and the extra of
+  the approach (0, 1 or 3). Bonuses can change it. It is paid from what the team carries first, then from the stores at home.
+- **Strain**: `strain.trip` + `trip.onStrain`, so 2 for each person, before anything that changes strain. Coming home costs the usual 1 on top. The limit is 5:
+  one person on 4 or 5 keeps the whole team from going on.
+- **Echo**, as for any activation of that approach.
+- **Time**: the situations of all stops are counted, and go by at home when the team is back.
+
+The approach is chosen again at each gate. The kits stay the same. Wounds stay. What the team carries grows with every stop, and it is only theirs when
+they are home: if they are driven back or run, part of it is left behind.
 
 ## The Coda
 
