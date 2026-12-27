@@ -1,8 +1,10 @@
 // What the screens say about the call blade: in the planner, in the word list and on the research screen.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
+import { SCENES } from '../src/content/index.ts';
 import { bladeOut, breakBlade } from '../src/core/blade.ts';
 import { survey } from '../src/core/map.ts';
+import type { Card } from '../src/core/types.ts';
 import { Addresses } from '../src/ui/address.tsx';
 import { openWorld, SystemPanel } from '../src/ui/map.tsx';
 import { groups, lookUp } from '../src/ui/menu.tsx';
@@ -32,6 +34,15 @@ describe('the planner', () => {
   });
   it('says nothing about a whole blade', () => { expect(warning(planner())).toEqual([]); });
   it('says nothing on another planet of the same system', () => { breakBlade(game(), game().worlds[near], 0); expect(bladeOut(game(), game().worlds[near], 1)).toBe(false); const panel = planner(1); expect(send(panel)).toBeDefined(); expect(warning(panel)).toEqual([]); });
+});
+const inPanel = (panel: unknown): string[] => paragraphs(panel).filter(t => t.includes('before they are back'));
+const lateAtButton = (panel: unknown): string[] => paragraphs(nodes(panel).find(n => n.props.class === 'launch')).filter(t => t.includes('before they are back') || t.includes('call blade'));
+const expiring = (): void => { game().cards.push({ id: 1, scene: Object.keys(SCENES)[0], world: near, planet: 0, born: 0, until: 1 } as Card); };
+describe('the warning about what runs out', () => {
+  const EXPIRES = () => `"${Object.values(SCENES)[0].title}" expires before they are back.`;
+  it('stands with the button that sends the team', () => { expiring(); const panel = planner(); expect(lateAtButton(panel)).toEqual([EXPIRES()]); expect(inPanel(panel)).toEqual([EXPIRES()]); });
+  it('is not there when nothing runs out', () => { game().cards = []; game().threads = []; expect(inPanel(planner())).toEqual([]); });
+  it('comes first when the blade is broken as well', () => { expiring(); breakBlade(game(), game().worlds[near], 0); expect(lateAtButton(planner())).toEqual([EXPIRES(), expect.stringContaining('call blade')]); });
 });
 describe('the word list', () => {
   it('has the call blade beside the gate, and finds it under other words', () => {
