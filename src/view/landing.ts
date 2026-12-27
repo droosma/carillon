@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { BiomeId, LandId } from '../core/ids.ts';
 import type { Field } from '../core/types.ts';
-import { arena } from './arena.ts';
+import { arena, type Arena } from './arena.ts';
 import { compose, EDGE, hexDist, type Diorama, type Placed } from './diorama.ts';
 import { homeTile } from './home.ts';
 import { Lamps } from './lamps.ts';
@@ -48,6 +48,7 @@ export interface Site {
   art: Diorama;
   water: Water;
   /** Kept free of trees and stones while people stand there. */ clear: Circle[];
+  /** The field, when a battle is fought here. */ arena?: Arena;
 }
 interface Piece {
   plot: Plot;
@@ -191,7 +192,8 @@ export class Landing {
       (mesh.material as THREE.Material).dispose();
     }
     const grown = g.home ? homeTile() : compose({ biome: g.biome, seed: g.look, marks: g.marks }),
-      art = g.field ? { ...grown, ...this.cleared(grown, g.field, g.look) } : grown,
+      field = g.field && arena(grown, g.field, g.look),
+      art = field ? { ...grown, props: field.props, blade: field.blade, lights: field.lights } : grown,
       water = new Water(),
       a = art.gate;
     if (g.mute && art.blade) art.blade = { ...art.blade, model: 'call_blade_out' };
@@ -205,7 +207,7 @@ export class Landing {
     this.call(0);
     this.hang(water.mesh, a.model);
     const clear = this.site?.ground.look === g.look && this.site.ground.biome === g.biome ? this.site.clear : [];
-    this.site = { ground: g, at: new THREE.Vector3(), art, water, clear };
+    this.site = { ground: g, at: new THREE.Vector3(), art, water, clear, arena: field };
     this.pieces = g.plots.map((plot, i) => {
       const [x, z] = plotAt(plot.q, plot.r),
         at = wrap(x, z);
@@ -236,10 +238,6 @@ export class Landing {
     const high = a.y + OPENING.y * a.s;
     sky.uGate.value.set(a.x, high, a.z, g.silent ? 0 : 1);
     sky.uGateWay.value.set(Math.sin(a.ry), 0, Math.cos(a.ry));
-  }
-  private cleared(art: Diorama, field: Field, seed: number): Pick<Diorama, 'props' | 'blade' | 'lights'> {
-    const { props, blade, lights } = arena(art, field, seed);
-    return { props, blade, lights };
   }
   private hang(water: THREE.Object3D, model: string): void {
     for (const b of this.blades.children) (b as THREE.Sprite).material.dispose();
@@ -426,15 +424,16 @@ export class Landing {
         return;
       }
       // what stands on a field of battle is cover: none of it may be left out
-      const cover = n === 0 && !!s.ground.field;
+      const field = n === 0 ? s.arena : undefined;
       art.props.forEach((p, i) => {
         if (!has(p.model)) return;
-        if ((this.lean && !cover && p.s <= 0.9 && i % 2) || (s.ground.home && OURS_AT_HOME.has(p.model))) return;
-        if (!cover && !marks.has(p.model) && s.clear.length) {
+        if ((this.lean && !field && p.s <= 0.9 && i % 2) || (s.ground.home && OURS_AT_HOME.has(p.model))) return;
+        if (!field?.cover.has(p) && !marks.has(p.model) && s.clear.length) {
           at.set(p.x, p.y, p.z).applyMatrix4(piece.at);
           const w = this.reach(p) * 0.8,
             top = at.y + this.tall(p);
-          if (s.clear.some(([x, z, r, above = -9]) => top > above && Math.hypot(at.x - x, at.z - z) < r + w)) return;
+          // beside a field only what stands in the way of the picture goes: a circle with a height
+          if (s.clear.some(([x, z, r, above]) => (!field || above !== undefined) && top > (above ?? -9) && Math.hypot(at.x - x, at.z - z) < r + w)) return;
         }
         put(p, piece.at, 0);
       });
