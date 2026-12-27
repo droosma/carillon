@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { startRaid } from '../src/core/week.ts';
+import { act, begin, ui } from '../src/ui/session.ts';
+import { loadRest, openTheatre, sync, theatre } from '../src/ui/stage.ts';
 import { Company } from '../src/view/company.ts';
 import { Cutaway } from '../src/view/cutaway.ts';
 import { ChamberFloor } from '../src/view/floor.ts';
@@ -22,6 +25,24 @@ vi.mock('../src/view/figures.ts', async original => {
   }
   return { ...await original<object>(), Piece, person: () => null, creature: () => null, modelsFor: (who: string) => (who ? [who] : []), roomOf: () => 0.255 };
 });
+
+vi.mock('../src/view/theatre.ts', () => ({
+  Theatre: class {
+    film = {};
+    place = 'station';
+    company = { clear(): void {} };
+    siege = {};
+    map = { hub: -1, update(): void {} };
+    station = { set(): void {} };
+    async load(): Promise<void> {}
+    async more(): Promise<void> {}
+    use(): void {}
+    start(): void {}
+    far(): void {}
+    choose(): void {}
+    toChamber(): void {}
+  },
+}));
 
 const run = (base: Cutaway, seconds: number): void => { for (let t = 0; t < seconds; t += 0.05) base.tick(0.05); };
 
@@ -65,5 +86,32 @@ describe('the gate in the base', () => {
     close(company);
     run(base, 0.5);
     expect(base.water.shine.value).toBe(0);
+  });
+});
+
+describe('the gate in the base during an attack', () => {
+  it('is open from the muster until the clash is over, even with attackers still standing', async () => {
+    const { base, company } = chamber();
+    await openTheatre({} as HTMLCanvasElement, () => {});
+    await loadRest(() => {});
+    Object.assign(theatre, { siege: company });
+    const s = begin('standard', true, 7);
+    s.queue = [];
+    startRaid(s, 'bailiffs');
+    ui.stage = 'game';
+    ui.guard = [...s.raid!.defenders];
+    const shine = (): number => { sync(); run(base, 0.5); return base.water.shine.value; };
+
+    expect(s.raid!.step).toBe('muster');
+    expect(shine()).toBe(1);
+
+    expect(act({ do: 'muster', team: ui.guard }).ok).toBe(true);
+    expect(s.raid!.clash!.over).toBeFalsy();
+    expect(shine()).toBe(1);
+
+    s.raid!.clash!.over = 'lost';
+    expect(s.raid!.clash!.resolve).toBeGreaterThan(0);
+    expect(shine()).toBe(0);
+    expect(shine()).toBe(0);
   });
 });
