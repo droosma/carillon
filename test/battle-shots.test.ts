@@ -68,6 +68,16 @@ describe('the odds of a shot', () => {
     expect(lines(shot(s))['They keep their heads down']).toBe(-BAL.battle.duck);
     expect(shot(s).odds.chance).toBeLessThan(open);
   });
+  it('keeps full cover, distance and heads down apart, past the cap on help and hindrance', () => {
+    const at = (kind: 1 | 2, ducked = false, far = false): number => {
+      const s = set(); put(s, 0, 0, kind); battle(s).who[0].at = far ? hexAt(2, 2) : hexAt(2, 1); crew(s, me(s)).skill.force = 6;
+      if (ducked) fighter(s, 'foe1').ducked = true;
+      return shot(s).odds.chance;
+    };
+    expect(at(1) - at(2)).toBe(BAL.battle.full - BAL.battle.half);
+    expect(at(1) - at(1, true)).toBe(BAL.battle.duck);
+    expect(at(1) - at(1, false, true)).toBe(BAL.battle.far);
+  });
   it('adds up to the chance that is rolled', () => {
     const s = set(); crew(s, me(s)).skill.force = 6; const o = shot(s).odds;
     expect(o.chance).toBe(o.parts.reduce((n, p) => n + p.v, 0));
@@ -141,6 +151,14 @@ describe('a shot', () => {
     expect(xp).toBeGreaterThan(crew(from, me(from)).xp);
     act(s, { a: 'end' }); expect(act(s, { a: 'shoot', who: me(s), at: 'foe1' }).ok).toBe(true);
     expect(crew(s, me(s)).xp).toBe(xp);
+  });
+});
+
+describe('the turn of a side', () => {
+  it('brings every head up again, on both sides', () => {
+    const s = set(); fighter(s, 'foe1').ducked = true; fighter(s, me(s)).ducked = true;
+    expect(act(s, { a: 'end' }).ok).toBe(true);
+    expect(fighter(s, 'foe1').ducked).toBeUndefined(); expect(fighter(s, me(s)).ducked).toBeUndefined();
   });
 });
 

@@ -25,15 +25,15 @@ export function aim(s: GameState, who: string, at: string, from?: number): Aim |
   const place = from ?? p.at; if (from !== undefined && (!HEXES[from] || b.field.kind[from] !== 0)) return { why: 'Nobody can stand there.' };
   if (!sees(b.field, place, t.at)) return { why: 'Something tall is in the way.' };
 
-  const B = BAL.battle, behind = cover(b.field, t.at, place), far = steps(place, t.at), also: Part[] = [{ label: 'A shot across open ground', v: B.shot }];
-  if (behind) also.push(behind === 1 ? { label: 'They have half cover', v: -B.half } : { label: 'They have full cover', v: -B.full });
-  else also.push({ label: 'They stand in the open', v: B.bare });
-  if (far > B.near) also.push({ label: `${far} hexagons away`, v: -B.far * (far - B.near) });
-  if (t.ducked) also.push({ label: 'They keep their heads down', v: -B.duck });
+  const B = BAL.battle, behind = cover(b.field, t.at, place), far = steps(place, t.at), ground: Part[] = [{ label: 'A shot across open ground', v: B.shot }];
+  if (behind) ground.push(behind === 1 ? { label: 'They have half cover', v: -B.half } : { label: 'They have full cover', v: -B.full });
+  else ground.push({ label: 'They stand in the open', v: B.bare });
+  if (far > B.near) ground.push({ label: `${far} hexagons away`, v: -B.far * (far - B.near) });
+  if (t.ducked) ground.push({ label: 'They keep their heads down', v: -B.duck });
 
   const st = stageOf(s), shooter = byId(s, p.id)!, team = able(st.team).filter(m => !b.who.find(q => q.id === m.id)?.out);
   const tags: Tag[] = ['combat', ...FOES[c.foe].tags.filter(k => k !== 'combat')];
-  const odds = oddsWith(s, team, { skill: 'force', diff: c.strength, tags }, { par: parOf(s, st), pip: st.pip, kits: st.kits, approach: st.approach, lessons: s.lessons, also }, shooter, common(s));
+  const odds = oddsWith(s, team, { skill: 'force', diff: c.strength, tags }, { par: parOf(s, st), pip: st.pip, kits: st.kits, approach: st.approach, lessons: s.lessons, ground }, shooter, common(s));
   return { odds, cover: behind, far, damage: [...DAMAGE] };
 }
 
