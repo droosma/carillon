@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FOES, TACTICS } from '../src/content/foes.ts';
 import { autoChance, sensibleTactic } from '../src/core/battle/auto.ts';
+import { BLADE_BROKEN } from '../src/core/battle/gate.ts';
 import { newClash } from '../src/core/clash.ts';
 import { stageOf, teamOf } from '../src/core/field.ts';
 import { newGame, run } from '../src/core/game.ts';
@@ -52,6 +53,17 @@ function reallyWon(from: GameState): number {
   for (let seed = 1; seed <= 300; seed++) if (won(auto({ ...structuredClone(from), rng: seed * 977 }))) n++;
   return n / 3;
 }
+
+function through(from: GameState, ...gone: number[]): GameState {
+  for (const i of gone) { const p = clash(from).battle!.who.find(q => q.id === from.field!.team[i])!; p.out = 'left'; p.actions = 0; }
+  return from;
+}
+const person = (s: GameState, i: number) => teamOf(s)[i];
+function named(s: GameState, i: number): boolean {
+  const last = clash(s).last!, p = person(s, i), said = [last.text, ...last.changes.map(c => c.text), ...last.lines!.map(line => fill(line, { lead: byLead(s) }))].join(' ');
+  return last.lead === p.id || new RegExp(`\\b${p.short}\\b`).test(said);
+}
+const byLead = (s: GameState) => teamOf(s).find(p => p.id === clash(s).last!.lead)!;
 
 describe('the chance shown before auto resolve', () => {
   it('is within 8 of what is really won, for each of 40 fights of a campaign', () => {
@@ -192,4 +204,81 @@ describe('auto resolve', () => {
     expect(autos).toBe(bots);
     expect(Math.abs(autos / (3 * fights.length) - said / fights.length)).toBeLessThanOrEqual(6);
   }, CAMPAIGN_LIMIT * 3);
+});
+
+describe('auto resolve with somebody through the gate', () => {
+  it('never wounds, shakes or names the one who is through', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const gone = seed % 3, from = through(halfway(seed), gone), s = auto(from);
+      expect(clash(s).over).not.toBe('');
+      expect(person(s, gone)).toEqual(person(from, gone));
+      expect(named(s, gone), clash(s).last!.text).toBe(false);
+    }
+  });
+
+  it('does not touch somebody who was carried through', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const from = through(halfway(seed), 1); person(from, 1).hp = 0;
+      const s = auto(from);
+      expect(person(s, 1)).toEqual(person(from, 1));
+      expect(named(s, 1)).toBe(false);
+    }
+  });
+
+  it('shows the chance of the two who are left', () => {
+    let all = 0, two = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const from = through(halfway(seed), 0), shown = autoChance(from);
+      expect(Math.abs(shown - reallyWon(from))).toBeLessThanOrEqual(8);
+      all += autoChance(halfway(seed)); two += shown;
+    }
+    expect(two).toBeLessThan(all);
+  });
+
+  it('ends with one person left, and names nobody else', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const from = through(halfway(seed), 0, 1), s = auto(from);
+      expect(clash(s).over).not.toBe('');
+      expect(clash(s).last!.lead).toBe(person(s, 2).id);
+      for (const i of [0, 1]) { expect(person(s, i)).toEqual(person(from, i)); expect(named(s, i)).toBe(false); }
+    }
+  });
+
+  it('is fled, and not lost, when the one who is left goes down, and the others get home past a broken blade', () => {
+    let fell = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const from = through(halfway(seed), 0, 1); person(from, 2).hp = 1;
+      const s = auto(from);
+      expect(clash(s).over).not.toBe('lost');
+      if (person(s, 2).hp > 0) continue;
+      fell++;
+      expect(clash(s).over).toBe('fled');
+      expect(s.field!.down).toHaveProperty(person(s, 2).id);
+      expect(s.field!.haul.res.supply).toBe(15);
+      expect(run(s, { do: 'field_next' })).toEqual({ ok: true });
+      expect(s.field!.step).not.toBe('shut');
+    }
+    expect(fell).toBeGreaterThan(0);
+  });
+
+  it('says once that the blade broke before', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const from = halfway(seed); clash(from).blade = clash(from).battle!.blade = 0;
+      const s = auto(from);
+      expect(clash(s).last!.changes.filter(c => c.text === BLADE_BROKEN)).toHaveLength(1);
+      expect(clash(s).last!.changes.filter(c => c.kind === 'blade')).toHaveLength(1);
+    }
+  });
+
+  it('is as before when nobody is through', () => {
+    for (let seed = 1; seed <= 50; seed++) {
+      const from = halfway(seed), quickly = structuredClone(from); delete clash(quickly).battle; clash(quickly).rounds = 3;
+      const a = auto(from), b = byHand(quickly).s;
+      expect(clash(a).over).toBe(clash(b).over);
+      expect(a.field).toEqual({ ...b.field!, clash: clash(a) });
+      expect(teamOf(a)).toEqual(teamOf(b));
+      expect(a.res).toEqual(b.res);
+      expect(a.rng).toBe(b.rng);
+    }
+  });
 });

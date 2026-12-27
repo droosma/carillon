@@ -1,9 +1,10 @@
 import { BAL } from '../../content/balance.ts';
 import { closing, fight, tacticViews } from '../clash.ts';
-import { fieldFight, stageOf } from '../field.ts';
+import { fieldFight, stageOf, teamOf } from '../field.ts';
 import { carried } from '../mods.ts';
 import { able, byId } from '../people.ts';
 import { fill } from '../text.ts';
+import { BLADE_BROKEN } from './gate.ts';
 import type { Stage } from '../scene.ts';
 import type { Change, Clash, Crew, GameState, Reply, TacticId } from '../types.ts';
 
@@ -29,9 +30,12 @@ function quick(c: Clash): Clash {
   return { ...rest, rounds: c.round - 1 + left };
 }
 
+/** Who still fights: nobody who is through the gate. */
+const stillThere = (s: GameState, c: Clash): Crew[] => teamOf(s).filter(p => !c.battle?.who.some(f => f.id === p.id && f.out === 'left'));
+
 export function autoChance(s: GameState): number {
   const begun = s.field?.clash; if (!begun || begun.over) return 0;
-  const c = quick(begun), st = stageOf(s), extra = carried(s.field!.kits, s.field!.approach), dice = { rng: (s.rng ^ OTHER_DICE) | 0 }; let won = 0;
+  const c = quick(begun), st = { ...stageOf(s), team: stillThere(s, begun) }, extra = carried(s.field!.kits, s.field!.approach), dice = { rng: (s.rng ^ OTHER_DICE) | 0 }; let won = 0;
   for (let i = 0; i < TRIES; i++) {
     const game: GameState = { ...s, rng: dice.rng, stats: { ...s.stats } }, clash: Clash = { ...c, used: [...c.used] };
     const team = st.team.map(p => ({ ...p, skill: { ...p.skill }, choose: [...p.choose] })), stage = { ...st, team };
@@ -65,20 +69,21 @@ function added(changes: Change[]): Change[] {
   return [...out.values()];
 }
 
-function report(s: GameState, c: Clash, rounds: Round[]): Round {
+function report(s: GameState, c: Clash, rounds: Round[], /** What was so before the first of these rounds. */ before: Change[]): Round {
   const end = closing(c), last = rounds.at(-1)!;
   const said = new Map(told(rounds).map(r => [fill(r.lines![0], { lead: byId(s, r.lead)! }), r]));
   const spoken = [...said.values()].filter(r => r.lead === last.lead || !/\{lead\b/i.test(r.lines![0])).map(r => r.lines![0]);
-  return { lead: last.lead, text: [...said.keys(), ...(end ? [end] : [])].join(' '), lines: [...spoken, ...(end ? [end] : [])], who: { lead: last.lead }, changes: added(rounds.flatMap(r => r.changes)) };
+  return { lead: last.lead, text: [...said.keys(), ...(end ? [end] : [])].join(' '), lines: [...spoken, ...(end ? [end] : [])], who: { lead: last.lead }, changes: added([...before, ...rounds.flatMap(r => r.changes)]) };
 }
 
 export function autoResolve(s: GameState): Reply {
   const f = s.field, begun = f?.clash; if (!f || !begun || f.step !== 'clash' || begun.over) return { ok: false, why: 'There is no fight.' };
-  const c = quick(begun), rounds: Round[] = []; f.clash = c;
+  const there = stillThere(s, begun), c = quick(begun), rounds: Round[] = []; f.clash = c;
+  const broken: Change[] = begun.battle?.blade === 0 ? [{ text: BLADE_BROKEN, tone: 'bad', kind: 'blade' }] : [];
   while (!c.over) {
-    const r = fieldFight(s, sensibleTactic(s, c, stageOf(s))); if (!r.ok) throw new Error(r.why);
+    const r = fieldFight(s, sensibleTactic(s, c, { ...stageOf(s), team: there }), undefined, there); if (!r.ok) throw new Error(r.why);
     rounds.push(c.last!);
   }
-  c.last = report(s, c, rounds);
+  c.last = report(s, c, rounds, broken);
   return { ok: true };
 }
