@@ -74,6 +74,44 @@ describe('the grid on the ground of a battle', () => {
     expect([walk.visible, sight.visible]).toEqual([false, false]);
   });
 
+  const open = (...high: number[]): Field => ({ kind: HEXES.map((_, i) => (high.includes(i) ? 2 : 0)), blade: field.blade });
+  const sightOf = (from: number, to: number, clear: boolean, ...high: number[]) => {
+    const g = new Grid(at(false), open(...high)), [, , , sight] = parts(g);
+    g.line(from, to, clear);
+    const position = sight.geometry.getAttribute('position'), stroke = sight.geometry.getAttribute('aStroke');
+    const vertices = Array.from({ length: position.count }, (_, i) => i), cross = vertices.slice(-12);
+    const mean = (read: (i: number) => number) => cross.reduce((sum, i) => sum + read(i), 0) / cross.length;
+    return {
+      dashed: vertices.filter(i => stroke.getZ(i) === 1).length, count: position.count,
+      end: { x: mean(i => position.getX(i)), z: mean(i => position.getZ(i)) },
+    };
+  };
+  const expectAt = (p: { x: number; z: number }, hex: number) => {
+    expect(p.x).toBeCloseTo(at(false)[hex].x, 6);
+    expect(p.z).toBeCloseTo(at(false)[hex].z, 6);
+  };
+
+  it('draws a free line of sight whole, with its mark at the far end', () => {
+    const from = hexAt(0, 3), to = hexAt(0, -3), free = sightOf(from, to, true), blocked = sightOf(from, to, false, hexAt(0, 1));
+    expect(free.dashed).toBe(0);
+    expect(blocked.dashed).toBe(6);
+    expect(free.count).not.toBe(blocked.count);
+  });
+
+  it('puts the cross on the nearest tall hexagon that stands on the line', () => {
+    const from = hexAt(0, 3), to = hexAt(0, -3), near = hexAt(0, 1), far = hexAt(0, -1);
+    expectAt(sightOf(from, to, false, far).end, far);
+    expectAt(sightOf(from, to, false, near, far).end, near);
+    expectAt(sightOf(to, from, false, near, far).end, far);
+  });
+
+  it('puts the cross where the second side of an edge closes, not at the first', () => {
+    const from = hexAt(0, 4), to = hexAt(2, 0), left = hexAt(0, 3), right = hexAt(2, 1);
+    const { end } = sightOf(from, to, false, left, right);
+    expect(end.x).toBeCloseTo(at(false)[from].x, 6);
+    expect(end.z).toBeCloseTo((at(false)[from].z + 3 * at(false)[to].z) / 4, 6);
+  });
+
   it('stands still in calm mode', () => {
     const g = new Grid(at(false), field), [hexes] = parts(g), time = (hexes.material as THREE.ShaderMaterial).uniforms.uTime;
     g.tick(0.5);

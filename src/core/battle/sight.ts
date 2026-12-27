@@ -14,19 +14,22 @@ function hexUnder(x: number, y: number): number {
   return hexAt(a, b);
 }
 
-export function sees(f: Field, a: number, b: number): boolean {
-  if (a > b) return sees(f, b, a);
-  const n = steps(a, b), [ax, ay] = middle(a), [bx, by] = middle(b);
+/** How far from a to b the view is lost, as a part of the way. 1 when a sees b: one free side of the line is enough. */
+export function sightTo(f: Field, a: number, b: number): number {
+  const n = steps(a, b), back = a > b, [ax, ay] = middle(back ? b : a), [bx, by] = middle(back ? a : b);
   const dx = bx - ax, dy = by - ay, long = Math.hypot(dx, dy);
-  const free = (side: number): boolean => {
+  const first = (side: number): number => {
     for (let k = 1; k < n; k++) {
-      const i = hexUnder(ax + dx * k / n - side * HAIR * dy / long, ay + dy * k / n + side * HAIR * dx / long);
-      if (f.kind[i] === 2) return false;
+      const t = (back ? n - k : k) / n;
+      const i = hexUnder(ax + dx * t - side * HAIR * dy / long, ay + dy * t + side * HAIR * dx / long);
+      if (f.kind[i] === 2) return k / n;
     }
-    return true;
+    return 1;
   };
-  return free(1) || free(-1);
+  return Math.max(first(1), first(-1));
 }
+
+export const sees = (f: Field, a: number, b: number): boolean => sightTo(f, a, b) === 1;
 
 function facing(who: number, from: number): number[] {
   const [x, y] = middle(who), [fx, fy] = middle(from), dx = fx - x, dy = fy - y;

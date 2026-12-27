@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { hexAt, next, steps } from '../core/battle/field.ts';
+import { hexAt, next } from '../core/battle/field.ts';
+import { sightTo } from '../core/battle/sight.ts';
 import type { Field } from '../core/types.ts';
 import type { Arena } from './arena.ts';
 import { shared } from './surface.ts';
@@ -198,24 +199,13 @@ export class Grid {
       s.bar(a, b, wide, 0, 0);
       mark(b, [[-1, 0], [0, -1], [0, -1], [1, 0], [1, 0], [0, 1], [0, 1], [-1, 0]]);
     } else {
-      const stop = this.stops(from, to), at = part(stop);
+      const lost = sightTo(this.field, from, to), at = part(lost < 1 ? lost : 0.5);
       const along = s.bar(a, at, wide, 0, 0);
       s.bar(at, b, wide * 0.7, along, 1);
       mark(at, [[-1, -1], [1, 1], [-1, 1], [1, -1]]);
     }
     (this.sight.material.uniforms.uColor.value as THREE.Color).copy(clear ? AMBER : RED);
     s.write(this.sight.geometry);
-  }
-
-  private stops(from: number, to: number): number {
-    const a = this.at[from], b = this.at[to], dx = b.x - a.x, dz = b.z - a.z, long = dx * dx + dz * dz;
-    let first = 1;
-    this.field.kind.forEach((kind, i) => {
-      if (kind !== 2 || i === from || i === to || steps(from, i) > steps(from, to)) return;
-      const t = ((this.at[i].x - a.x) * dx + (this.at[i].z - a.z) * dz) / long;
-      if (t > 0 && t < first && Math.hypot(a.x + dx * t - this.at[i].x, a.z + dz * t - this.at[i].z) <= this.wide * 0.51) first = t;
-    });
-    return first < 1 ? first : 0.5;
   }
 
   tick(dt: number): void {
