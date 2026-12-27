@@ -6,6 +6,7 @@ import { Deeds, type Cast, type Noise } from './deeds.ts';
 import { Effects } from './effects.ts';
 import { away, creature, doorOf, faceTo, person, Piece, roomOf, SHOULDER, through, type Someone } from './figures.ts';
 import type { Floor } from './floor.ts';
+import { hang, sling, unsling } from './slung.ts';
 
 type Side = 'ours' | 'theirs';
 export interface Place { id: string; side: Side; hex: number; model: Someone | string; down?: boolean; ducked?: boolean; /** Who is over their shoulder. */ carries?: string }
@@ -22,8 +23,6 @@ interface Member {
   held?: boolean;
 }
 
-/** How high somebody hangs who is carried, for somebody of height 1. */
-const OVER = 0.83;
 const SPARK = '#ffd9a0';
 const DONE = Promise.resolve();
 
@@ -64,7 +63,7 @@ export class Squad implements Cast {
     }
     for (const w of who) {
       const m = this.members.get(w.id)!, c = w.carries ? this.members.get(w.carries) : undefined; if (!c) continue;
-      m.carries = c; c.carriedBy = m; c.held = true; this.hang(m);
+      m.carries = c; c.carriedBy = m; this.shoulder(m, c);
     }
     this.faceAll(true);
   }
@@ -124,7 +123,7 @@ export class Squad implements Cast {
     const m = this.up(id), w = this.members.get(whom); if (!m || !w || m === w || m.carries || w.carriedBy) return DONE;
     if (!w.piece.down) void this.fall(whom);
     m.carries = w; w.carriedBy = m;
-    const take = (): void => { if (w.carriedBy === m) { w.hex = m.hex; w.piece.look(null); w.held = true; this.hang(m); } };
+    const take = (): void => { if (w.carriedBy === m) { w.hex = m.hex; w.piece.look(null); this.shoulder(m, w); } };
     if (this.calm) { take(); return DONE; }
     return this.deed(m, 0.9, w.piece.root.position, () => { m.piece.act('fix', 0.2); this.later(600, take); });
   }
@@ -134,7 +133,7 @@ export class Squad implements Cast {
     const m = this.members.get(id), w = m?.carries; if (!m || !w) return;
     m.carries = w.carriedBy = undefined;
     if (!w.held) return;
-    w.held = false; w.hex = m.hex;
+    w.held = false; w.hex = m.hex; unsling(m.piece, w.piece);
     const { position, rotation } = m.piece.root, side = m.piece.size * 0.35, p = position.clone();
     p.x += Math.cos(rotation.y) * side; p.z -= Math.sin(rotation.y) * side; p.y = this.floor.height(p.x, p.z);
     w.piece.root.children[0].position.set(0, 0, 0); w.piece.put(p, rotation.y + Math.PI / 2);
@@ -260,18 +259,13 @@ export class Squad implements Cast {
       if (at) p.put(here.clone(), way);
     }
   }
-  /** The one who is carried lies across the shoulder of the one who carries. */
-  private hang(m: Member): void {
-    const w = m.carries; if (!w?.held) return;
-    const { root } = w.piece, body = root.children[0], hips = w.piece.actor.bones.find(b => b.name === 'pelvis');
-    root.position.copy(m.piece.root.position); root.rotation.y = m.piece.root.rotation.y + Math.PI / 2;
-    const middle = hips ? root.worldToLocal(hips.getWorldPosition(new THREE.Vector3())).sub(body.position) : new THREE.Vector3();
-    body.position.set(-middle.x, m.piece.size * OVER - middle.y, -middle.z);
-  }
+  private shoulder(m: Member, w: Member): void { w.held = true; sling(m.piece, w.piece, () => this.calm); this.hang(m); }
+  private hang(m: Member): void { if (m.carries?.held) hang(m.piece, m.carries.piece); }
   private remove(m: Member): void {
     const { id } = m.piece;
     if (m.carries) this.remove(m.carries);
-    if (m.carriedBy) m.carriedBy.carries = undefined;
+    const by = m.carriedBy;
+    if (by) { by.carries = undefined; if (m.held) unsling(by.piece, m.piece); }
     m.piece.release(); this.root.remove(m.piece.root); this.members.delete(id);
   }
 }

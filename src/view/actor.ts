@@ -66,7 +66,7 @@ export class Actor {
     }
     // a movement of the whole body is over once the next one covers it completely
     const full = this.layers.filter(l => !l.over), cover = full.findLastIndex(l => l.w >= 1); this.layers = this.layers.filter(l => (l.over ? l.w > 0 || l.to > 0 : full.indexOf(l) >= cover));
-    this.pose(); this.watch(dt); this.express(dt); for (const f of after) f();
+    this.pose(); this.watch(dt); this.mould?.(); this.express(dt); for (const f of after) f();
   }
   private pose(): void {
     const q = this.now, a = Q(), b = Q(); let first = true; this.hip.set(0, 0, 0);
@@ -98,6 +98,7 @@ export class Actor {
     const say = this.talking ? Math.max(0, Math.sin(this.clock * 13.1) * 0.5 + Math.sin(this.clock * 21.7 + 1) * 0.35 + Math.sin(this.clock * 5.3) * 0.4 + 0.12) : 0; this.voice += (say - this.voice) * (1 - Math.exp(-dt * 24));
     this.face.value.set(this.glance.x, this.glance.y, this.eyes ?? Math.sin(Math.min(1, this.blink) * Math.PI), this.voice);
   }
+  /** A pose that is laid over everything else, every time, after the movements. */ mould: (() => void) | null = null;
   /** Keep the eyes shut (1) or open (0); null blinks as usual. */ eyes: number | null = null;
   dispose(): void { this.skeleton.dispose(); }
 }
