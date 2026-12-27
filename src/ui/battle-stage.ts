@@ -23,6 +23,7 @@ let shown: Battle | null = null;
 /** Where each of them stands in the picture, which is behind the rules while events are being shown. */
 const where = new Map<string, number>();
 let queue: Promise<void> = Promise.resolve();
+let waiting = 0, dropped = 0;
 
 /** Is a battle on the screen? */
 export const onField = (s: GameState): boolean => !!s.field?.clash?.battle;
@@ -75,6 +76,7 @@ function timing(list: BattleEvent[]): { wait: number; long: number }[] {
 /** Put one event into the picture. */
 function play(b: Battle, e: BattleEvent, long: number): void {
   const { squad } = theatre.battle!, look = (id: string): void => { const at = where.get(id); if (at !== undefined) theatre.follow(at); };
+  squad.calm = settings.calm;
   switch (e.e) {
     case 'move': { const end = e.path[e.path.length - 1]; where.set(e.who, end); theatre.follow(end); sound.step(); void squad.walk(e.who, e.path, long / 1000); return; }
     case 'shot': look(e.at); void squad.shoot(e.who, e.at, e.hurt > 0); return;
@@ -89,30 +91,33 @@ function play(b: Battle, e: BattleEvent, long: number): void {
 
 async function perform(s: GameState, b: Battle, list: BattleEvent[]): Promise<void> {
   const times = timing(list), gone = (): boolean => shown !== b;
+  let cut = false;
   try {
     for (let i = 0; i < list.length; i++) {
       const { wait, long } = times[i];
-      if (wait && (await pause(wait))) break;
+      if (wait && (cut = await pause(wait))) break;
       if (gone()) return;
       play(b, list[i], long);
-      if (long && (await pause(long))) break;
-      if (i === list.length - 1) { if (!gone()) { stances(b); mark(s, '', -1, null); } return; }
+      if (long && (cut = await pause(long))) break;
     }
+    if (gone()) return;
     // somebody is in a hurry: everything is where it belongs, at once
-    if (!gone() && list.length) setField(s);
+    if (cut) { dropped++; setField(s); }
+    else if (waiting === 1) { stances(b); mark(s, '', -1, null); }
   } catch (e) {
-    forgetField();
+    dropped++; forgetField();
     throw e;
   }
 }
 
 /** Show what happened, one after the other. The screen waits (`ui.busy`) until it is over; a click or a key makes the rest go by at once. */
-export function showEvents(s: GameState, list: BattleEvent[]): Promise<void> {
-  if (!onField(s)) return Promise.resolve();
+export async function showEvents(s: GameState, list: BattleEvent[]): Promise<void> {
+  if (!onField(s)) return;
   const b = s.field!.clash!.battle!;
-  if (!showingField(s)) { setField(s); return Promise.resolve(); }
-  return act1(() => {
-    const done = queue.then(() => perform(s, b, list));
+  if (!showingField(s)) { setField(s); return; }
+  await act1(() => {
+    const asked = dropped; waiting++;
+    const done = queue.then(() => (asked === dropped ? perform(s, b, list) : undefined)).finally(() => { waiting--; });
     queue = done.catch(() => {});
     return done;
   });

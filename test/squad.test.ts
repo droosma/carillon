@@ -56,6 +56,15 @@ describe('the people of a battle', () => {
     expect(off(s, 'a', FIVE[5])).toBeLessThan(1e-6);
     expect(done()).toBe(true);
   });
+  it.each([0.8, 5])('walks over five hexagons in the %s seconds it is given', async seconds => {
+    const s = squad([ours('a', FIVE[0])]), done = kept(s.walk('a', FIVE, seconds));
+    await run(s, seconds * 0.9);
+    expect(done()).toBe(false);
+    expect(off(s, 'a', FIVE[5])).toBeGreaterThan(0.01);
+    await run(s, seconds * 0.1 + 0.05);
+    expect(done()).toBe(true);
+    expect(off(s, 'a', FIVE[5])).toBeLessThan(1e-6);
+  });
   it('does not stand still at a corner', async () => {
     const s = squad([ours('a', FIVE[0])]), steps: number[] = [], done = kept(s.walk('a', FIVE)), last = where(s, 'a').clone();
     for (let i = 0; i < 900 && !done(); i++) {

@@ -11,13 +11,13 @@ import { act, begin, game, loadText, saveText, settings, ui } from '../src/ui/se
 import { forget, loadRest, openTheatre, skip, sync } from '../src/ui/stage.ts';
 
 const heard = vi.hoisted(() => {
-  const list: { what: string; args: any[]; at: number }[] = [], broken = new Set<string>();
+  const list: { what: string; args: any[]; at: number }[] = [], broken = new Set<string>(), given: Record<string, unknown> = {};
   const stand = (path: string, fixed: Record<string, unknown>): any => new Proxy(function () {}, {
     get: (_, key: string) => { const full = path ? `${path}.${key}` : key; return key === 'then' ? undefined : full in fixed ? fixed[full] : stand(full, fixed); },
-    set: () => true,
+    set: (_, key: string, value) => { given[path ? `${path}.${key}` : key] = value; return true; },
     apply: (_, __, args) => { if (broken.has(path)) throw new Error(`${path} is broken`); list.push({ what: path, args, at: Date.now() }); },
   });
-  return { list, stand, broken };
+  return { list, stand, broken, given };
 });
 vi.mock('../src/view/theatre.ts', () => ({ Theatre: function () { return heard.stand('', { place: 'world', 'company.walking': 0 }); } }));
 vi.mock('../src/audio/sound.ts', () => ({ sound: heard.stand('sound', {}) }));
@@ -122,6 +122,49 @@ describe('what happened', () => {
     } finally { settings.calm = false; }
     const [walk] = calls('battle.squad.walk'), [shot] = calls('battle.squad.shoot'), duck = calls('battle.squad.duck')[0];
     expect([shot.at - walk.at, duck.at - shot.at]).toEqual([0, 200]);
+  });
+
+  it('does not show again what a click has already put in place', async () => {
+    const { s, b } = led(), [a, c] = b.who;
+    const one = showEvents(s, [{ e: 'move', who: a.id, path: [a.at, a.at + 1] }]), two = showEvents(s, [{ e: 'move', who: c.id, path: [c.at, c.at + 1] }]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(skip()).toBe(true);
+    await ended(Promise.all([one, two]).then(() => {}));
+    expect(calls('battle.squad.walk').length).toBe(1);
+    expect(calls('battle.squad.place').length).toBe(1);
+    expect(ui.busy).toBe(false);
+    await ended(showEvents(s, [{ e: 'move', who: c.id, path: [c.at, c.at + 1] }]));
+    expect(calls('battle.squad.walk').length).toBe(2);
+  });
+
+  it('leaves cover and watch to the last of what waits to be shown', async () => {
+    const { s, b } = led(), [a, c] = b.who;
+    c.ducked = true;
+    const one = showEvents(s, [{ e: 'move', who: a.id, path: [a.at, a.at + 1] }]), two = showEvents(s, [{ e: 'duck', who: c.id }]);
+    await ended(Promise.all([one, two]).then(() => {}));
+    expect(calls('battle.grid.show').length).toBe(1);
+  });
+
+  it('takes calm mode as it is now, also when it was changed after the field was shown', async () => {
+    const { s, b } = led(), [a] = b.who, step = (): BattleEvent[] => [{ e: 'move', who: a.id, path: [a.at, a.at + 1] }];
+    expect(heard.given['battle.squad.calm']).toBe(false);
+    settings.calm = true;
+    try {
+      await ended(showEvents(s, step()));
+      expect(heard.given['battle.squad.calm']).toBe(true);
+      expect(last('battle.squad.walk')[2]).toBe(0);
+    } finally { settings.calm = false; }
+    await ended(showEvents(s, step()));
+    expect(heard.given['battle.squad.calm']).toBe(false);
+    expect(last('battle.squad.walk')[2]).toBe(0.16);
+  });
+
+  it('rejects, and does not throw, when the field cannot be shown', async () => {
+    const { s } = led();
+    forget(); heard.broken.add('battle.squad.place');
+    let done!: Promise<void>;
+    expect(() => { done = showEvents(s, []); }).not.toThrow();
+    await expect(done).rejects.toThrow('broken');
   });
 
   it('frees the screen again when something goes wrong', async () => {
