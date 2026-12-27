@@ -1,6 +1,6 @@
 // Expeditions: planning, the deck of encounters, pressing on or coming home, and what it all adds up to.
 import { explore } from './ground.ts';
-import { bladeOut, mendBlade } from './blade.ts';
+import { bladeOut, breakBlade, kept, mendBlade } from './blade.ts';
 import { BAL } from '../content/balance.ts';
 import { ENCOUNTERS, EPISODES } from '../content/index.ts';
 import { BIOMES } from '../content/biomes.ts';
@@ -115,8 +115,10 @@ function advance(s: GameState): void {
 // ---- one moment ---------------------------------------------------------------------------------------------------
 export function fieldChoose(s: GameState, id: string, lead?: string): Reply {
   const f = s.field; if (!f?.run || f.step !== 'scene' || f.run.last) return no('No decision to make here.'); const r = choose(s, f.run, id, stageOf(s), lead); if (!r.ok) return r; if (r.outcome.band) f.spent.push(r.outcome.option); const x = r.x;
-  if (x.ending) s.queue.push({ type: 'ending', id: x.ending }); if (x.clash) f.clash = newClash(s, x.clash.foe, { ...x.clash, danger: s.worlds[f.world].tier, stage: f.stage }); s.flags.going_home = x.home ? 1 : 0; downed(s); return { ok: true };
+  if (x.ending) s.queue.push({ type: 'ending', id: x.ending }); if (x.clash) f.clash = newClash(s, x.clash.foe, { ...x.clash, danger: s.worlds[f.world].tier, stage: f.stage, blade: bladeAtStake(s) }); s.flags.going_home = x.home ? 1 : 0; downed(s); return { ok: true };
 }
+/** How much the call blade takes in a fight here and now. The story, a gate one of us looks after and a blade that is already out are left alone. */
+const bladeAtStake = (s: GameState): number => { const f = s.field!, w = s.worlds[f.world]; return f.run?.episode || kept(w, f.planet) || bladeOut(s, w, f.planet) ? 0 : BAL.blade.hits; };
 /** Note who is down, so that every step further in counts against them. */
 const downed = (s: GameState): void => { for (const c of teamOf(s)) if (c.hp <= 0 && c.state === 'away') s.field!.down[c.id] ??= 0; };
 /** After reading what happened. */
@@ -139,6 +141,7 @@ export function comeHome(s: GameState): Reply { const f = s.field; if (f?.step =
 
 export function fieldFight(s: GameState, id: TacticId, lead?: string): Reply {
   const f = s.field, c = f?.clash; if (!f || !c || f.step !== 'clash' || c.over) return no('There is no fight.'); const st = stageOf(s), x: FxContext = { team: st.team, world: st.world, haul: f.haul, extra: carried(f.kits, f.approach) }, r = fight(s, c, id, st, x, lead); if (!r.ok) return r; downed(s);
+  if (c.blade === 0) breakBlade(s, s.worlds[f.world], f.planet);
   if (!c.over || !c.last) return { ok: true }; const end = closing(c), say = (text: string) => c.last!.changes.push({ text, tone: 'bad', kind: 'haul' }); c.last.changes.push(...spoils(s, c, x)); if (end) { c.last.text = `${c.last.text} ${end}`; c.last.lines?.push(end); }
   if (!c.lose || c.over === 'lost') { if (c.over === 'fled') { if (keep(f, BAL.clash.keepFled)) say('A quarter of what you carried is left behind'); } else if (c.over === 'driven') { if (keep(f, BAL.clash.keepDriven)) say('Half of what you carried is left behind'); } else if (c.over === 'lost' && keep(f, BAL.clash.keepLost)) say('There is nobody left to carry anything'); }
   return { ok: true };

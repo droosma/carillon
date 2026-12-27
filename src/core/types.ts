@@ -357,6 +357,8 @@ export interface Clash {
   /** Wounds for the leader when a round goes wrong. */
   harm: number;
   pay: number;
+  /** What the call blade can still take. Left out: nobody goes for it. */
+  blade?: number;
   place: 'field' | 'station';
   /** driven: time ran out. fled: they chose to leave. lost: nobody is left standing. */
   over: '' | 'won' | 'talked' | 'fled' | 'driven' | 'lost';

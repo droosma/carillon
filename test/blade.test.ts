@@ -1,15 +1,19 @@
 // The call blade: whole until something breaks it, and whole again in its own time.
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { BAL } from '../src/content/balance.ts';
 import { bladeBack, bladeOut, breakBlade, mendBlade } from '../src/core/blade.ts';
 import { rollBand } from '../src/core/checks.ts';
+import { forecast, newClash, tacticViews } from '../src/core/clash.ts';
+import { ENCOUNTERS } from '../src/content/index.ts';
+import { startScene } from '../src/core/scene.ts';
+import { startRaid } from '../src/core/week.ts';
 import { onReply, onward, optionViews, stageOf, teamOf, waysOut } from '../src/core/field.ts';
 import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
 import { chargeTime, nextWindow } from '../src/core/income.ts';
 import { survey } from '../src/core/map.ts';
 import { now, weeks } from '../src/core/time.ts';
 import { skip } from './helpers.ts';
-import type { Band, GameState, World } from '../src/core/types.ts';
+import type { Band, Clash, FoeId, GameState, TacticId, World } from '../src/core/types.ts';
 
 const world = (s: GameState): World => s.worlds[s.flags.first_world];
 
@@ -117,4 +121,48 @@ describe('at a shut gate', () => {
     const s = atGate(); breakHere(s); for (const c of teamOf(s)) c.hp = 0; expect(comeHome(s).ok).toBe(true); expect(s.field!.step).toBe('over');
   });
   it('is nothing to ask about anywhere else', () => { const s = atGate(); expect(waysOut(s)).toEqual([]); expect(open(s, 'home').ok).toBe(false); });
+});
+
+/** A fight with the wardens beside the gate, with a blade that takes two. */
+function fighting(foe: FoeId = 'bailiffs'): GameState {
+  const s = atGate(), f = s.field!; f.step = 'clash'; f.clash = newClash(s, foe, { danger: 1, blade: 2 }); f.clash.resolve = f.clash.full = 9; for (const c of teamOf(s)) { c.hp = c.maxHp = 9; c.strain = 0; } return s;
+}
+/** One round that ends the way we ask. */
+function round(from: GameState, tactic: TacticId, band: Band): GameState {
+  const v = tacticViews(from, from.field!.clash!, stageOf(from)).find(t => t.id === tactic)!;
+  for (let seed = 1; seed < 1000; seed++) { const probe = structuredClone(from); probe.rng = seed; if (rollBand(probe, v.odds).band !== band) continue; const s = structuredClone(from); s.rng = seed; expect(run(s, { do: 'field_fight', tactic })).toEqual({ ok: true }); return s; }
+  throw new Error(`no roll for ${band}`);
+}
+const clash = (s: GameState): Clash => s.field!.clash!;
+const said = (s: GameState): string[] => clash(s).last!.changes.filter(c => c.kind === 'blade').map(c => c.text);
+
+describe('a fight beside the call blade', () => {
+  it('takes two from the blade on a failure, and breaks the blade of that planet', () => { const s = round(fighting(), 'flank', 'failure'); expect(clash(s).blade).toBe(0); expect(brokenHere(s)).toBe(true); expect(bladeOut(s, s.worlds[s.field!.world], s.field!.planet + 1)).toBe(false); expect(said(s)).toEqual(['The call blade is broken. Nobody opens this gate from here']); });
+  it('takes one on a setback', () => { const s = round(fighting(), 'flank', 'setback'); expect(clash(s).blade).toBe(1); expect(brokenHere(s)).toBe(false); expect(said(s)).toEqual(['The call blade is hit']); });
+  it('takes nothing on a success', () => { const s = round(fighting(), 'flank', 'success'); expect(clash(s).blade).toBe(2); expect(said(s)).toEqual([]); });
+  it('takes nothing while the perimeter holds', () => { const s = round(fighting(), 'hold', 'failure'); expect(clash(s).blade).toBe(2); expect(brokenHere(s)).toBe(false); });
+  it('breaks the blade when we are driven back, even holding', () => { const from = fighting(); clash(from).round = clash(from).rounds; const s = round(from, 'hold', 'success'); expect(clash(s).over).toBe('driven'); expect(brokenHere(s)).toBe(true); });
+  it('breaks the blade when nobody is left standing', () => { const from = fighting(); const last = structuredClone(from); for (const p of teamOf(last).slice(1)) p.hp = 0; teamOf(last)[0].hp = 1; const out = round(last, 'hold', 'failure'); expect(clash(out).over).toBe('lost'); expect(brokenHere(out)).toBe(true); });
+  it('is not gone for by a Custodian', () => { for (const id of ['jack', 'jack_shift'] as const) { const s = fighting(id); expect(clash(s).blade, id).toBeUndefined(); expect(brokenHere(round(s, 'hold', 'success')), id).toBe(false); } });
+  it('does not change the chance to win', () => { const s = fighting(), bare = { ...clash(s) }; delete bare.blade; expect(forecast(s, clash(s), stageOf(s))).toBe(forecast(s, bare, stageOf(s))); });
+});
+
+describe('which fights have a blade', () => {
+  const off = BAL.blade.hits;
+  afterEach(() => { BAL.blade.hits = off; });
+  /** The same team, met by somebody who goes for the blade. */
+  function met(before: (s: GameState) => void = () => {}, episode = false): Clash {
+    const from = atGate(), at = from.field!;
+    for (const e of ENCOUNTERS.filter(k => k.fight)) for (let seed = 1; seed <= 20; seed++) for (let i = 0; i < 6; i++) {
+      const s = structuredClone(from), f = s.field!; s.rng = seed; f.run = startScene(s, e.id, stageOf(s), at.world, '', 0, at.planet); f.step = 'scene'; const option = ids(s)[i]; if (!option) break;
+      f.run.episode = episode; before(s); if (run(s, { do: 'field_choose', option }).ok && f.clash?.foe === 'bailiffs') return f.clash;
+    }
+    throw new Error('no fight');
+  }
+  it('takes what the balance says', () => { BAL.blade.hits = 2; expect(met().blade).toBe(2); });
+  it('has none while it is switched off', () => { expect(off).toBe(0); expect(met().blade).toBeUndefined(); });
+  it('has none in the story', () => { BAL.blade.hits = 2; expect(met(undefined, true).blade).toBeUndefined(); });
+  it('has none where one of us lives', () => { BAL.blade.hits = 2; expect(met(s => { s.worlds[s.field!.world].station = 1; }).blade).toBeUndefined(); });
+  it('has none once the blade is out', () => { BAL.blade.hits = 2; expect(met(breakHere).blade).toBeUndefined(); });
+  it('has none in a raid', () => { BAL.blade.hits = 2; const s = newGame(5, 'standard', true); startRaid(s, 'bailiffs'); expect(run(s, { do: 'muster', team: s.crew.slice(0, 3).map(c => c.id) })).toEqual({ ok: true }); expect(s.raid!.clash!.blade).toBeUndefined(); });
 });
