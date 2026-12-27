@@ -12,9 +12,10 @@ export const shared: Shared = { uTime: { value: 0 }, uNight: { value: 0 }, uSun:
 export const faces = { value: null as THREE.Texture | null };
 export async function loadFaces(file: Blob): Promise<void> { const t = new THREE.Texture(await createImageBitmap(file, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; faces.value = t; }
 const info = SURFACES.map(s => SURFACE_INFO[s]);
+const ALLOY = SURFACES.indexOf('bronze');
 const list = (f: (i: (typeof info)[number]) => number) => `float[${N}](${info.map(i => f(i).toFixed(3)).join(',')})`;
 const HEAD = /* glsl */ `
-uniform float uTime, uNight; uniform vec3 uSun, uSunColor; uniform highp sampler2DArray uColour, uDetail; uniform vec3 uSlot[8]; uniform vec3 uFlat; uniform float uGhost, uClimb;
+uniform float uTime, uNight; uniform vec3 uSun, uSunColor; uniform highp sampler2DArray uColour, uDetail; uniform vec3 uSlot[8]; uniform vec3 uFlat; uniform float uGhost, uClimb, uPale;
 varying vec3 vObj, vObjN, vTint; varying vec4 vWeights, vMore; flat varying vec4 vPal; varying vec3 vC0, vC1, vC2; varying float vAo, vGlow; varying vec4 vState;
 #ifdef FIGURE
 uniform vec4 uLeave; uniform float uFade; varying vec3 vWorld;
@@ -34,7 +35,7 @@ export interface SurfaceOptions { /** For people: a little light of their own an
 export function surfaceMaterial(o: SurfaceOptions = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1 });
   const slot = Array.from({ length: 8 }, (_, i) => new THREE.Color(i && o.slots?.[i as 1] !== undefined ? o.slots[i as 1]! : 0xffffff));
-  const own = { uSlot: { value: slot }, uFlat: { value: new THREE.Vector3(o.scale ?? 1, o.wind ?? 1, 0) }, uGhost: { value: 0 }, uClimb: { value: -1e3 }, uAct: { value: new THREE.Vector4() }, uLeave: { value: new THREE.Vector4() }, uFade: { value: 0 } };
+  const own = { uSlot: { value: slot }, uFlat: { value: new THREE.Vector3(o.scale ?? 1, o.wind ?? 1, 0) }, uGhost: { value: 0 }, uPale: { value: 0 }, uClimb: { value: -1e3 }, uAct: { value: new THREE.Vector4() }, uLeave: { value: new THREE.Vector4() }, uFade: { value: 0 } };
   m.userData = own; if (o.states) m.defines = { ...m.defines, STATES: '' }; if (o.starlit) m.defines = { ...m.defines, STARLIT: '' }; if (o.figure) m.defines = { ...m.defines, FIGURE: '' }; if (o.person) m.defines = { ...m.defines, PERSON: '' };
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, shared, own, { uFaces: faces });
@@ -81,7 +82,7 @@ float sway = aMore.y * uFlat.y; transformed.x += sway * .012 * sin(uTime * 1.3 +
   mvPosition = viewMatrix * (vec4(0., lift, 0., 0.) + modelMatrix * instanceMatrix * vec4(transformed, 1.)); gl_Position = projectionMatrix * mvPosition;
 #endif`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}
-vec3 dirt; float gRough, gMetal, vGlowEye = 0.; vec3 gNormal, gAlbedo;
+vec3 dirt; float gRough, gMetal, gPale = 0., vGlowEye = 0.; vec3 gNormal, gAlbedo;
 vec3 srgbIn(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
 /* somebody who is leaving: nothing past the water of the door, and ever fewer points, in a pattern that stays put on the screen so that nothing has to be sorted */
 void leaving() {
@@ -91,18 +92,20 @@ void leaving() {
 }
 void surface() {
   vec3 n = normalize(vObjN), a = pow(abs(n), vec3(5.)); a /= a.x + a.y + a.z;
-  vec3 p = vObj * uFlat.x, dx = dFdx(p), dy = dFdy(p); vec3 col = vec3(0.), bend = vec3(0.); float rough = 0., metal = 0., sum = 0.;
+  vec3 p = vObj * uFlat.x, dx = dFdx(p), dy = dFdy(p); vec3 col = vec3(0.), bend = vec3(0.); float rough = 0., metal = 0., alloy = 0., sum = 0.;
   for (int i = 0; i < 4; i++) {
     float w = vWeights[i]; if (w < .02) continue; int L = int(vPal[i] + .5); float s = SCALE[L]; vec3 c = vec3(0.), b = vec3(0.); float r = 0.;
     if (a.x > .02) { vec2 u = p.zy * s, gx = dx.zy * s, gy = dy.zy * s; vec3 q = textureGrad(uDetail, vec3(u, L), gx, gy).rgb; c += a.x * textureGrad(uColour, vec3(u, L), gx, gy).rgb; b += a.x * vec3(0., q.y - .5, q.x - .5); r += a.x * q.z; }
     if (a.y > .02) { vec2 u = p.xz * s, gx = dx.xz * s, gy = dy.xz * s; vec3 q = textureGrad(uDetail, vec3(u, L), gx, gy).rgb; c += a.y * textureGrad(uColour, vec3(u, L), gx, gy).rgb; b += a.y * vec3(q.x - .5, 0., .5 - q.y); r += a.y * q.z; }
     if (a.z > .02) { vec2 u = p.xy * s, gx = dx.xy * s, gy = dy.xy * s; vec3 q = textureGrad(uDetail, vec3(u, L), gx, gy).rgb; c += a.z * textureGrad(uColour, vec3(u, L), gx, gy).rgb; b += a.z * vec3(q.x - .5, q.y - .5, 0.); r += a.z * q.z; }
     float h = w * (.35 + 1.3 * dot(c, vec3(.333))); h = h * h; // brighter bits of a surface win at borders, so edges look grown rather than faded
-    col += c * h; bend += b * BUMP[L] * h; rough += clamp(r * ROUGH[L] * 1.05, .04, 1.) * h; metal += METAL[L] * h; sum += h;
+    col += c * h; bend += b * BUMP[L] * h; rough += clamp(r * ROUGH[L] * 1.05, .04, 1.) * h; metal += METAL[L] * h; if (L == ${ALLOY}) alloy += h; sum += h;
   }
   if (sum < 1e-5) { col = vec3(.5); rough = .9; sum = 1.; } // never divide by nothing: one bad pixel would white out the whole glow
   col /= sum; bend /= sum; gRough = rough / sum; gMetal = metal / sum; vec3 slot = uSlot[int(vMore.z * 255. + .5)];
   gAlbedo = srgbIn(clamp(vTint, 0., 1.)) * slot * pow(col * 2., vec3(1.7)) * mix(1., mix(.22, 1., uNight), vMore.x);
+  gPale = uPale * smoothstep(.15, .45, alloy / sum) * (1. - step(.3, vGlow)) * (1. - step(.1, vMore.x)); // the alloy of a wheel made by hand: worn ivory-grey metal, its lines and lights as they are
+  gAlbedo = mix(gAlbedo, vec3(.86, .80, .66) * (.78 + 1.6 * min(dot(gAlbedo, vec3(.3, .55, .15)), .2)), gPale); gRough = mix(gRough, clamp(gRough, .3, .46), gPale); gMetal = mix(gMetal, .5, gPale);
 #ifdef PERSON
   int part = int(vMore.z * 255. + .5);
   if (part == 1) { // skin: the painted face, a mouth that opens, lines that come with the years, and light that sinks in a little
@@ -126,7 +129,7 @@ void surface() {
   dark = smoothstep(.12, -.30, dot(normalize(vBall), normalize(vStar.xyz + vViewPosition)));
 #endif
   totalEmissiveRadiance += srgbIn(clamp(vTint, 0., 1.)) * (clamp(vGlow, 0., 1.) * 2.2 + clamp(vMore.x, 0., 1.) * vec3(1.12, .74, .40) * (dark * 3.4 + .12)) * (1. - max(vState.x, vState.y)) * (1. - uFlat.z * step(uClimb, vObj.y)); totalEmissiveRadiance += gAlbedo * vState.z * .22;
-totalEmissiveRadiance += vec3(vGlowEye);
+totalEmissiveRadiance += vec3(vGlowEye) + gAlbedo * gPale * .13 * (1. - max(vState.x, vState.y));
 #ifdef FIGURE
   float edge = 1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.); totalEmissiveRadiance += gAlbedo * vec3(1., .94, .84) * (.2 + .1 * dark) + vec3(.62, .78, .74) * pow(edge, 3.) * .16;
 #endif`)

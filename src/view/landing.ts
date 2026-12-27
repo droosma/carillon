@@ -32,6 +32,7 @@ export interface Ground {
   look: number;
   silent: boolean;
   /** The call blade is broken. */ mute?: boolean;
+  /** The metal of the gate and of the call blade is pale, as everywhere in the Coda. */ pale?: boolean;
   /** Landmarks next to the gate, biggest first. */ marks: { model: string; size?: number; room?: number }[];
   /** Models of the planets that hang in the sky. */ sky: string[];
   /** The hexagons round the gate. The first one is the gate's own. */ plots: Plot[];
@@ -179,6 +180,7 @@ export class Landing {
     const key = JSON.stringify(g);
     if (key === this.key) return;
     this.key = key;
+    for (const m of [this.wheel, this.blade]) (m.userData as { uPale: { value: number } }).uPale.value = g.pale ? 1 : 0;
     if (this.site) {
       const { mesh } = this.site.water;
       this.scene.remove(mesh);

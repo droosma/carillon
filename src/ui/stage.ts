@@ -79,7 +79,7 @@ function show(s: GameState, p: Place, whole = false): void {
   const home = w.kind === 'home', land = home ? [] : lands(w, p.planet), plots: Plot[] = home ? [{ q: 0, r: 0, look: 1, land: 'gate', seen: true, core: '' }] : land.map((l, i) => { const b = planet.works.find(k => k.at === i); return { q: CELLS[i][0], r: CELLS[i][1], look: p.look + i * 131, land: l, seen: whole || knows(planet, i), core: l === 'mark' ? old : b ? (b.left > 0 ? 'work_site' : `work_${b.id}`) : '' }; });
   const sky = w.planets.filter((_, k) => k !== p.planet).map(k => globeOf(k)); if (sky.length < 2) sky.push(`globe_giant_${1 + (w.look % 3)}`);
   mute = bladeOut(s, w, p.planet);
-  theatre.land.show({ home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, mute, marks, sky: sky.slice(0, 2), plots }); theatre.abroad(!!p.coda); theatre.time(0.2 + (((p.look * 7919) % 97) / 97) * 0.72, 9); gate(0, false);
+  theatre.land.show({ home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, mute, pale: !!w.coda, marks, sky: sky.slice(0, 2), plots }); theatre.abroad(!!p.coda); theatre.time(0.2 + (((p.look * 7919) % 97) / 97) * 0.72, 9); gate(0, false);
 }
 /** Earth as a picture, behind the first screens and the last. `near` 1: all of it, 0.5: the gate. `day`: 0 dawn to 1 dusk, 1.3 night. `dark`: the gate is dead and every lamp is out. */
 export function showHome(near = 1, day = 0.8, drift = 0.02, dark = false): void {
