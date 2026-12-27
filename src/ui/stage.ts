@@ -18,9 +18,10 @@ import type { Change, Clash, Crew, GameState, Place, SceneRun, World } from '../
 import { sound } from '../audio/sound.ts';
 import { globeOf, type Hit, type SystemView } from '../view/galaxy.ts';
 import type { Slot } from '../view/cutaway.ts';
-import type { Plot } from '../view/landing.ts';
+import type { Ground, Plot } from '../view/landing.ts';
 import { Theatre } from '../view/theatre.ts';
 import { BLADES } from '../view/gate-shape.ts';
+import { forgetField, onField, showEvents, showingField, setField } from './battle-stage.ts';
 import { game, onAct, onRefuse, playing, redraw, set, settings, ui } from './session.ts';
 
 export let theatre: Theatre;
@@ -43,8 +44,8 @@ export const loadRest = (step: (part: number) => void): Promise<void> => fetchRe
 
 // ---- waiting, and not waiting --------------------------------------------------------------------------------------
 let hurry: (() => void) | null = null;
-/** A pause that any key or click cuts short. */
-const pause = (ms: number): Promise<void> => new Promise(done => { const t = setTimeout(end, settings.calm ? Math.min(ms, 220) : ms); function end() { clearTimeout(t); if (hurry === end) hurry = null; done(); } hurry = end; });
+/** A pause that any key or click cuts short. Says whether one did. */
+export const pause = (ms: number): Promise<boolean> => new Promise(done => { const t = setTimeout(() => end(false), settings.calm ? Math.min(ms, 220) : ms), cut = (): void => end(true); function end(short: boolean) { clearTimeout(t); if (hurry === cut) hurry = null; done(short); } hurry = cut; });
 export const skip = (): boolean => { if (!hurry) return false; hurry(); return true; };
 
 let timers: number[] = [];
@@ -72,15 +73,17 @@ let mute = false;
 /** The gate here is not opened from here: the blade is broken, or the base does it. */
 let fromHome = false;
 const bladeBroken = (s: GameState): boolean => bladeOut(s, s.worlds[s.field!.world], s.field!.planet);
-/** `whole`: as if we had seen all of it. */
-function show(s: GameState, p: Place, whole = false): void {
+/** The ground of a planet as it is now. `whole`: as if we had seen all of it. */
+export function groundOf(s: GameState, p: Place, whole = false): Ground {
   const w = s.worlds[p.i], planet = w.planets[p.planet], marks: { model: string; size?: number; room?: number }[] = [], old = p.minor ? `home_${p.minor}` : p.feature === 'seat' && p.owner && p.owner !== 'earth' ? `seat_${p.owner}` : FEATURE[p.feature] ?? '';
   if (w.station === 1 && p.planet === 0) marks.push({ model: 'way_station' }); if (p.rescue) marks.push({ model: 'rescue_flag' }); if (p.owner && p.owner !== 'earth') marks.push({ model: `claim_${p.owner}` });
   const home = w.kind === 'home', land = home ? [] : lands(w, p.planet), plots: Plot[] = home ? [{ q: 0, r: 0, look: 1, land: 'gate', seen: true, core: '' }] : land.map((l, i) => { const b = planet.works.find(k => k.at === i); return { q: CELLS[i][0], r: CELLS[i][1], look: p.look + i * 131, land: l, seen: whole || knows(planet, i), core: l === 'mark' ? old : b ? (b.left > 0 ? 'work_site' : `work_${b.id}`) : '' }; });
   const sky = w.planets.filter((_, k) => k !== p.planet).map(k => globeOf(k)); if (sky.length < 2) sky.push(`globe_giant_${1 + (w.look % 3)}`);
-  mute = bladeOut(s, w, p.planet);
-  theatre.land.show({ home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, mute, pale: !!w.coda, marks, sky: sky.slice(0, 2), plots }); theatre.abroad(!!p.coda); theatre.time(0.2 + (((p.look * 7919) % 97) / 97) * 0.72, 9); gate(0, false);
+  return { home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, mute: bladeOut(s, w, p.planet), pale: !!w.coda, marks, sky: sky.slice(0, 2), plots };
 }
+/** The sky over that ground, and its gate dark. */
+export function skyOf(p: Place): void { theatre.abroad(!!p.coda); theatre.time(0.2 + (((p.look * 7919) % 97) / 97) * 0.72, 9); gate(0, false); }
+function show(s: GameState, p: Place, whole = false): void { const g = groundOf(s, p, whole); mute = !!g.mute; theatre.land.show(g); skyOf(p); }
 /** Earth as a picture, behind the first screens and the last. `near` 1: all of it, 0.5: the gate. `day`: 0 dawn to 1 dusk, 1.3 night. `dark`: the gate is dead and every lamp is out. */
 export function showHome(near = 1, day = 0.8, drift = 0.02, dark = false): void {
   theatre.company.clear();
@@ -135,13 +138,14 @@ let doing = 0, before = '';
 /** After every change: look at the right place, with the right things in it. */
 export function sync(): void {
   if (!whole || !theatre?.film || !playing() || ui.stage !== 'game') return; theatre.drift = 0; const s = game(), fresh = before === ''; theatre.far(s.worlds.some(w => w.coda && w.know > 0)); theatre.map.update(systems(s), fresh || settings.calm); before = 'x'; if (doing) return;
-  if (s.field) { if (ui.leap) return; theatre.map.hub = -1; if (landed !== `${s.field.world}:${s.field.planet}:${s.stats.openings}`) land(s, true); else if (theatre.place !== 'world') { theatre.map.course(0, null); theatre.toWorld(1.35); sound.place(standing(s).biome); } if (mute !== bladeBroken(s)) show(s, standing(s)); fromHome = !!s.field.opened || mute; return; } landed = ''; theatre.map.hub = -1;
+  if (onField(s)) { theatre.map.hub = -1; landed = ''; fromHome = !!s.field!.opened || bladeBroken(s); if (!showingField(s)) { setField(s); sound.place(standing(s).biome); } return; }
+  if (s.field) { if (ui.leap) return; theatre.map.hub = -1; if (forgetField()) theatre.endBattle(); if (landed !== `${s.field.world}:${s.field.planet}:${s.stats.openings}`) land(s, true); else if (theatre.place !== 'world') { theatre.map.course(0, null); theatre.toWorld(1.35); sound.place(standing(s).biome); } if (mute !== bladeBroken(s)) show(s, standing(s)); fromHome = !!s.field.opened || mute; return; } landed = ''; theatre.map.hub = -1;
   const f = front(s); if (s.ending || f?.type === 'ending') return; if (ui.land && !f && ui.panel !== 'station') { show(s, placeOf(s.worlds[ui.land.world], ui.land.planet)); theatre.company.clear(); if (theatre.place !== 'world' || !theatre.wide) theatre.toLand(); theatre.choose({ i: ui.land.at, planet: -1 }); return; }
   const inside = !!f || ui.panel === 'station'; if (inside) { rooms(s); if (f?.type === 'raid') { siege(s); return; } if (theatre.place !== 'station') { theatre.toStation(); if (ui.panel !== 'station') theatre.toRoom(null); } } else if (theatre.place !== 'map') theatre.toMap();
   theatre.choose(theatre.place === 'station' ? (ui.slot === null ? null : { i: ui.slot, planet: -1 }) : ui.world >= 0 ? { i: ui.world, planet: ui.plan?.planet ?? -1 } : null);
 }
 /** A new or loaded game: nothing of the last one stays on screen. */
-export function forget(): void { before = ''; landed = ''; theatre.company.clear(); }
+export function forget(): void { before = ''; landed = ''; if (forgetField()) theatre.endBattle(); theatre.company.clear(); }
 
 /** Glide to a system and open its panel. */
 export function lookAt(i: number): void { const w = game().worlds[i]; theatre.toMap(w.q, w.r, Math.min(3.5, theatre.rig.goal.dist)); }
@@ -149,7 +153,7 @@ export function lookAt(i: number): void { const w = game().worlds[i]; theatre.to
 /** Something has come up by itself. For a moment keys and clicks are not taken for an answer to it. */
 export function settle(ms = 550): void { doing++; set({ busy: true }); window.setTimeout(() => { doing--; set({ busy: doing > 0 }); sync(); }, ms); }
 /** Something that takes a moment. Panels step aside until it is over. */
-async function act1(f: () => Promise<void>): Promise<void> { doing++; set({ busy: true }); try { await f(); } finally { doing--; set({ busy: doing > 0 }); sync(); } }
+export async function act1(f: () => Promise<void>): Promise<void> { doing++; set({ busy: true }); try { await f(); } finally { doing--; set({ busy: doing > 0 }); sync(); } }
 
 /** How long the camera takes to reach a planet, in seconds. */
 const MOVE = 1.95;
@@ -185,8 +189,9 @@ export const homeward = (found: number[]): Promise<void> => act1(async () => {
 
 const tone = (list: Change[], id: string, s: GameState): 'down' | null => { const c = byId(s, id); void list; return c && c.hp <= 0 ? 'down' : null; };
 onRefuse(() => sound.refuse());
-onAct(c => {
+onAct((c, r) => {
   if (!theatre?.film) return; const s = game(), f = s.field;
+  if (c.do === 'lead' || c.do === 'battle') { void showEvents(s, r.events ?? []).catch(e => console.error(e)); return; }
   if (c.do === 'launch') { set({ world: -1, plan: null, land: null, panel: null, leads: {} }); void depart(); return; }
   if (c.do === 'field_close') { void homeward(ui.found); return; }
   if (c.do === 'go_on' && f) { const from = s.worlds[f.stops!.at(-1)!.world]; set({ leap: null, leads: {} }); void onwards(from); return; }

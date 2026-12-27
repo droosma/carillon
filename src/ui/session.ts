@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { newGame, run, UNDOABLE, upgrade, VERSION, type Command } from '../core/game.ts';
 import type { System } from '../core/adviser.ts';
+import type { BattleEvent } from '../core/battle/battle.ts';
 import { underWay } from '../core/labour.ts';
 import { now } from '../core/time.ts';
 import type { Approach, Change, Difficulty, GameState, KitId, News, Reply } from '../core/types.ts';
@@ -52,14 +53,15 @@ let state: GameState | null = null; const past: { text: string; name: string; at
 export const game = (): GameState => { if (!state) throw new Error('No game is running'); return state; };
 export const playing = (): boolean => !!state;
 const NAMES: Partial<Record<Command['do'], string>> = { build: 'building', move_room: 'moving a room', clear_room: 'clearing a room', repair: 'the repairs', study: 'the choice of project', relic: 'the decision about a relic', craft: 'making kit', recruit: 'hiring', dismiss: 'sending somebody home', perk: 'a promotion', way_station: 'the outpost', work: 'construction', clear_work: 'dismantling', compute: 'the address computer', compute_first: 'the address computer', compute_share: 'the share of Research', treaty: 'a treaty', break_treaty: 'breaking a treaty', gift: 'a gift' };
-const listeners: ((c: Command, r: Reply & { lines?: Change[] }) => void)[] = [];
+type Done = Reply & { lines?: Change[]; events?: BattleEvent[] };
+const listeners: ((c: Command, r: Done) => void)[] = [];
 /** Told when the rules say no. */
 let refused: () => void = () => {}; export const onRefuse = (f: () => void): void => { refused = f; };
 /** Told after every command that went through. */
 export const onAct = (f: (typeof listeners)[number]): void => { listeners.push(f); };
 /** Carry out a command. A refusal is shown to the player in the rules' own words. */
-export function act(c: Command): Reply & { lines?: Change[] } {
-  const s = game(), before = UNDOABLE.has(c.do) ? JSON.stringify(s) : ''; let r: Reply & { lines?: Change[] };
+export function act(c: Command): Done {
+  const s = game(), before = UNDOABLE.has(c.do) ? JSON.stringify(s) : ''; let r: Done;
   try { r = run(s, c); } catch (e) { console.error(e); toast('Something went wrong, and nothing was changed. The last save is safe.', 'bad', 6000); if (before) state = JSON.parse(before) as GameState; redraw(); return { ok: false, why: String(e) }; }
   if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (before) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
 }

@@ -1,0 +1,202 @@
+// What the screen does with a battle. The pictures and the sound are stand-ins that only write down what they are told.
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { BattleEvent } from '../src/core/battle/battle.ts';
+import { HEXES, hexAt } from '../src/core/battle/field.ts';
+import { newClash } from '../src/core/clash.ts';
+import { run } from '../src/core/game.ts';
+import { survey } from '../src/core/map.ts';
+import type { Battle, GameState } from '../src/core/types.ts';
+import { mark, onField, setField, showEvents } from '../src/ui/battle-stage.ts';
+import { act, begin, game, loadText, saveText, settings, ui } from '../src/ui/session.ts';
+import { forget, loadRest, openTheatre, skip, sync } from '../src/ui/stage.ts';
+
+const heard = vi.hoisted(() => {
+  const list: { what: string; args: any[]; at: number }[] = [], broken = new Set<string>();
+  const stand = (path: string, fixed: Record<string, unknown>): any => new Proxy(function () {}, {
+    get: (_, key: string) => { const full = path ? `${path}.${key}` : key; return key === 'then' ? undefined : full in fixed ? fixed[full] : stand(full, fixed); },
+    set: () => true,
+    apply: (_, __, args) => { if (broken.has(path)) throw new Error(`${path} is broken`); list.push({ what: path, args, at: Date.now() }); },
+  });
+  return { list, stand, broken };
+});
+vi.mock('../src/view/theatre.ts', () => ({ Theatre: function () { return heard.stand('', { place: 'world', 'company.walking': 0 }); } }));
+vi.mock('../src/audio/sound.ts', () => ({ sound: heard.stand('sound', {}) }));
+
+/** What was told, without the grid and the sky, from `start` on. */
+const told = (): string[] => heard.list.map(h => h.what).filter(w => /^(battle\.squad\.|sound\.step|follow)/.test(w));
+const calls = (what: string) => heard.list.filter(h => h.what === what);
+const last = (what: string) => calls(what).at(-1)!.args;
+
+/** A team of three, led into a battle with four wardens. */
+function led(): { s: GameState; b: Battle } {
+  forget();
+  const s = begin('standard', true, 5); s.stats.trips = 3; s.res.supply = 60; const w = s.worlds[s.flags.first_world]; survey(s, w, 0, 3); w.planets[0].left = 2; ui.stage = 'game';
+  expect(run(s, { do: 'launch', world: w.i, planet: 0, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] })).toEqual({ ok: true });
+  const f = s.field!; s.queue = []; f.step = 'clash'; f.clash = newClash(s, 'bailiffs', { danger: 1 });
+  expect(act({ do: 'lead' }).ok).toBe(true); heard.list.length = 0;
+  return { s, b: f.clash.battle! };
+}
+const ended = async (p: Promise<void>): Promise<void> => { await vi.advanceTimersByTimeAsync(20000); await p; };
+
+beforeAll(async () => { vi.stubGlobal('window', globalThis); await openTheatre({} as HTMLCanvasElement, () => {}); await loadRest(() => {}); });
+afterAll(() => vi.unstubAllGlobals());
+beforeEach(() => { vi.useFakeTimers(); heard.broken.clear(); return () => { vi.useRealTimers(); }; });
+
+describe('a battle begins', () => {
+  it('puts the field on the screen with everybody in place, and nothing moves', () => {
+    forget(); heard.list.length = 0; const { s, b } = led(); heard.list.length = 0; setField(s);
+    expect(onField(s)).toBe(true);
+    expect(last('battle.squad.place')[0].map((p: any) => [p.id, p.hex])).toEqual(b.who.map(p => [p.id, p.at]));
+    expect(told().filter(w => /walk|shoot|fall|run/.test(w))).toEqual([]);
+  });
+});
+
+describe('what happened', () => {
+  it('is shown one after the other, each waiting for the last', async () => {
+    const { s, b } = led(), [a] = b.who, foe = b.who.find(p => p.side === 'theirs')!;
+    const list: BattleEvent[] = [
+      { e: 'move', who: a.id, path: [a.at, a.at + 1, a.at + 2] }, { e: 'shot', who: a.id, at: foe.id, band: 'success', hurt: 1 }, { e: 'down', who: foe.id },
+      { e: 'duck', who: a.id }, { e: 'watch', who: foe.id }, { e: 'resolve', left: 1, lost: 1 },
+    ];
+    const start = Date.now(), done = showEvents(s, list);
+    expect(ui.busy).toBe(true);
+    await ended(done);
+    expect(ui.busy).toBe(false);
+    const at = (what: string) => calls(what)[0].at - start;
+    expect(told().slice(0, 10)).toEqual(['follow', 'sound.step', 'battle.squad.walk', 'follow', 'battle.squad.shoot', 'follow', 'battle.squad.fall', 'battle.squad.duck', 'battle.squad.watch', 'battle.squad.duck']);
+    expect(last('battle.squad.walk')).toEqual([a.id, [a.at, a.at + 1, a.at + 2], 0.32]);
+    expect(last('battle.squad.shoot')).toEqual([a.id, foe.id, true]);
+    expect([at('battle.squad.walk'), at('battle.squad.shoot'), at('battle.squad.fall')]).toEqual([0, 320, 1020]);
+    expect(at('battle.squad.duck')).toBe(1920);
+    expect(calls('battle.squad.place')).toEqual([]);
+  });
+
+  it('lets heads come up when a side begins, and sends the others running when they give up', async () => {
+    const { s, b } = led(), theirs = b.who.filter(p => p.side === 'theirs');
+    for (const p of theirs) p.out = 'ran';
+    await ended(showEvents(s, [{ e: 'turn', side: 'theirs', turn: 1 }, { e: 'over', how: 'won' }]));
+    expect(calls('battle.squad.duck').map(h => h.args)).toEqual(expect.arrayContaining(theirs.map(p => [p.id, false])));
+    expect(last('battle.squad.run')).toEqual([theirs.map(p => p.id)]);
+  });
+
+  it('gives a breath between two wardens, and ends the turn of four within 8 seconds', async () => {
+    const { s, b } = led(), ours = b.who[0], theirs = b.who.filter(p => p.side === 'theirs'), path = [0, 1, 2, 3, 4];
+    const turn = (down: boolean): BattleEvent[] => [{ e: 'turn', side: 'theirs', turn: 1 }, ...theirs.flatMap((p): BattleEvent[] => [{ e: 'move', who: p.id, path }, { e: 'shot', who: p.id, at: ours.id, band: 'success', hurt: 1 }, ...(down ? [{ e: 'down', who: ours.id } as const] : [])])];
+    await ended(showEvents(s, turn(false).slice(0, 5)));
+    expect(calls('battle.squad.walk')[1].at - calls('battle.squad.shoot')[0].at).toBe(950);
+    const start = Date.now(); let over = 0;
+    await ended(showEvents(s, turn(true)).then(() => { over = Date.now(); }));
+    expect(over - start).toBeLessThanOrEqual(8000);
+  });
+
+  it('is shown after what is still being shown', async () => {
+    const { s, b } = led(), [a, c] = b.who;
+    const one = showEvents(s, [{ e: 'move', who: a.id, path: [a.at, a.at + 1] }]), two = showEvents(s, [{ e: 'move', who: c.id, path: [c.at, c.at + 1] }]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(calls('battle.squad.walk').length).toBe(1);
+    await ended(Promise.all([one, two]).then(() => {}));
+    expect(calls('battle.squad.walk').length).toBe(2);
+    expect(ui.busy).toBe(false);
+  });
+
+  it('goes by at once after a click, and leaves nothing out', async () => {
+    const { s, b } = led(), foe = b.who.find(p => p.side === 'theirs')!;
+    foe.out = 'down'; b.who[1].ducked = true;
+    const done = showEvents(s, [{ e: 'move', who: b.who[0].id, path: [b.who[0].at, b.who[0].at + 1] }, { e: 'down', who: foe.id }, { e: 'duck', who: b.who[1].id }]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(skip()).toBe(true);
+    await vi.advanceTimersByTimeAsync(0); await done;
+    expect(ui.busy).toBe(false);
+    const placed = last('battle.squad.place')[0];
+    expect(placed.map((p: any) => [p.id, p.hex])).toEqual(b.who.map(p => [p.id, p.at]));
+    expect(placed.find((p: any) => p.id === foe.id).down).toBe(true);
+    expect(placed.find((p: any) => p.id === b.who[1].id).ducked).toBe(true);
+    expect(calls('battle.squad.fall')).toEqual([]);
+  });
+
+  it('comes all at once in calm mode, with a moment between two people', async () => {
+    const { s, b } = led(), [a, c] = b.who;
+    settings.calm = true;
+    try {
+      await ended(showEvents(s, [{ e: 'move', who: a.id, path: [a.at, a.at + 1] }, { e: 'shot', who: a.id, at: 'foe1', band: 'failure', hurt: 0 }, { e: 'duck', who: c.id }]));
+    } finally { settings.calm = false; }
+    const [walk] = calls('battle.squad.walk'), [shot] = calls('battle.squad.shoot'), duck = calls('battle.squad.duck')[0];
+    expect([shot.at - walk.at, duck.at - shot.at]).toEqual([0, 200]);
+  });
+
+  it('frees the screen again when something goes wrong', async () => {
+    const { s, b } = led();
+    heard.broken.add('battle.squad.walk');
+    const done = expect(showEvents(s, [{ e: 'move', who: b.who[0].id, path: [b.who[0].at, b.who[0].at + 1] }])).rejects.toThrow('broken');
+    await vi.advanceTimersByTimeAsync(1000); await done;
+    expect(ui.busy).toBe(false);
+  });
+
+  it('follows the commands of the rules', async () => {
+    const { b } = led(), who = b.who[0].id;
+    expect(act({ do: 'battle', act: { a: 'duck', who } }).ok).toBe(true);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(calls('battle.squad.duck')[0].args).toEqual([who, true]);
+    expect(act({ do: 'battle', act: { a: 'end' } }).ok).toBe(true);
+    expect(ui.busy).toBe(true);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(ui.busy).toBe(false);
+    expect(told().some(w => /walk|shoot|watch/.test(w))).toBe(true);
+  });
+});
+
+describe('a saved battle', () => {
+  it('opens as it was: everybody in place, the ones who are down lying, and nothing moves', () => {
+    const { s, b } = led(); b.who[1].out = 'down'; b.who[1].actions = 0;
+    const text = saveText(); forget(); heard.list.length = 0;
+    expect(loadText(text)).toBe(''); sync();
+    const again = game().field!.clash!.battle!, placed = last('battle.squad.place')[0];
+    expect(calls('toBattle').length).toBe(1);
+    expect(last('toBattle')[0].field).toEqual(s.field!.clash!.battle!.field);
+    expect(placed.map((p: any) => [p.id, p.hex, p.down])).toEqual(again.who.map(p => [p.id, p.at, p.out === 'down']));
+    expect(told().filter(w => /walk|shoot|fall|run/.test(w))).toEqual([]);
+    sync(); expect(calls('toBattle').length).toBe(1);
+  });
+});
+
+describe('the end of a battle', () => {
+  it('stays on the field until the player goes on, and then is as after an ordinary fight', async () => {
+    const { s, b } = led(), foe = b.who.find(p => p.side === 'theirs')!;
+    b.field.kind = HEXES.map(() => 0); b.resolve = 1; foe.hp = 1;
+    b.who[0].at = hexAt(0, 3); foe.at = hexAt(0, 4);
+    for (let i = 0; i < 40 && !s.field!.clash!.over; i++) { b.who[0].actions = 2; expect(act({ do: 'battle', act: { a: 'shoot', who: b.who[0].id, at: foe.id } }).ok).toBe(true); }
+    await vi.advanceTimersByTimeAsync(20000);
+    expect(s.field!.clash!.over).toBe('won');
+    expect(s.field!.clash!.last).not.toBeNull();
+    heard.list.length = 0; sync();
+    expect(calls('land.show')).toEqual([]);
+    expect(calls('endBattle')).toEqual([]);
+    expect(act({ do: 'field_next' }).ok).toBe(true); sync();
+    expect(onField(s)).toBe(false);
+    expect(calls('endBattle').length).toBe(1);
+    expect(last('land.show')[0].field).toBeUndefined();
+    expect(last('company.enter')[0].map((c: any) => c.id)).toEqual(s.field!.team);
+  });
+});
+
+describe('the grid', () => {
+  it('shows the reach, who can be shot at, the way and the shields, with little red', () => {
+    const { s, b } = led(), [a] = b.who, foe = b.who.find(p => p.side === 'theirs')!;
+    b.field.kind = HEXES.map(() => 0); a.at = hexAt(0, 3); foe.at = hexAt(0, -3); b.field.kind[hexAt(1, 2)] = 1;
+    const hover = hexAt(0, 2);
+    mark(s, a.id, hover, foe.id);
+    const [marks, here, chosen] = last('battle.grid.show');
+    expect([here, chosen]).toEqual([hover, a.at]);
+    expect(marks[hover]).toBe('danger');
+    expect(marks.filter((m: string) => m === 'danger').length).toBe(1);
+    expect(marks[foe.at]).toBe('aim');
+    expect(marks).toContain('near');
+    expect(marks).toContain('far');
+    expect(last('battle.grid.way')[0]).toEqual([a.at, hover]);
+    expect(last('battle.grid.shields')[0]).toBe(hover);
+    expect(last('battle.grid.shields')[1]).toContain(1);
+    expect(last('battle.grid.line')).toEqual([a.at, foe.at, true]);
+    mark(s, '', -1, null);
+    expect(last('battle.grid.show')[0].every((m: string) => m === 'none')).toBe(true);
+  });
+});
