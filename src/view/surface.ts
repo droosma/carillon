@@ -26,6 +26,7 @@ const float METAL[${N}] = ${list(i => i.metal)}; const float ROUGH[${N}] = ${lis
 
 /** x: silent (drained of colour, lamps out). y: only sensed (a dark shape). z: picked out by the mouse. w: the moment it rises out of the dust. */
 export type State = [silent: number, dim: number, lit: number, born: number];
+export const RISE = 0.02;
 export interface SurfaceOptions { /** For people: a little light of their own and a bright edge, so that they stand out from the ground at dusk. */ figure?: boolean; /** The mesh has an instanced `aState` attribute, see State. */ states?: boolean; /** Lit by its own star instead of the sun: needs instanced `aStar` (position, brightness) and `aStarC` (colour). */ starlit?: boolean; slots?: Partial<Record<1 | 2 | 3 | 4 | 5 | 6 | 7, THREE.ColorRepresentation>>; /** For people with a skeleton: skin, eyes and a face that moves. */ person?: boolean; /** Texture scale for models shown much larger or smaller than map size. */ scale?: number; wind?: number }
 export function surfaceMaterial(o: SurfaceOptions = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1 });
@@ -64,7 +65,7 @@ vStar = vec4((viewMatrix * vec4(aStar.xyz, 1.)).xyz, aStar.w); vStarC = aStarC; 
 #endif
 vC0 = normalize(toView[0]); vC1 = normalize(toView[1]); vC2 = normalize(toView[2]);
 #ifdef STATES
-  vState = aState; float up = clamp((uTime - aState.w) / 1.6, 0., 1.); up = 1. - pow(1. - up, 3.); float lift = (up - 1.) * 1.5 + aState.z * .02;
+  vState = aState; float up = clamp((uTime - aState.w) / 1.6, 0., 1.); up = 1. - pow(1. - up, 3.); float lift = (up - 1.) * 1.5 + aState.z * ${RISE};
 #else
   vState = vec4(0.);
 #endif
