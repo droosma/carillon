@@ -7,7 +7,8 @@ import { homeTile } from './home.ts';
 import { Lamps } from './lamps.ts';
 import { ease, eye, outdoors, sky, Weather } from './life.ts';
 import { OURS_AT_HOME, partsOf, under, Works } from './life-works.ts';
-import { OPENING } from './gate-shape.ts';
+import { LIGHTS, OPENING } from './gate-shape.ts';
+import { glow } from './glow.ts';
 import { geometry, groundAt, has } from './models.ts';
 import { makeAir, relief, ROUND, skin, SUNK, wrap } from './skin.ts';
 import { makeStarDome } from './cosmos.ts';
@@ -93,6 +94,10 @@ export class Landing {
   private readonly rim: THREE.Mesh;
   private readonly pick0: THREE.Mesh;
   private readonly ghost = new THREE.Group();
+  private readonly wheel = outdoors(surfaceMaterial({ states: true }));
+  private readonly blades = new THREE.Group();
+  private light: THREE.Texture | null = null;
+  private want = { lit: 0, open: false };
   private key = '';
   private wild = '';
   private readonly o = new THREE.Object3D();
@@ -141,6 +146,7 @@ export class Landing {
       this.rim,
       this.pick0,
       this.ghost,
+      this.blades,
       this.weather.group,
       this.works.group,
     );
@@ -180,6 +186,9 @@ export class Landing {
     water.mesh.scale.setScalar(a.s);
     water.mesh.visible = !g.silent;
     this.scene.add(water.mesh);
+    water.shine.value = 0;
+    this.call(0, false);
+    this.hang(water.mesh, a.model);
     const clear = this.site?.ground.look === g.look && this.site.ground.biome === g.biome ? this.site.clear : [];
     this.site = { ground: g, at: new THREE.Vector3(), art, water, clear };
     this.pieces = g.plots.map((plot, i) => {
@@ -212,6 +221,37 @@ export class Landing {
     const high = a.y + OPENING.y * a.s;
     sky.uGate.value.set(a.x, high, a.z, g.silent ? 0 : 1);
     sky.uGateWay.value.set(Math.sin(a.ry), 0, Math.cos(a.ry));
+  }
+  private hang(water: THREE.Object3D, model: string): void {
+    for (const b of this.blades.children) (b as THREE.Sprite).material.dispose();
+    this.blades.clear();
+    this.blades.position.copy(water.position);
+    this.blades.rotation.copy(water.rotation);
+    this.blades.scale.copy(water.scale);
+    if (!has(model)) return;
+    const wheel = new THREE.Mesh(geometry(model)),
+      ray = new THREE.Raycaster(),
+      map = (this.light ??= glow());
+    for (const [x, y] of LIGHTS) {
+      ray.set(new THREE.Vector3(x, y, 2), new THREE.Vector3(0, 0, -1));
+      const z = ray.intersectObject(wheel)[0]?.point.z ?? 0.1,
+        b = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: '#a4f5e8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+      b.position.set(x, y, z + 0.02);
+      b.scale.setScalar(0.22);
+      this.blades.add(b);
+    }
+  }
+  call(lit: number, open: boolean): void {
+    this.want = { lit, open };
+  }
+  private answer(s: Site, dt: number): void {
+    const to = (now: number, on: boolean) => now + THREE.MathUtils.clamp((on && !s.ground.silent ? 1 : 0) - now, -dt * 4, dt * 4);
+    s.water.shine.value = to(s.water.shine.value, this.want.open);
+    (this.wheel.userData as { uFlat: { value: THREE.Vector3 } }).uFlat.value.z = 0.92 * (1 - s.water.shine.value);
+    this.blades.children.forEach((b, i) => {
+      const m = (b as THREE.Sprite).material;
+      m.opacity = to(m.opacity, i < this.want.lit);
+    });
   }
   private dress(p: Plot): NonNullable<Parameters<typeof compose>[0]['bare']> {
     if (!p.seen) return { room: 9, keep: 0 };
@@ -359,7 +399,7 @@ export class Landing {
       const st = new Float32Array(list.length * 4);
       list.forEach((e, i) => st.set([mute, e.dim, 0, -99], i * 4));
       g.setAttribute('aState', new THREE.InstancedBufferAttribute(st, 4));
-      const m = new THREE.InstancedMesh(g, /^(land|work)_/.test(model) ? this.soil() : this.live, list.length);
+      const m = new THREE.InstancedMesh(g, model === s.art.gate.model ? this.wheel : /^(land|work)_/.test(model) ? this.soil() : this.live, list.length);
       list.forEach((e, i) => {
         m.setMatrixAt(i, e.m);
         if (e.piece) e.piece.tile = { mesh: m, i };
@@ -456,7 +496,8 @@ export class Landing {
   tick(dt: number): void {
     const s = this.site,
       stir = s?.water.stir.value ?? 0;
-    sky.uGate.value.w = s && !s.ground.silent ? 1 + stir * 2.2 : 0;
+    if (s) this.answer(s, dt);
+    sky.uGate.value.w = s && !s.ground.silent ? s.water.shine.value * (1 + stir * 2.2) : 0;
     if (this.stale && s) {
       this.stale = false;
       const g = s.ground;

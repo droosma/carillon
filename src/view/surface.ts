@@ -113,7 +113,7 @@ void surface() {
 #ifdef STARLIT
   dark = smoothstep(.12, -.30, dot(normalize(vBall), normalize(vStar.xyz + vViewPosition)));
 #endif
-  totalEmissiveRadiance += srgbIn(clamp(vTint, 0., 1.)) * (clamp(vGlow, 0., 1.) * 2.2 + clamp(vMore.x, 0., 1.) * vec3(1.12, .74, .40) * (dark * 3.4 + .12)) * (1. - max(vState.x, vState.y)); totalEmissiveRadiance += gAlbedo * vState.z * .22;
+  totalEmissiveRadiance += srgbIn(clamp(vTint, 0., 1.)) * (clamp(vGlow, 0., 1.) * 2.2 + clamp(vMore.x, 0., 1.) * vec3(1.12, .74, .40) * (dark * 3.4 + .12)) * (1. - max(vState.x, vState.y)) * (1. - uFlat.z); totalEmissiveRadiance += gAlbedo * vState.z * .22;
 totalEmissiveRadiance += vec3(vGlowEye);
 #ifdef FIGURE
   float edge = 1. - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0., 1.); totalEmissiveRadiance += gAlbedo * vec3(1., .94, .84) * (.2 + .1 * dark) + vec3(.62, .78, .74) * pow(edge, 3.) * .16;

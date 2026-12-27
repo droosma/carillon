@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newGame } from '../src/core/game.ts';
 import { lightYears } from '../src/core/map.ts';
-import { ALPHABET, callOf, driftOf, FAR_HOME, HOME, OTHER_GALAXY, rhythm, signOf, sixOf, toneOf, written } from '../src/core/symbols.ts';
+import { ALPHABET, callOf, driftOf, FAR_HOME, HOME, OTHER_GALAXY, opening, rhythm, signOf, sixOf, toneOf, written } from '../src/core/symbols.ts';
 import { SIGNS } from '../src/view/signs.ts';
 import type { GameState } from '../src/core/types.ts';
 
@@ -20,4 +20,12 @@ describe('what is behind them', () => { it('is real: a star forty-five light-yea
 describe('the alphabet', () => {
   it('has a drawing and a bell for every symbol, all different', () => { expect(SIGNS).toHaveLength(ALPHABET); expect(new Set(SIGNS).size).toBe(ALPHABET); for (const d of SIGNS) expect(d).not.toMatch(/NaN|undefined/); const tones = Array.from({ length: ALPHABET }, (_, n) => toneOf(n)); expect(new Set(tones).size).toBe(ALPHABET); expect(Math.min(...tones)).toBe(toneOf(HOME)); });
   it('is struck in time, the last one after a breath', () => { const t = rhythm([4, 9, 2, 6, 11, 20, 0]); expect(t[0]).toBe(0); for (let i = 1; i < t.length; i++) expect(t[i] - t[i - 1]).toBeGreaterThan(0.2); expect(t[6]).toBeLessThan(2.1); });
+});
+
+describe('a gate being opened', () => {
+  const seven = [4, 9, 2, 6, 11, 20, 0];
+  it('lights a blade with each bell of seven, and opens at the last', () => { const { lit, open } = opening(seven); expect(lit).toHaveLength(7); expect(lit[0]).toBe(0); for (let i = 1; i < lit.length; i++) expect(lit[i]).toBeGreaterThan(lit[i - 1]); expect(open).toBe(lit[6]); });
+  it('has eight times for the eight symbols of the Coda', () => { const s = newGame(5), signs = written(callOf(s.worlds.find(w => w.coda)!, s.worlds[0], far(s))); expect(signs).toHaveLength(8); expect(opening(signs).lit).toHaveLength(8); });
+  it('does everything at once when calm', () => { expect(opening(seven, true)).toEqual({ lit: [0, 0, 0, 0, 0, 0, 0], open: 0 }); });
+  it('takes the same time for the same address', () => { expect(opening([...seven])).toEqual(opening(seven)); });
 });
