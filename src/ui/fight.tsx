@@ -1,8 +1,8 @@
 // A fight: one thing a round, with the odds and the price of failing on the table. The same for the door of the station.
 import { useMemo } from 'preact/hooks';
 import { BAL } from '../content/balance.ts';
-import { FOES } from '../content/foes.ts';
-import { BLADE_HARM, forecast, tacticViews, type TacticView } from '../core/clash.ts';
+import { FOES, TACTICS } from '../content/foes.ts';
+import { BLADE_HARM, costs, forecast, tacticViews, type TacticView } from '../core/clash.ts';
 import { stageOf, standing, teamOf } from '../core/field.ts';
 import type { Stage } from '../core/scene.ts';
 import { able } from '../core/people.ts';
@@ -18,18 +18,18 @@ import { act, set, ui } from './session.ts';
 
 const HOT: Record<TacticId, string> = { hold: '1', assault: '2', flank: '3', charge: '4', tone: '5', parley: '6', patch: '7', fallback: '9' };
 /** What the price of failing means for the call blade, when somebody is after it. */
-function bladeCost(c: Clash, t: TacticId, up: number): string {
+function bladeCost(c: Clash, t: TacticId, team: Crew[], lead: Crew): string {
   if (!c.blade) return '';
-  const drivenOff = c.round >= c.rounds || up <= 1;
+  const k = costs(c, TACTICS[t]), drivenOff = c.round >= c.rounds || (team.length <= 1 + k.other && team.every(p => p.hp <= (p.id === lead.id ? k.lead : k.other)));
   if (t === 'hold') return drivenOff ? '. They drive us off, and the call blade breaks' : '. The call blade is safe';
   return drivenOff || t === 'fallback' || c.blade <= BLADE_HARM.failure ? ' and the call blade breaks' : ' and the call blade is hit';
 }
-function Tactics({ c, views, up, pick }: { c: Clash; views: TacticView[]; up: number; pick: (t: TacticId, lead?: string) => void }) {
+function Tactics({ c, views, team, pick }: { c: Clash; views: TacticView[]; team: Crew[]; pick: (t: TacticId, lead?: string) => void }) {
   return <div class="tactics">{views.map(v => { const o = v.who.find(k => k.lead.id === ui.leads[`t_${v.id}`]) ?? v.odds, at = v.who.indexOf(o); return <div key={v.id} class={cx('tactic', !v.open && 'locked', v.id)}>
     <button type="button" class="choose" data-hot={HOT[v.id]} aria-disabled={v.open ? undefined : 'true'} onClick={() => { hideTip(); pick(v.id, o.lead.id); }} {...tip(() => <div class="sum"><p class="why">{v.why || v.text}</p><OddsSum odds={o} /></div>)}>
       <span class="label"><Icon name={v.id} size={20} /><b>{v.name}</b><Key k={HOT[v.id]} /></span>
       <span class="row"><strong class={o.chance >= 65 ? 'good' : o.chance < 45 ? 'bad' : ''}>{o.chance}%</strong><OddsBar odds={o} /></span>
-      <small class="gain">{v.id === 'parley' ? 'Ends it' : v.id === 'patch' ? 'Mends a wound' : v.id === 'fallback' ? 'Home, with most of it' : v.hits > 1 ? `Takes ${v.hits} resolve` : 'Takes 1 resolve'}</small><small class="loss">{v.why || `If not: ${v.fails(o.lead)}${bladeCost(c, v.id, up)}`}</small>
+      <small class="gain">{v.id === 'parley' ? 'Ends it' : v.id === 'patch' ? 'Mends a wound' : v.id === 'fallback' ? 'Home, with most of it' : v.hits > 1 ? `Takes ${v.hits} resolve` : 'Takes 1 resolve'}</small><small class="loss">{v.why || `If not: ${v.fails(o.lead)}${bladeCost(c, v.id, team, o.lead)}`}</small>
     </button>
     <button type="button" class="lead" aria-label={`${o.lead.short} leads. Somebody else`} onClick={() => { if (v.who.length < 2) return; hideTip(); set({ leads: { ...ui.leads, [`t_${v.id}`]: v.who[(at + 1) % v.who.length].lead.id } }); }}><Face of={o.lead} size={34} /></button>
   </div>; })}</div>;
@@ -43,7 +43,7 @@ function Round({ s, c }: { s: GameState; c: Clash }) { const l = c.last; useAlou
 
 export function FieldFight({ s }: { s: GameState }) {
   const f = s.field!, c = f.clash!, st = stageOf(s);
-  return <><section class="scene fight" role="dialog" aria-label={`A fight with ${FOES[c.foe].name}`}><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={f} /></header><Score s={s} c={c} st={st} /><Round s={s} c={c} />{c.over ? <><h3>{OVER[c.over]}</h3><Button kind="gold" hot="Enter" onClick={() => act({ do: 'field_next' })}>Go on</Button></> : <Tactics c={c} views={tacticViews(s, c, st)} up={able(st.team).length} pick={(tactic, lead) => act({ do: 'field_fight', tactic, lead })} />}</section><Team s={s} /></>;
+  return <><section class="scene fight" role="dialog" aria-label={`A fight with ${FOES[c.foe].name}`}><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={f} /></header><Score s={s} c={c} st={st} /><Round s={s} c={c} />{c.over ? <><h3>{OVER[c.over]}</h3><Button kind="gold" hot="Enter" onClick={() => act({ do: 'field_next' })}>Go on</Button></> : <Tactics c={c} views={tacticViews(s, c, st)} team={able(st.team)} pick={(tactic, lead) => act({ do: 'field_fight', tactic, lead })} />}</section><Team s={s} /></>;
   void teamOf; void SKILL_NAME;
 }
 
@@ -57,7 +57,7 @@ export function RaidScreen({ s }: { s: GameState }) {
   const r = s.raid!, c = r.clash, foe = FOES[r.foe];
   if (r.step === 'muster') return <Muster s={s} />;
   if (r.step === 'over' || (c && c.over)) return <section class="scene fight" role="dialog" aria-label="How it ended"><header><p class="where"><b>Carillon Base</b><span>{hour(s)}</span></p></header><div class="title"><Mask id={r.foe} size={84} /><h2>{r.step === 'over' ? (r.won ? 'The base held' : r.flooded ? 'Chamber purged' : 'They got what they came for') : OVER[c!.over]}</h2></div>{r.lines.length > 0 ? <Changes list={r.lines} /> : c && <Round s={s} c={c} />}<Button kind="gold" hot="Enter" onClick={() => act({ do: 'proceed' })}>{r.step === 'over' ? 'Assess the damage' : 'Go on'}</Button></section>;
-  const team = raidTeam(s); return <><section class="scene fight" role="dialog" aria-label={`${foe.name} in the gate chamber`}><header><p class="where"><b>The gate chamber</b><span>{hour(s)}</span></p></header><Score s={s} c={c!} st={{ team }} /><Round s={s} c={c!} /><Tactics c={c!} views={tacticViews(s, c!, { team })} up={able(team).length} pick={(tactic, lead) => act({ do: 'raid_fight', tactic, lead })} />{!r.scene && <Flood s={s} />}</section><div class="team">{team.map(m => <div key={m.id} class={cx('mate', m.hp <= 0 && 'down')}><Face of={m} size={58} /><b>{m.short}</b><span class="row"><Icon name={m.role} size={13} /><Health of={m} /><Strain of={m} /></span></div>)}</div></>;
+  const team = raidTeam(s); return <><section class="scene fight" role="dialog" aria-label={`${foe.name} in the gate chamber`}><header><p class="where"><b>The gate chamber</b><span>{hour(s)}</span></p></header><Score s={s} c={c!} st={{ team }} /><Round s={s} c={c!} /><Tactics c={c!} views={tacticViews(s, c!, { team })} team={able(team)} pick={(tactic, lead) => act({ do: 'raid_fight', tactic, lead })} />{!r.scene && <Flood s={s} />}</section><div class="team">{team.map(m => <div key={m.id} class={cx('mate', m.hp <= 0 && 'down')}><Face of={m} size={58} /><b>{m.short}</b><span class="row"><Icon name={m.role} size={13} /><Health of={m} /><Strain of={m} /></span></div>)}</div></>;
 }
 function Flood({ s }: { s: GameState }) { return <Button kind="red" icon="wall" class="flood" onClick={() => act({ do: 'last_resort' })} tip={() => <p class="why">The gate chamber is opened to vacuum. It ends at once, and nobody else is hurt. {working(s, 'sluice') ? 'The purge system keeps the damage small.' : 'Without a purge system it tears through half the base, and they still take something.'}</p>}>Purge the chamber</Button>; }
 let picked: string[] = [], asked: unknown = null;
