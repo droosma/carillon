@@ -115,6 +115,11 @@ export class Theatre {
     rig.to(look.aim, this.calm);
     return battle;
   }
+  /** The call blade of the field breaks: the broken one stands there, and nothing else moves. */
+  breakBlade(): void {
+    const p = this.peace; if (!p || !this.battle || p.ground.mute) return;
+    p.ground = { ...p.ground, mute: true }; this.land.show(p.ground);
+  }
   private screen(): { narrow: boolean; tall: boolean; up: number } {
     const width = this.canvas.clientWidth || this.w, height = this.canvas.clientHeight || this.h, narrow = width <= NARROW;
     this.close.size(width, height);
