@@ -96,9 +96,13 @@ kbd{font:700 12px/1 var(--ui);color:var(--dim);border:1px solid #ffffff2e;border
 /* first screens */
 .cover{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:16px;text-align:center;padding:24px}.cover h1{font:600 clamp(64px,12vw,138px)/.9 var(--title);letter-spacing:.005em;text-shadow:0 4px 40px #000c}.loading{background:var(--ink)}.loading .bar{width:min(300px,70vw);height:4px}
 
-@media (max-width:1560px){.tab span{display:none}.tab{padding:6px 7px}}
-@media (max-width:1420px){.top{gap:12px}.tab kbd{display:none}.gauge{width:104px;margin-right:0}.gauge span i{display:none}.lasting{max-width:132px;max-height:44px;overflow:hidden}}
-@media (max-width:1180px){.gauge{width:86px}.gauge em,.gauge b,.gauge i{white-space:nowrap}.gauge em{display:none}.week em{display:none}.top{gap:10px}.tab kbd{display:none}}
+@media (max-width:1880px){.tab span{display:none}.tab{padding:6px 7px}}
+@media (max-width:1500px){.top{gap:12px}.tab kbd{display:none}.gauge{width:104px;margin-right:0}.gauge span i{display:none}.lasting{max-width:132px;max-height:44px;overflow:hidden}}
+@media (max-width:1240px){.gauge{width:86px}.gauge em,.gauge b,.gauge i{white-space:nowrap}.gauge em{display:none}.week em{display:none}.top{gap:10px}.tab kbd{display:none}}
+@media (min-width:761px){.top .lasting{position:absolute;left:calc(50% + 60px);right:10px;top:calc(100% - 7px);max-width:none;max-height:none;overflow:visible;flex-wrap:nowrap;justify-content:flex-end}.top .lasting span{min-width:0;padding-block:0;overflow:hidden;text-overflow:ellipsis}}
+@media (min-width:761px) and (max-width:1100px){
+  #app>.game:has(>.top .gauge){top:40px}.game:has(>.top .gauge) .tags{top:-40px}.game>.top:has(.gauge){top:-40px;height:92px;flex-wrap:wrap;align-content:center;row-gap:2px}.top:has(.gauge)::after{content:'';width:100%;order:1}.top:has(.gauge) :is(.gauge,nav){order:2}
+}
 @media (max-width:760px){
   .top{height:auto;flex-wrap:wrap;padding:7px 8px 10px;gap:3px 8px;background:#04080cee}.stores{gap:0;width:100%}.store{padding:4px 5px;font-size:16.3px}.gauge{width:74px}.top nav{margin-left:0;width:100%;justify-content:space-between}.lasting{display:none}.openings{position:static;translate:none;flex:1 1 0;min-width:94px;flex-wrap:wrap;justify-content:flex-end;gap:0 2px}.openings small{line-height:1;margin:-2px 0;text-align:right}.openings .icon{width:20px}
   .asked{left:8px;right:8px;top:146px;width:auto;display:flex;overflow-x:auto;max-height:none;scroll-snap-type:x proximity}.asked>*{flex:none;width:236px;scroll-snap-align:start}.asked .season{width:150px;font-size:16.5px}.seals{display:none}
