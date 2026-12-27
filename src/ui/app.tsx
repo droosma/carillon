@@ -8,7 +8,7 @@ import { Ending, SeasonCard } from './ending.tsx';
 import { Envoys } from './envoys.tsx';
 import { FieldFight, RaidScreen } from './fight.tsx';
 import { LandScreen } from './land.tsx';
-import { Back, Elsewhere, Feed, Openings, Paused } from './clock.tsx';
+import { Back, Elsewhere, Feed, Paused } from './clock.tsx';
 import { Calling } from './signs.tsx';
 import { Asked, Seals, Strip, SystemPanel, Tags, Top } from './map.tsx';
 import { Help, Menu } from './menu.tsx';
@@ -43,7 +43,7 @@ function Game() {
   const map = !ui.land && ui.panel !== 'station';
   return <div class={cx('game', ui.busy && 'busy', ui.world >= 0 && ui.plan && 'planning')} key="map">
     {map && <Tags s={s} />}{ui.land && ui.panel !== 'station' && <LandScreen s={s} />}
-    {!ui.panel && !ui.land && <><Asked s={s} /><Openings s={s} /><Seals s={s} /></>}
+    {!ui.panel && !ui.land && <><Asked s={s} /><Seals s={s} /></>}
     {ui.world >= 0 && <SystemPanel s={s} />}{!ui.panel && !ui.back && <Feed s={s} />}<Paused />
     {!ui.panel && !ui.land && <Strip s={s} />}<Top s={s} />
     {ui.panel === 'station' && <Station s={s} />}{ui.panel === 'crew' && <Crew s={s} />}{ui.panel === 'research' && <Research s={s} />}{ui.panel === 'envoys' && <Envoys s={s} />}{ui.panel === 'questions' && <Questions s={s} />}{ui.panel === 'menu' && <Menu s={s} />}{ui.panel === 'help' && <Help s={s} />}{ui.elsewhere ? <Elsewhere /> : <Back />}
