@@ -1,7 +1,7 @@
 // The address computer: a signal on the map, six symbols to work out, and the Research that finds them one by one.
 import { BAL } from '../content/balance.ts';
 import { TOPICS } from '../content/topics.ts';
-import { addressCost, addressPoints, addressReply, readings, signals } from '../core/address.ts';
+import { addressCost, addressPoints, addressReply, readings, signalName, signals } from '../core/address.ts';
 import { targets } from '../core/field.ts';
 import { neighbours } from '../core/hex.ts';
 import { signalTime } from '../core/labour.ts';
@@ -45,7 +45,7 @@ export function Addresses({ s }: { s: GameState }) {
       <p class="hint">A signal is a gate we can hear and cannot open. An address is a point in space and time: three symbols say where, three say when, and the seventh is ours. Research works out the six. Only we have to: every other gate has a call blade that does it by itself. We have {open} {open === 1 ? 'planet' : 'planets'} left to visit with the addresses we already know.</p>
       {!list.length && <p class="story">No new signals. A team on the edge of what we know will pick up the gates beyond it.</p>}
       <ul>{list.map((w, k) => { const at = s.computer.list.indexOf(w.i), cost = addressCost(s, w), have = addressPoints(s, w), ok = addressReply(s, w), time = signalTime(s, w); return <li key={w.i} class={cx('sig', at >= 0 && 'busy')}>
-        <button type="button" class="find" data-roam tabIndex={k ? -1 : 0} onClick={() => { set({ panel: null, topic: '' }); door.show(w.i); }} aria-label={`Unknown signal, ${lightYears(w)} light-years away. Show it on the map`}><b>Signal {String(w.i).padStart(2, '0')}</b><small>{`${lightYears(w)} light-years`}{near(s, w) && `, next to ${near(s, w)}`}</small></button>
+        <button type="button" class="find" data-roam tabIndex={k ? -1 : 0} onClick={() => { set({ panel: null, topic: '' }); door.show(w.i); }} aria-label={`Unknown signal, ${lightYears(w)} light-years away. Show it on the map`}><b>{signalName(w)}</b><small>{`${lightYears(w)} light-years`}{near(s, w) && `, next to ${near(s, w)}`}</small></button>
         <Symbols s={s} w={w} busy={at === 0 && Number.isFinite(time)} />
         <span class="cost"><ResTag res="insight" n={have >= 1 ? `${Math.floor(have)} of ${cost}` : cost} />{at >= 0 ? <Left s={time} /> : <small>{!readings(s, w) ? 'no readings' : Number.isFinite(time) ? `in ${clock(time)}` : ''}</small>}</span>
         {at < 0 ? <Button kind={line.length ? 'plain' : 'gold'} no={ok.ok ? undefined : ok.why} onClick={() => act({ do: 'compute', world: w.i })}>{line.length ? 'Add to the line' : 'Calculate'}</Button> : <Button kind="quiet" icon="close" onClick={() => act({ do: 'compute', world: w.i })}>{at ? `Number ${at + 1} in line` : 'Calculating'}</Button>}
@@ -56,7 +56,7 @@ export function Addresses({ s }: { s: GameState }) {
       <h2>Address computer</h2>
       <p class="story">{line.length ? 'We see every star where it was, not where it is. The computer brings each of them up to date: stellar drift first, then relativity, until one gate answers.' : 'Idle. Out there everything keeps moving, and nobody is keeping up.'}</p>
       {line.length > 0 && Number.isFinite(signalTime(s, line[0])) && <Step s={s} w={line[0]} busy />}
-      {line.length > 0 && <ol class="queue">{line.map((w, i) => <li key={w.i}><span><b>Signal {String(w.i).padStart(2, '0')}</b>{Number.isFinite(signalTime(s, w)) ? <Left s={signalTime(s, w)} /> : <small>nothing coming in</small>}</span><Live v={addressPoints(s, w)} of={addressCost(s, w)} tone="beam" />{i > 0 && <Button kind="quiet" class="small" onClick={() => act({ do: 'compute_first', world: w.i })}>First</Button>}</li>)}</ol>}
+      {line.length > 0 && <ol class="queue">{line.map((w, i) => <li key={w.i}><span><b>{signalName(w)}</b>{Number.isFinite(signalTime(s, w)) ? <Left s={signalTime(s, w)} /> : <small>nothing coming in</small>}</span><Live v={addressPoints(s, w)} of={addressCost(s, w)} tone="beam" />{i > 0 && <Button kind="quiet" class="small" onClick={() => act({ do: 'compute_first', world: w.i })}>First</Button>}</li>)}</ol>}
       <h3>Our Research</h3>
       <p>{per} a week. {project ? <>{fine((per * (line.length ? share : 0)) / 100)} for addresses, {fine(per - (per * (line.length ? share : 0)) / 100)} for {TOPICS[project].name}.</> : line.length ? 'All of it goes into addresses: there is no project.' : 'Nobody is using it.'}</p>
       {project && <div class="share" role="radiogroup" aria-label="Share of our Research for addresses"><span>Computer gets</span>{BAL.address.shares.map(n => <button type="button" role="radio" key={n} aria-checked={s.computer.share === n} class={cx(s.computer.share === n && 'on')} onClick={() => act({ do: 'compute_share', share: n })}>{n}%</button>)}</div>}

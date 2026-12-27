@@ -111,3 +111,12 @@ describe('between two galaxies', () => {
     s.seen.coda_first = 1; run(s, { do: 'launch', world: gate.i, planet: 0, team: team.map(c => c.id), approach: 'quiet', kits: [] }); done(s); expect(s.field!.step).toBe('gate'); const list = onward(s); expect(list.some(p => p.i === beyond.i)).toBe(true); expect(list.every(p => s.worlds[p.i].coda)).toBe(true); expect(run(s, { do: 'go_on', world: beyond.i, planet: 0, approach: 'quiet' }).ok).toBe(true);
   });
 });
+describe('a gate where only a signal is in reach', () => {
+  it('still stops the team there, and lets it go home', () => {
+    const s = newGame(5, 'standard', true); s.stats.trips = 3; s.res.supply = 60; const w = s.worlds[s.flags.first_world]; survey(s, w, 0, 3); w.planets[0].left = 2;
+    run(s, { do: 'launch', world: w.i, planet: 0, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] }); s.field!.world = w.i; const near = signalNextDoor(s);
+    for (const o of s.worlds) if (o !== near && o !== w) o.silent = true;
+    for (const p of w.planets) p.left = 0; w.site = ''; w.minor = ''; s.field!.settled = true;
+    done(s); expect(s.field!.step).toBe('gate'); expect(onward(s)).toEqual([]); expect(reaches(s, near)).toBe(true); expect(run(s, { do: 'come_home' })).toEqual({ ok: true });
+  });
+});

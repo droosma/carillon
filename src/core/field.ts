@@ -159,7 +159,7 @@ function keep(f: Expedition, share: number): boolean { const h = f.haul, had = O
 /** Back at the gate. When there is somewhere else to go from there, and everybody can still stand, they may choose. */
 function finish(s: GameState, routed: boolean): Reply {
   const f = s.field!, team = teamOf(s); if (routed || f.routed || bladeOut(s, s.worlds[f.world], f.planet) || s.stats.trips < BAL.trip.onFrom || team.some(c => c.hp <= 0 || c.state !== 'away')) return leave(s, routed); const was = f.step; f.step = 'gate'; settle(s, team);
-  if (onward(s).some(p => onReply(s, p, 'quiet').ok)) { f.run = null; f.clash = null; f.next = null; return { ok: true }; } f.step = was; return leave(s, false);
+  if ([...onward(s), ...nearby(s)].some(p => onReply(s, p, 'quiet').ok)) { f.run = null; f.clash = null; f.next = null; return { ok: true }; } f.step = was; return leave(s, false);
 }
 /** What a place gave us, apart from what the team carries: new addresses, a new system on the map, and whatever its people learned. Once for every stop. */
 function settle(s: GameState, home: Crew[]): void {
