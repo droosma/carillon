@@ -142,16 +142,18 @@ export function settle(ms = 550): void { doing++; set({ busy: true }); window.se
 /** Something that takes a moment. Panels step aside until it is over. */
 async function act1(f: () => Promise<void>): Promise<void> { doing++; set({ busy: true }); try { await f(); } finally { doing--; set({ busy: doing > 0 }); sync(); } }
 
+/** How long the camera takes to reach a planet, in seconds. */
+const MOVE = 1.95;
 let calls = 0;
 /** Put the symbols of a call on the screen for as long as its bells ring. */
 function calling(signs: number[], name: string): void { const id = ++calls; set({ call: { id, signs, name } }); window.setTimeout(() => { if (ui.call?.id === id) set({ call: null }); }, settings.calm ? 1500 : rhythm(signs).at(-1)! * 1000 + 1500); }
-/** Fly to the gate of a planet. It stays dark while the bells ring, and opens at the last one. */
-async function flight(i: number, planet: number, signs: number[]): Promise<void> {
-  theatre.toPlanet(i, planet); await pause(opening(signs, settings.calm).open * 1000); theatre.map.open(i, true); theatre.map.ring(i, 1.1); await pause(420);
+/** Fly to the gate of a planet. It stays dark for `wait` seconds, while the camera moves and any bells still ring, and then opens. */
+async function flight(i: number, planet: number, wait: number): Promise<void> {
+  theatre.toPlanet(i, planet); await pause(wait * 1000); theatre.map.open(i, true); theatre.map.ring(i, 1.1); await pause(420);
 }
 /** From the moment the gate opens until the team stands on the other side. */
 export const depart = (): Promise<void> => act1(async () => {
-  const s = game(), f = s.field!, w = s.worlds[f.world]; theatre.map.update(systems(s), true); theatre.map.ring(0, 1); theatre.map.course(0, w.i, '#bfe8dc'); const signs = addressOf(s, w); sound.gate(signs); calling(signs, standing(s).name); await flight(w.i, f.planet, signs);
+  const s = game(), f = s.field!, w = s.worlds[f.world]; theatre.map.update(systems(s), true); theatre.map.ring(0, 1); theatre.map.course(0, w.i, '#bfe8dc'); const signs = addressOf(s, w); sound.gate(signs); calling(signs, standing(s).name); await flight(w.i, f.planet, opening(signs, settings.calm).open);
   theatre.dark(true); await pause(300); land(s, settings.calm); theatre.map.open(w.i, false); sound.place(standing(s).biome); theatre.dark(false); await pause(900);
 });
 /** The star map as it looks from the gate where the team stands, and the way it would go. */
@@ -163,7 +165,7 @@ export function leapTo(from: number, to: number, planet: number): void {
 const onwards = (from: World): Promise<void> => act1(async () => {
   const s = game(), f = s.field!, w = s.worlds[f.world]; if (w === from) { sound.step(); await pause(300); } else {
     const signs = addressOf(s, w, from); if (theatre.place !== 'world') theatre.toWorld(1.35); sound.gate(signs); calling(signs, standing(s).name); await dial(signs); await through();
-    theatre.toMap(from.q, from.r, 3.6); theatre.map.update(systems(s), true); theatre.map.hub = from.i; theatre.map.ring(from.i, 1); theatre.map.course(from.i, w.i, '#bfe8dc'); await flight(w.i, f.planet, signs);
+    theatre.toMap(from.q, from.r, 3.6); theatre.map.update(systems(s), true); theatre.map.hub = from.i; theatre.map.ring(from.i, 1); theatre.map.course(from.i, w.i, '#bfe8dc'); await flight(w.i, f.planet, MOVE);
   }
   theatre.dark(true); await pause(300); theatre.map.course(0, null); land(s, settings.calm); theatre.map.open(w.i, false); sound.place(standing(s).biome); theatre.dark(false); await pause(900);
 });
