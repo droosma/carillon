@@ -378,8 +378,10 @@ export interface Expedition {
   next: { scene: string; pip: number } | null;
   /** People who are down, and how many times the team has pressed on since. */
   down: Record<string, number>;
-  /** scene: choosing. between: press on or turn back. gate: home, or on to another gate. over: the report is on screen. */
-  step: 'scene' | 'clash' | 'between' | 'gate' | 'over';
+  /** scene: choosing. between: press on or turn back. gate: home, or on to another gate. shut: the call blade is broken. over: the report is on screen. */
+  step: 'scene' | 'clash' | 'between' | 'gate' | 'shut' | 'over';
+  tried?: true;
+  opened?: true;
   /** Where it has been before this, in one go, from gate to gate. */ stops?: { world: number; planet: number }[];
   /** What those places gave us, for the report: they are written down when the team leaves. */ told?: Change[]; found?: number[]; levelled?: string[];
   /** Set out from Antiphon, and goes home there. */ far?: true;
