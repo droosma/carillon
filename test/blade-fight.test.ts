@@ -23,13 +23,14 @@ const hits = BAL.blade.hits;
 beforeAll(() => { BAL.blade.hits = 2; });
 afterAll(() => { BAL.blade.hits = hits; });
 
-interface Setup { seed?: number; round?: number; up?: number; hp?: number; harm?: number; shield?: boolean }
-function fight(blade?: number, { seed = 11, round = 1, up = 3, hp, harm, shield = false }: Setup = {}): Node[] {
+interface Setup { seed?: number; round?: number; up?: number; alone?: number; hp?: number; hps?: number[]; harm?: number; shield?: boolean }
+function fight(blade?: number, { seed = 11, round = 1, up = 3, alone, hp, hps, harm, shield = false }: Setup = {}): Node[] {
   const s = begin('standard', false, seed); s.stats.trips = 1; s.res.supply = 90; ui.stage = 'game'; const w = s.worlds[s.flags.first_world]; survey(s, w, 0, 0); w.planets[0].left = 2;
   expect(run(s, { do: 'launch', world: w.i, planet: 0, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] })).toEqual({ ok: true });
   const c = newClash(s, 'bailiffs', { danger: 1, blade: 2 }); if (blade === undefined) delete c.blade; else c.blade = blade; s.field!.clash = c; s.field!.step = 'clash'; c.round = round; c.shield = shield; if (harm) c.harm = harm;
   if (hp) for (const m of s.crew.slice(0, 3)) m.hp = hp;
-  for (const m of s.crew.slice(up, 3)) m.hp = 0;
+  hps?.forEach((v, i) => { s.crew[i].hp = v; });
+  s.crew.slice(0, 3).forEach((m, i) => { if (alone === undefined ? i >= up : i !== alone) m.hp = 0; });
   return open(FieldFight({ s: game() }) as Node);
 }
 const score = (screen: Node[]) => screen.find(n => n.type === 'span' && n.props.class === 'blade');
@@ -55,6 +56,18 @@ describe('the fight screen and the call blade', () => {
     ['1 health behind the shield', { hp: 1, shield: true }, true],
   ])('tells one who stands alone, with %s, what a failure of hold does', (_, setup, safe) => {
     expect(costs(fight(2, { up: 1, ...setup })).hold).toMatch(safe ? /\. The call blade is safe$/ : /\. They drive us off, and the call blade breaks$/);
+  });
+  it.each<[string, Setup, string, string]>([
+    ['one alone with full health', { alone: 2 }, 'flank', 'is hit'],
+    ['one alone with 1 health', { alone: 2, hp: 1 }, 'flank', 'breaks'],
+    ['one alone with 2 health against a wound of 2', { alone: 2, hp: 2, harm: 2 }, 'flank', 'breaks'],
+    ['two with full health', { up: 2 }, 'assault', 'is hit'],
+    ['two who can both fall', { up: 2, hp: 1 }, 'assault', 'breaks'],
+    ['two of whom only the leader can fall', { up: 2, hps: [2, 1] }, 'assault', 'is hit'],
+    ['two of whom only the other can fall', { up: 2, hps: [1, 2] }, 'assault', 'is hit'],
+    ['two who can both fall but for the shield', { up: 2, hp: 1, shield: true }, 'assault', 'is hit'],
+  ])('tells %s what a failure does to a blade that takes 3', (_, setup, tactic, fate) => {
+    expect(costs(fight(3, setup))[tactic]).toMatch(new RegExp(` and the call blade ${fate}$`));
   });
   it('says that a failure only hits a blade that takes 3, except when falling back', () => {
     const { hold, fallback, ...others } = costs(fight(3)); expect(hold).toMatch(/\. The call blade is safe$/); expect(fallback).toMatch(/ and the call blade breaks$/);
