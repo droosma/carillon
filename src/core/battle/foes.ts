@@ -7,17 +7,18 @@ import { atBlade, goer, strike } from './gate.ts';
 import { duck, keepWatch, stride, walkOn } from './ready.ts';
 import { standing, theirChance, theirGround, theirShot } from './shots.ts';
 import { sees } from './sight.ts';
+import { marked, weigh } from './words.ts';
 
 /** Whom this one could shoot at from a hexagon, easiest first. */
-function marks(s: GameState, from: number): { at: Fighter; chance: number }[] {
+function marks(s: GameState, from: number, p?: Fighter): { at: Fighter; chance: number }[] {
   const b = s.field!.clash!.battle!;
-  return standing(b).filter(p => sees(b.field, from, p.at)).map(p => ({ at: p, chance: theirChance(s, from, p.id).chance })).sort((a, z) => z.chance - a.chance);
+  return marked(b, from, p).map(p => ({ at: p, chance: theirChance(s, from, p.id).chance })).sort((a, z) => z.chance - a.chance);
 }
 
 /** What a hexagon is worth to a warden who would have so many actions left there. */
-export function worth(s: GameState, h: number, actions: number, walk: Map<number, number>[], blade?: Map<number, number>): number {
-  const b = s.field!.clash!.battle!, T = BAL.battle.think, list = marks(s, h);
-  const risk = list.reduce((n, m) => n + Math.max(0, T.seen + theirGround(b.field, h, m.at.at).reduce((v, q) => v + q.v, 0)), 0);
+export function worth(s: GameState, h: number, actions: number, walk: Map<number, number>[], blade?: Map<number, number>, p?: Fighter): number {
+  const b = s.field!.clash!.battle!, T = BAL.battle.think, list = marks(s, h, p), seen = standing(b).filter(q => sees(b.field, h, q.at));
+  const risk = seen.reduce((n, q) => n + Math.max(0, T.seen + theirGround(b.field, h, q.at).reduce((v, k) => v + k.v, 0)), 0);
   const away = blade ? T.blade * blade.get(h)! : list.length ? 0 : T.step * Math.min(...walk.map(w => w.get(h)!));
   return (actions > 0 && list.length && list[0].chance >= T.shoot ? list[0].chance : 0) - T.fear * risk - away;
 }
@@ -26,8 +27,8 @@ export function worth(s: GameState, h: number, actions: number, walk: Map<number
 function better(s: GameState, p: Fighter, blade?: Map<number, number>): number {
   const b = s.field!.clash!.battle!, walk = standing(b).map(q => reach(b.field, q.at, HEXES.length));
   const near = [...movesOf(b, p)].filter(([, cost]) => cost === 1).map(([h]) => h).sort((x, y) => x - y);
-  let to = -1, best = worth(s, p.at, p.actions, walk, blade) + BAL.battle.think.better;
-  for (const h of near) { const v = worth(s, h, p.actions - 1, walk, blade); if (v > best) { best = v; to = h; } }
+  let to = -1, best = worth(s, p.at, p.actions, walk, blade, p) + BAL.battle.think.better;
+  for (const h of near) { const v = worth(s, h, p.actions - 1, walk, blade, p); if (v > best) { best = v; to = h; } }
   return to;
 }
 
@@ -41,9 +42,10 @@ function expects(s: GameState, p: Fighter): boolean {
 function act(s: GameState, p: Fighter, blade?: Map<number, number>): BattleEvent[] {
   const b = s.field!.clash!.battle!;
   if (blade && atBlade(b, p)) return strike(s, p);
+  weigh(b, p);
   const to = better(s, p, blade);
   if (to >= 0) { const way = wayOf(b, p, to); p.actions--; return walkOn(s, p, way); }
-  const [mark] = marks(s, p.at);
+  const [mark] = marks(s, p.at, p);
   if (mark && mark.chance >= BAL.battle.think.shoot) return theirShot(s, p, mark.at, mark.chance);
   return expects(s, p) ? keepWatch(s, p) : duck(p);
 }
