@@ -144,7 +144,7 @@ export class Company implements Cast {
     const { floor } = this; if (!floor.ready) return;
     const models = modelsFor(who), n = models.length ? Math.max(1, Math.min(floor.theirs.length, count)) : 0;
     if (who !== this.about) { this.dismiss(); this.about = who; }
-    if (floor.invaded && n > this.others.length) floor.stir();
+    if (floor.invaded && n > this.others.length) { floor.door(true); floor.stir(); }
     while (this.theirs().length < n && this.others.length < floor.theirs.length) this.arrive(who, models[this.others.length % models.length]);
     for (const p of this.theirs().slice(n)) p.fall(true);
     if (this.armed) for (const p of this.theirs()) p.act('aim');
@@ -158,6 +158,7 @@ export class Company implements Cast {
   }
   /** Those who were there turn away from our people, walk a little and fade. Whoever is lying down fades where they are. */
   private dismiss(): void {
+    this.floor.door(false);
     const { floor } = this, team = [...this.team.values()];
     const from = team.length ? team.reduce((sum, p) => sum.add(p.root.position), new THREE.Vector3()).divideScalar(team.length) : this.centre();
     for (const p of this.others) {
@@ -186,7 +187,7 @@ export class Company implements Cast {
   }
   /** The air leaves the room, and takes everybody with it who has no business here. */
   sweep(): void {
-    const { floor, effects } = this, door = this.door(), at = floor.spot(0, 2 * floor.size); floor.stir(1);
+    const { floor, effects } = this, door = this.door(), at = floor.spot(0, 2 * floor.size); floor.stir(1); floor.door(false);
     effects.flash(at, '#e8fbff', 9 * floor.size, 0.9); for (let k = 0; k < 3; k++) effects.ring(at, '#d8f4ff', 5 * floor.size, 1.1, k * 0.16);
     for (const p of this.theirs()) { p.fall(true); this.through(p, door); }
   }
@@ -199,7 +200,7 @@ export class Company implements Cast {
   /** How long the last of them needs to get there, in seconds. */
   get walking(): number { return Math.max(0, ...[...this.team.values()].map(p => p.due)) + 0.1; }
   clear(): void {
-    this.deeds.stop(); for (const p of [...this.everybody(), ...this.going]) { p.release(); this.root.remove(p.root); }
+    this.floor.door(false); this.deeds.stop(); for (const p of [...this.everybody(), ...this.going]) { p.release(); this.root.remove(p.root); }
     this.angle = null; this.last = null; this.team.clear(); this.places.clear(); this.others = []; this.going = []; this.about = '';
     if (this.floor.ready) this.floor.clear([]);
   }

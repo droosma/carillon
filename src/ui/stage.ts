@@ -106,9 +106,9 @@ function siege(s: GameState): void {
   const r = s.raid!, c = r.clash, ready = r.step === 'muster', guard = (ready ? ui.guard.map(id => byId(s, id)) : raidTeam(s)).filter(p => p !== undefined), { siege: stage } = theatre, who = `${s.stats.raids}:${guard.map(p => p.id).join()}`;
   theatre.toChamber();
   if (who !== besieged) { besieged = who; stage.enter(guard, true); stage.arm(true); }
-  if (ready) { stage.floor.stir(); return; }
+  if (ready) { stage.floor.door(true); stage.floor.stir(); return; }
   if (!c) return;
-  stage.arm(!c.over); stage.meet(c.foe, standingFoes(c)); for (const p of guard) stage.react(p.id, p.hp > 0 ? 'up' : 'down');
+  stage.arm(!c.over); stage.meet(c.foe, standingFoes(c)); if (c.over) stage.floor.door(false); for (const p of guard) stage.react(p.id, p.hp > 0 ? 'up' : 'down');
 }
 /** Whoever they are looking at now. */
 function meet(s: GameState): void { const f = s.field; if (!f) return; if (f.step === 'clash' && f.clash) { theatre.company.arm(!f.clash.over); theatre.company.meet(f.clash.foe, standingFoes(f.clash)); return; } theatre.company.arm(false); const face = f.step === 'scene' && f.run ? faceOf(f.run) : '', words = f.run ? nodeOf(f.run)?.text ?? '' : ''; theatre.company.meet(face, 2); if (face && /["“]/.test(words)) theatre.company.say(Math.min(9, 2 + words.length / 30)); }

@@ -33,6 +33,7 @@ export interface Floor {
   clear(circles: { at: THREE.Vector3; r: number; above?: number }[]): void;
   /** Somebody comes through: the water moves. */
   stir(strength?: number): void;
+  door(open: boolean): void;
 }
 
 /** The heights in a square round a point, one for every cell: whatever is highest there. */
@@ -136,6 +137,7 @@ export class LandFloor implements Floor {
     this.land.makeRoom(circles.map(c => [c.at.x - at.x, c.at.z - at.z, c.r, c.above]));
   }
   stir(strength = 1): void { this.land.ring(strength); }
+  door(): void { /* the landing does it itself */ }
 }
 
 /** The gate chamber of our own base. Whoever comes here uninvited comes out of the gate. */
@@ -172,4 +174,5 @@ export class ChamberFloor implements Floor {
   tops(): (x: number, z: number) => number { const { map } = this.survey(); return (x, z) => map.top(x, z); }
   clear(): void { /* nothing grows here */ }
   stir(strength = 0.6): void { this.base.water.stir.value = strength; }
+  door(open: boolean): void { this.base.open = open ? 1 : 0; }
 }
