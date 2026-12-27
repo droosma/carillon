@@ -92,11 +92,42 @@ describe('auto resolve', () => {
     expect(most).toBe(3);
   });
 
-  it('adds up what all rounds changed', () => {
-    for (let seed = 1; seed <= 40; seed++) {
-      const from = facing(seed), sum = (list: Change[]) => list.reduce((n, c) => n + Number(c.text.match(/^They lose (\d+)/)?.[1] ?? 0), 0);
-      expect(sum(clash(auto(from)).last!.changes)).toBe(sum(byHand(from).changes));
+  it('gives the voice only sentences that are true of the one it names', () => {
+    let shorter = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = auto(seed % 2 ? facing(seed) : halfway(seed)), last = clash(s).last!, lead = teamOf(s).find(p => p.id === last.who!.lead)!;
+      expect(last.lead).toBe(lead.id);
+      for (const line of last.lines!) expect(last.text).toContain(fill(line, { lead }));
+      const spoken = last.lines!.filter(line => SENTENCES.includes(line)).length;
+      expect(spoken).toBeGreaterThan(0);
+      if (spoken < sentences(s)) shorter++;
     }
+    expect(shorter).toBeGreaterThan(0);
+  });
+
+  it('adds up what all rounds changed, and keeps the latest state of each person in its real order', () => {
+    const total = (list: Change[], what: RegExp) => list.reduce((n, c) => n + Number(c.text.match(what)?.[1] ?? 0), 0);
+    const hurt = (c: Change) => c.text.match(/^(.+) is (?:down|wounded \(.*\))$/)?.[1];
+    const stateOf = (list: Change[]) => list.filter(c => !/^(They lose|Echo \+)/.test(c.text)).map(c => c.text);
+    const latest = (list: Change[]) => { const key = (c: Change) => hurt(c) ?? (c.kind === 'blade' ? 'blade' : c.text); return list.filter((c, i) => !list.slice(i + 1).some(d => key(d) === key(c))); };
+    let echoes = 0, wounds = 0, blades = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const from = facing(seed); teamOf(from)[1].role = 'wright'; teamOf(from)[2].role = 'listener';
+      const a = auto(from), b = byHand(from), told = clash(a).last!.changes, all = b.changes;
+      expect(total(told, /^They lose (\d+)/)).toBe(total(all, /^They lose (\d+)/));
+      expect(total(told, /^Echo \+(\d+)/)).toBe(total(all, /^Echo \+(\d+)/));
+      expect(stateOf(told)).toEqual(stateOf(latest(all)));
+      for (const p of teamOf(a)) {
+        const lines = told.filter(c => hurt(c) === p.short); if (!lines.length) continue;
+        expect(lines).toHaveLength(1);
+        if (!all.some(c => c.text === `${p.short} is patched up`)) expect(lines[0].text).toBe(p.hp > 0 ? `${p.short} is wounded (${p.hp} of ${p.maxHp})` : `${p.short} is down`);
+        wounds++;
+      }
+      echoes += total(told, /^Echo \+(\d+)/);
+      blades += told.filter(c => c.kind === 'blade').length;
+      expect(told.filter(c => c.kind === 'blade').length).toBeLessThanOrEqual(1);
+    }
+    expect(Math.min(echoes, wounds, blades)).toBeGreaterThan(0);
   });
 
   it('is refused when there is no fight, or it is over', () => {

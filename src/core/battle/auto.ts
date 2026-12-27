@@ -49,8 +49,7 @@ function added(changes: Change[]): Change[] {
     const resolve = k.text.match(/^They lose (\d+) resolve$/), echo = k.text.match(/^Echo \+(\d+)$/), hurt = k.text.match(/^(.+) is (?:down|wounded \(.*\))$/);
     if (resolve) { const n = total('resolve', resolve[1]); out.set('resolve', { ...k, text: `They lose ${n} resolve` }); }
     else if (echo) out.set('echo', { ...k, text: `Echo +${total('echo', echo[1])}` });
-    else if (hurt) out.set(`hurt ${hurt[1]}`, k);
-    else out.set(k.kind === 'blade' ? 'blade' : k.text, k);
+    else { const key = hurt ? `hurt ${hurt[1]}` : k.kind === 'blade' ? 'blade' : k.text; out.delete(key); out.set(key, k); }
   }
   return [...out.values()];
 }
@@ -66,7 +65,7 @@ export function autoResolve(s: GameState): Reply {
   const f = s.field, begun = f?.clash; if (!f || !begun || f.step !== 'clash' || begun.over) return { ok: false, why: 'There is no fight.' };
   const c = quick(begun), rounds: Round[] = []; f.clash = c;
   while (!c.over) {
-    const r = fieldFight(s, sensibleTactic(s, c, stageOf(s))); if (!r.ok) return r;
+    const r = fieldFight(s, sensibleTactic(s, c, stageOf(s))); if (!r.ok) throw new Error(r.why);
     rounds.push(c.last!);
   }
   c.last = report(s, c, rounds);
