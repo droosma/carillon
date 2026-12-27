@@ -22,13 +22,14 @@ import { newClash } from './clash.ts';
 import { startScene } from './scene.ts';
 import type { Approach, Change, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, RelicId, Reply, RoomId, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
 
-export const VERSION = 8;
+export const VERSION = 9;
 /** Bring a game that was saved by an earlier version up to date. False when it is too old for that. */
 export function upgrade(s: GameState): boolean {
   if (s.version === 4) { addCoda(s); if (s.study.done.includes('long_ring')) hearCoda(s); s.version = 5; }
   if (s.version === 5) { toSeconds(s as unknown as Old); s.version = 6; }
   if (s.version === 6) { s.far = null; s.version = 7; }
   if (s.version === 7) s.version = 8;
+  if (s.version === 8) s.version = 9;
   s.alone ??= BAL.clock.alone.first; return s.version === VERSION;
 }
 /** Until version 5 the game moved a week at a time, and everything was counted in weeks. */

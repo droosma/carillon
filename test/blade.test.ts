@@ -5,7 +5,7 @@ import { bladeBack, bladeOut, breakBlade, mendBlade } from '../src/core/blade.ts
 import { rollBand } from '../src/core/checks.ts';
 import { onReply, onward, optionViews, stageOf, teamOf, waysOut } from '../src/core/field.ts';
 import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
-import { nextWindow } from '../src/core/income.ts';
+import { chargeTime, nextWindow } from '../src/core/income.ts';
 import { survey } from '../src/core/map.ts';
 import { now, weeks } from '../src/core/time.ts';
 import { skip } from './helpers.ts';
@@ -42,14 +42,14 @@ const comeHome = (s: GameState) => run(s, { do: 'come_home' });
 function shut(before: (s: GameState) => void = () => {}): GameState {
   const s = atGate(); breakHere(s); before(s); expect(comeHome(s)).toEqual({ ok: true }); expect(s.field!.step).toBe('shut'); return s;
 }
-const open = (s: GameState, how: 'mend' | 'home' | 'wait') => run(s, { do: 'open_gate', how });
+const open = (s: GameState, how: 'mend' | 'home' | 'wait', lead?: string) => run(s, { do: 'open_gate', how, lead });
 const way = (s: GameState, how: 'mend' | 'home' | 'wait') => waysOut(s).find(w => w.how === how)!;
 const strains = (s: GameState): number[] => teamOf(s).map(c => c.strain);
 const rest = (s: GameState): void => { for (const c of teamOf(s)) c.strain = 0; };
 const report = (s: GameState): void => { done(s); expect(s.field!.step).toBe('over'); expect(s.field!.report).not.toBeNull(); };
-function mendRolling(from: GameState, bands: Band[]): GameState {
-  const o = way(from, 'mend').who![0];
-  for (let seed = 1; seed < 1000; seed++) { const probe = structuredClone(from); probe.rng = seed; if (!bands.includes(rollBand(probe, o).band)) continue; const s = structuredClone(from); s.rng = seed; expect(open(s, 'mend')).toEqual({ ok: true }); return s; }
+function mendRolling(from: GameState, bands: Band[], at = 0): GameState {
+  const o = way(from, 'mend').who![at];
+  for (let seed = 1; seed < 1000; seed++) { const probe = structuredClone(from); probe.rng = seed; if (!bands.includes(rollBand(probe, o).band)) continue; const s = structuredClone(from); s.rng = seed; expect(open(s, 'mend', at ? o.lead.id : undefined)).toEqual({ ok: true }); return s; }
   throw new Error(`no roll for ${bands}`);
 }
 
@@ -84,6 +84,18 @@ describe('at a shut gate', () => {
   it('cannot be mended a second time after a failure, and another way is left', () => {
     const from = shut(rest), lead = way(from, 'mend').who![0].lead.id, s = mendRolling(from, ['failure']); expect(s.field!.step).toBe('shut'); expect(brokenHere(s)).toBe(true); expect(teamOf(s).map(c => c.strain)).toEqual(s.field!.team.map(id => (id === lead ? 1 : 0)));
     expect(way(s, 'mend').reply.ok).toBe(false); expect(open(s, 'mend').ok).toBe(false); expect(waysOut(s).some(w => w.reply.ok)).toBe(true); s.openings = 0; expect(open(s, 'wait')).toEqual({ ok: true }); report(s);
+  });
+  it('is mended by whoever the player puts in front', () => {
+    const from = shut(rest), lead = way(from, 'mend').who![1].lead.id, s = mendRolling(from, ['failure'], 1); expect(teamOf(s).map(c => c.strain)).toEqual(s.field!.team.map(id => (id === lead ? 1 : 0)));
+  });
+  it('is not mended by somebody who is not there or cannot stand', () => {
+    const s = shut(k => { const c = teamOf(k)[0]; c.hp = 0; k.field!.down[c.id] = 0; }), id = s.field!.team[0], rng = s.rng;
+    for (const lead of ['nobody', id]) expect(open(s, 'mend', lead), lead).toEqual({ ok: false, why: 'They cannot do this one.' });
+    expect(s.field!.tried).toBeUndefined(); expect(s.field!.down[id]).toBe(0); expect(s.rng).toBe(rng); expect(s.field!.step).toBe('shut');
+  });
+  it('gives no window back for the time the base spent opening it', () => {
+    const s = shut(); s.openings = 0; s.charge = 0; const wait = way(s, 'wait').wait!; expect(open(s, 'wait')).toEqual({ ok: true }); report(s); s.field = null; s.queue = [];
+    expect(nextWindow(s)).toBe(wait + chargeTime(s)); skip(s, wait); expect(s.openings).toBe(0); expect(s.charge).toBe(0); expect(s).not.toHaveProperty('drain'); skip(s, 1); expect(s.charge).toBeGreaterThan(0);
   });
   it('cannot be mended by a team that was driven back', () => {
     const s = shut(k => { k.field!.routed = true; }); expect(way(s, 'mend').reply).toEqual({ ok: false, why: 'They are still standing round it.' }); expect(open(s, 'mend').ok).toBe(false); s.openings = 1; expect(open(s, 'home').ok).toBe(true); done(s); expect(s.field!.report!.routed).toBe(true);

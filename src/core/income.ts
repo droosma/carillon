@@ -36,6 +36,6 @@ export const windowsFor = (s: GameState): number => Math.max(0, Math.min(BAL.ope
 /** Seconds for one window to charge. */
 export const chargeTime = (s: GameState): number => { const n = windowsFor(s); return n ? BAL.openings.charge / n : Infinity; };
 /** Seconds until the next window is ready. Infinity when none is coming. */
-export const nextWindow = (s: GameState): number => (s.openings >= windowsMost(s) ? Infinity : (1 - s.charge) * chargeTime(s));
+export const nextWindow = (s: GameState): number => (s.openings >= windowsMost(s) ? Infinity : (s.drain ?? 0) + (1 - s.charge) * chargeTime(s));
 /** Windows it can hold ready. Charging stops when they are all there. */
 export const windowsMost = (s: GameState): number => { const n = windowsFor(s); return n ? n + BAL.openings.spare : 0; };

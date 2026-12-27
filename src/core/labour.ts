@@ -90,7 +90,9 @@ export function labour(s: GameState, p: Pace, tell: Tell, idle = false): boolean
     if (!resting || c.strain <= 0) { c.calm = 0; continue; } c.calm = (c.calm ?? 0) + p.ease; if (c.calm >= 1 - EPS) { c.calm = 0; strain(c, -1); }
   }
   if (idle) return done; // the reactor is only opened up when somebody is there to watch it
+  const drained = !!s.drain; if (drained && !--s.drain!) delete s.drain;
   if (p.windows <= 0) { s.openings = 0; s.charge = 0; }
+  else if (drained) s.charge = 0;
   else if (s.openings < p.most) {
     s.charge += p.windows;
     if (s.charge >= 1 - EPS) { s.charge = 0; s.openings++; if (s.openings === 1) tell('The gate is charged. We can open it again', 'good', 'opening', { call: true, to: { to: 'gate' } }); else if (s.openings === p.most) tell('The gate is fully charged. The reactor is waiting for us', 'plain', 'opening', { call: true, to: { to: 'gate' } }); }

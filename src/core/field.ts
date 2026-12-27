@@ -185,7 +185,7 @@ export function openGate(s: GameState, how: WayOut['how'], lead?: string): Reply
     if (band === 'triumph' || band === 'success') { mendBlade(s.worlds[f.world], f.planet); return finish(s, f.routed); }
     strain(o.lead, 1); if (band === 'failure') return { ok: true };
   } else {
-    if (how === 'home') s.openings--; else { longer(); for (const c of team) strain(c, BAL.blade.strain); s.owed += way.wait!; s.charge = 0; }
+    if (how === 'home') s.openings--; else { longer(); for (const c of team) strain(c, BAL.blade.strain); s.owed += way.wait!; s.charge = 0; s.drain = (s.drain ?? 0) + way.wait!; }
     s.echo = clamp(s.echo + echoOf(s, 'quiet', team.length)); s.stats.openings++;
   }
   f.opened = true; return leave(s, f.routed);
