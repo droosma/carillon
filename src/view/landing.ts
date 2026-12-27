@@ -416,6 +416,7 @@ export class Landing {
         return;
       }
       art.props.forEach((p, i) => {
+        if (!has(p.model)) return;
         if ((this.lean && p.s <= 0.9 && i % 2) || (s.ground.home && OURS_AT_HOME.has(p.model))) return;
         if (!marks.has(p.model) && s.clear.length) {
           at.set(p.x, p.y, p.z).applyMatrix4(piece.at);
