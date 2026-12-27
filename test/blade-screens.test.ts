@@ -41,5 +41,5 @@ describe('the word list', () => {
   });
 });
 describe('the research screen', () => {
-  it('says that only Earth has to calculate addresses', () => { expect(paragraphs(Addresses({ s: game() }))[0]).toMatch(/already know\. Only we have to: every other gate has a call blade that does it by itself\.$/); });
+  it('says that only Earth has to calculate addresses', () => { expect(paragraphs(Addresses({ s: game() }))[0]).toMatch(/Research works out the six\. Only we have to: every other gate has a call blade that does it by itself\. We have \d+ planets? left to visit with the addresses we already know\.$/); });
 });
