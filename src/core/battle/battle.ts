@@ -5,17 +5,19 @@ import { closeFight, teamOf } from '../field.ts';
 import { able, byId } from '../people.ts';
 import { pick } from '../rng.ts';
 import { fill } from '../text.ts';
-import type { Band, Battle, Clash, Fighter, GameState, Reply } from '../types.ts';
+import type { Band, Battle, Change, Clash, Fighter, GameState, Reply } from '../types.ts';
 import { makeField, movesOf, OUR_START, theirStart, wayOf } from './field.ts';
 import { theirTurn } from './foes.ts';
+import { BLADE_BROKEN, leave, lift, setDown } from './gate.ts';
 import { duck, keepWatch, stride, walkOn } from './ready.ts';
 import { shoot } from './shots.ts';
 
 export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; who: string; at: string }
-  | { a: 'duck'; who: string } | { a: 'watch'; who: string } | { a: 'end' };
+  | { a: 'duck'; who: string } | { a: 'watch'; who: string } | { a: 'leave'; who: string } | { a: 'lift'; who: string; whom: string } | { a: 'drop'; who: string } | { a: 'end' };
 /** What happened, in order, for the picture. */
 export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number }
-  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true } | { e: 'down'; who: string } | { e: 'duck' | 'watch'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
+  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true } | { e: 'down'; who: string }
+  | { e: 'blade'; who: string; left: number } | { e: 'leave'; who: string; with?: string } | { e: 'lift' | 'drop'; who: string; whom: string } | { e: 'duck' | 'watch'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
 export type Played = Reply & { events?: BattleEvent[] };
 
 const ACTIONS = 2;
@@ -38,7 +40,7 @@ export function lead(s: GameState): Reply {
   const ours = team.map((p, i): Fighter => ({ id: p.id, side: 'ours', at: OUR_START[i], ...(up.includes(p) ? { actions: ACTIONS } : { actions: 0, out: 'down' }) }));
   const theirs = theirStart(field, look, wardens).map((at, i): Fighter => ({ id: `foe${i + 1}`, side: 'theirs', at, actions: ACTIONS, hp: BAL.battle.health, ...(i === 0 ? { head: true } : {}) }));
   const resolve = c.full + BAL.battle.perFoe * wardens;
-  c.battle = { field, who: [...ours, ...theirs], turn: 1, resolve, full: resolve };
+  c.battle = { field, who: [...ours, ...theirs], turn: 1, blade: c.blade ?? null, resolve, full: resolve };
   return { ok: true };
 }
 
@@ -49,11 +51,15 @@ export function moves(s: GameState, id: string): Map<number, number> {
 
 type Act<A extends BattleAct['a']> = (b: Battle, act: Extract<BattleAct, { a: A }>, s: GameState) => Played;
 
-/** The one of ours who is asked to do something, or why they cannot. */
-function ready(b: Battle, who: string): Fighter | string {
+/** The one of ours who is asked to do something that costs nothing, or why they cannot. */
+function upright(b: Battle, who: string): Fighter | string {
   const p = b.who.find(q => q.id === who && q.side === 'ours'); if (!p) return 'Nobody of ours by that name is here.';
-  if (p.out) return 'They are not on their feet.';
-  return p.actions < 1 ? 'They have no actions left.' : p;
+  return p.out ? 'They are not on their feet.' : p;
+}
+
+/** The same, for something that costs an action. */
+function ready(b: Battle, who: string): Fighter | string {
+  const p = upright(b, who); return typeof p !== 'string' && p.actions < 1 ? 'They have no actions left.' : p;
 }
 
 const move: Act<'move'> = (b, act, s) => {
@@ -69,7 +75,21 @@ const cower: Act<'duck'> = (b, act) => {
 };
 
 const guard: Act<'watch'> = (b, act, s) => {
-  const p = ready(b, act.who); return typeof p === 'string' ? no(p) : { ok: true, events: keepWatch(s, p) };
+  const p = ready(b, act.who); if (typeof p === 'string') return no(p);
+  return p.carries ? no('Their hands are full.') : { ok: true, events: keepWatch(s, p) };
+};
+
+const through: Act<'leave'> = (b, act, s) => {
+  const p = upright(b, act.who); return typeof p === 'string' ? no(p) : leave(s, p);
+};
+
+const pickUp: Act<'lift'> = (b, act) => {
+  const p = ready(b, act.who); return typeof p === 'string' ? no(p) : lift(b, p, act.whom);
+};
+
+const putDown: Act<'drop'> = (b, act) => {
+  const p = upright(b, act.who); if (typeof p === 'string') return no(p);
+  return p.carries ? { ok: true, events: setDown(b, p) } : no('They are not carrying anybody.');
 };
 
 /** A side begins its turn: heads come up, and whoever was pinned has one action less. */
@@ -90,13 +110,14 @@ const end: Act<'end'> = (b, _, s) => {
 
 const shot: Act<'shoot'> = (_, act, s) => shoot(s, act.who, act.at);
 
-const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, duck: cower, watch: guard, end };
+const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, duck: cower, watch: guard, leave: through, lift: pickUp, drop: putDown, end };
 
 /** A battle that is over says what happened last, and then everything follows as after a quick fight. */
 export function endBattle(s: GameState, who = ''): void {
   const c = s.field?.clash; if (!c || !c.over) return;
   const team = teamOf(s), lead = team.find(p => p.id === who) ?? able(team)[0] ?? team[0], line = pick(s, LAST_WORDS[c.over]);
-  c.last = { lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes: [] };
+  const broken: Change[] = c.battle?.blade === 0 ? [{ text: BLADE_BROKEN, tone: 'bad', kind: 'blade' }] : [];
+  c.last = { lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes: broken };
   closeFight(s);
 }
 

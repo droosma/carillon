@@ -1,5 +1,6 @@
 // Fights: one tactic a round, odds and stakes on the table, over in four rounds. Used on far worlds and for raids on the station.
 import { BAL } from '../content/balance.ts';
+import { BLADE_BROKEN } from './battle/gate.ts';
 import { FOES, TACTICS } from '../content/foes.ts';
 import { harmText, leads, ranked, rollBand, type Odds } from './checks.ts';
 import { apply, gear, type FxContext } from './fx.ts';
@@ -66,7 +67,7 @@ export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: F
 }
 /** The call blade takes so much, and breaks when it can take no more. */
 export function hitBlade(c: Clash, n: number, changes: Change[]): void {
-  if (!c.blade) return; c.blade = Math.max(0, c.blade - n); changes.push({ text: c.blade ? 'The call blade is hit' : 'The call blade is broken. Nobody opens this gate from here', tone: 'bad', kind: 'blade' });
+  if (!c.blade) return; c.blade = Math.max(0, c.blade - n); changes.push({ text: c.blade ? 'The call blade is hit' : BLADE_BROKEN, tone: 'bad', kind: 'blade' });
 }
 /** What a beaten enemy leaves behind. Nothing, if you talked them round: they still need it. */
 export const spoils = (s: GameState, c: Clash, x: FxContext): Change[] => (c.over === 'won' ? apply(s, foe(c.foe).spoils, { ...x, times: c.pay }) : []);

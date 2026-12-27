@@ -26,7 +26,7 @@ const end = (s: GameState): BattleEvent[] => { const r = run(s, { do: 'battle', 
 
 /** Open ground, one of ours and one warden. Everybody else is out of it. */
 function duel(us: number, them: number): GameState {
-  const s = led(); battle(s).field.kind = HEXES.map(() => 0);
+  const s = led(); battle(s).field.kind = HEXES.map(() => 0); battle(s).blade = null;
   for (const p of battle(s).who) if (p.id !== me(s) && p.id !== 'foe1') { p.out = 'ran'; p.actions = 0; }
   fighter(s, me(s)).at = us; fighter(s, 'foe1').at = them;
   return s;

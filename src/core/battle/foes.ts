@@ -3,6 +3,7 @@ import { BAL } from '../../content/balance.ts';
 import type { Fighter, GameState } from '../types.ts';
 import type { BattleEvent } from './battle.ts';
 import { HEXES, movesOf, reach, wayOf } from './field.ts';
+import { atBlade, goer, strike } from './gate.ts';
 import { duck, keepWatch, stride, walkOn } from './ready.ts';
 import { standing, theirChance, theirGround, theirShot } from './shots.ts';
 import { sees } from './sight.ts';
@@ -14,19 +15,19 @@ function marks(s: GameState, from: number): { at: Fighter; chance: number }[] {
 }
 
 /** What a hexagon is worth to a warden who would have so many actions left there. */
-export function worth(s: GameState, h: number, actions: number, walk: Map<number, number>[]): number {
+export function worth(s: GameState, h: number, actions: number, walk: Map<number, number>[], blade?: Map<number, number>): number {
   const b = s.field!.clash!.battle!, T = BAL.battle.think, list = marks(s, h);
   const risk = list.reduce((n, m) => n + Math.max(0, T.seen + theirGround(b.field, h, m.at.at).reduce((v, q) => v + q.v, 0)), 0);
-  const away = list.length ? 0 : Math.min(...walk.map(w => w.get(h)!));
-  return (actions > 0 && list.length && list[0].chance >= T.shoot ? list[0].chance : 0) - T.fear * risk - T.step * away;
+  const away = blade ? T.blade * blade.get(h)! : list.length ? 0 : T.step * Math.min(...walk.map(w => w.get(h)!));
+  return (actions > 0 && list.length && list[0].chance >= T.shoot ? list[0].chance : 0) - T.fear * risk - away;
 }
 
 /** A better hexagon within one action, or -1. */
-function better(s: GameState, p: Fighter): number {
+function better(s: GameState, p: Fighter, blade?: Map<number, number>): number {
   const b = s.field!.clash!.battle!, walk = standing(b).map(q => reach(b.field, q.at, HEXES.length));
   const near = [...movesOf(b, p)].filter(([, cost]) => cost === 1).map(([h]) => h).sort((x, y) => x - y);
-  let to = -1, best = worth(s, p.at, p.actions, walk) + BAL.battle.think.better;
-  for (const h of near) { const v = worth(s, h, p.actions - 1, walk); if (v > best) { best = v; to = h; } }
+  let to = -1, best = worth(s, p.at, p.actions, walk, blade) + BAL.battle.think.better;
+  for (const h of near) { const v = worth(s, h, p.actions - 1, walk, blade); if (v > best) { best = v; to = h; } }
   return to;
 }
 
@@ -37,8 +38,10 @@ function expects(s: GameState, p: Fighter): boolean {
 }
 
 /** One action of one warden. */
-function act(s: GameState, p: Fighter): BattleEvent[] {
-  const b = s.field!.clash!.battle!, to = better(s, p);
+function act(s: GameState, p: Fighter, blade?: Map<number, number>): BattleEvent[] {
+  const b = s.field!.clash!.battle!;
+  if (blade && atBlade(b, p)) return strike(s, p);
+  const to = better(s, p, blade);
   if (to >= 0) { const way = wayOf(b, p, to); p.actions--; return walkOn(s, p, way); }
   const [mark] = marks(s, p.at);
   if (mark && mark.chance >= BAL.battle.think.shoot) return theirShot(s, p, mark.at, mark.chance);
@@ -48,6 +51,7 @@ function act(s: GameState, p: Fighter): BattleEvent[] {
 /** The whole turn of the others, one after the other. Returns what happened, in order. */
 export function theirTurn(s: GameState): BattleEvent[] {
   const c = s.field?.clash, b = c?.battle, events: BattleEvent[] = []; if (!c || !b) return events;
-  for (const p of b.who) if (p.side === 'theirs') while (!c.over && !p.out && p.actions > 0) events.push(...act(s, p));
+  const to = goer(b);
+  for (const p of b.who) if (p.side === 'theirs') while (!c.over && !p.out && p.actions > 0) events.push(...act(s, p, p === to?.who && b.blade ? to.walk : undefined));
   return events;
 }
