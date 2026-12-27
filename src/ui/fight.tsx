@@ -2,7 +2,7 @@
 import { useMemo } from 'preact/hooks';
 import { BAL } from '../content/balance.ts';
 import { FOES } from '../content/foes.ts';
-import { forecast, tacticViews, type TacticView } from '../core/clash.ts';
+import { BLADE_HARM, forecast, tacticViews, type TacticView } from '../core/clash.ts';
 import { stageOf, standing, teamOf } from '../core/field.ts';
 import type { Stage } from '../core/scene.ts';
 import { able } from '../core/people.ts';
@@ -22,7 +22,7 @@ function bladeCost(c: Clash, t: TacticId, up: number): string {
   if (!c.blade) return '';
   const drivenOff = c.round >= c.rounds || up <= 1;
   if (t === 'hold') return drivenOff ? '. They drive us off, and the call blade breaks' : '. The call blade is safe';
-  return drivenOff || t === 'fallback' || c.blade <= 2 ? ' and the call blade breaks' : ' and the call blade is hit';
+  return drivenOff || t === 'fallback' || c.blade <= BLADE_HARM.failure ? ' and the call blade breaks' : ' and the call blade is hit';
 }
 function Tactics({ c, views, up, pick }: { c: Clash; views: TacticView[]; up: number; pick: (t: TacticId, lead?: string) => void }) {
   return <div class="tactics">{views.map(v => { const o = v.who.find(k => k.lead.id === ui.leads[`t_${v.id}`]) ?? v.odds, at = v.who.indexOf(o); return <div key={v.id} class={cx('tactic', !v.open && 'locked', v.id)}>

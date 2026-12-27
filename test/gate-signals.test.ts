@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
 import { BIOMES } from '../src/content/biomes.ts';
 import { addressOf, signalName } from '../src/core/address.ts';
+import { breakBlade } from '../src/core/blade.ts';
 import { nearby, onward, optionViews, stageOf } from '../src/core/field.ts';
 import { run } from '../src/core/game.ts';
 import { neighbours } from '../src/core/hex.ts';
@@ -57,6 +58,14 @@ describe('"Where to?" beside a signal', () => {
   });
   it('is an ordinary system with a name after the visit', () => {
     const { s, near } = atGate(); open(s); chooseStop(s, near.i); (send(leap(s)).props.onClick as () => void)(); expect(s.field!.world).toBe(near.i); expect(near.know).toBeGreaterThanOrEqual(2); expect(onward(s).every(p => p.i !== near.i || p.planet !== 0)).toBe(true);
+  });
+});
+
+describe('"Where to?" and a broken call blade', () => {
+  const warned = (s: GameState): boolean => words(leap(s)).includes('The call blade there is broken');
+  it('says so before the team goes on to that gate, and still lets them go', () => {
+    const { s } = atGate(); open(s); const to = onward(s)[0]; chooseStop(s, to.i, to.planet); expect(warned(s)).toBe(false);
+    breakBlade(s, s.worlds[to.i], to.planet); expect(warned(s)).toBe(true); expect(send(leap(s)).props.no).toBeUndefined();
   });
 });
 

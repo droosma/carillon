@@ -18,7 +18,7 @@ import { Haul, Team } from './scene.tsx';
 import { act, set, ui } from './session.ts';
 import { Signs } from './signs.tsx';
 import { leapTo } from './stage.ts';
-import { Tags } from './map.tsx';
+import { bladeWarning, Tags } from './map.tsx';
 import './onward.css';
 
 const at = (p: Place): string => `${p.i}:${p.planet}`;
@@ -61,6 +61,7 @@ export function Leap({ s, f }: { s: GameState; f: Expedition }) {
       <Danger tier={o.p.tier} /><i class={o.chance >= 65 ? 'good' : o.chance < 45 ? 'bad' : ''}>{o.chance}%</i></>}</button>)}</div>
     {all.length > list.length && <p class="hint">{all.length - list.length} more on the map.</p>}
     {story && <p class="story call"><Icon name="story" size={17} /> {story.hook}</p>}
+    {bladeWarning(s, to, p.planet)}
     {blind ? <p class="asks">What it asks: unknown</p> : <div class="asks" aria-label="What it asks">{need.map(a => { const lead = team.find(c => c.id === a.lead); return <div key={a.skill}><Icon name={a.skill} size={18} /><span>{SKILL_NAME[a.skill]}</span>{lead && <><Face of={lead} size={24} /><b class={a.chance >= 65 ? 'good' : a.chance < 45 ? 'bad' : ''}>{a.chance}%</b></>}</div>; })}</div>}
     {shown(s, 'approach') && <div class="approach" role="radiogroup" aria-label="How">{(['quiet', 'standard', 'bold'] as Approach[]).filter(a => a !== 'bold' || shown(s, 'bold')).map(a => <button type="button" role="radio" key={a} aria-checked={leap.approach === a} class={cx(leap.approach === a && 'on')} onClick={() => set({ leap: { ...leap, approach: a } })} {...tip(() => <p class="why">{BAL.approach[a].text} At home every situation takes {span(BAL.clock.situation)}.</p>)}><Icon name={a} size={18} /><b>{BAL.approach[a].name}</b><small>{BAL.approach[a].stages} deep, Echo {signed(echoOf(s, a, n))}</small></button>)}</div>}
     <div class="launch"><div><span>Usual chance {blind ? <b>unknown</b> : <b class={chance >= 65 ? 'good' : chance < 45 ? 'bad' : ''}>{chance}%</b>}</span><span>Strain +{BAL.strain.trip + BAL.trip.onStrain} each</span><span {...tip(() => <p class="why">Paid out of what they carry first, and then from the stores at home.</p>)}>Costs <ResTag res="supply" n={price} /></span></div>

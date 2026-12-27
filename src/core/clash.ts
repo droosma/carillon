@@ -11,6 +11,8 @@ import { parOf, type Stage } from './scene.ts';
 import type { FoeDef, TacticDef } from './defs.ts';
 import type { Band, Change, Clash, Crew, FoeId, GameState, TacticId } from './types.ts';
 
+/** What a round takes from the call blade, under every tactic that leaves it open. */
+export const BLADE_HARM = { setback: 1, failure: 2 };
 export const tacticIds = Object.keys(TACTICS) as TacticId[];
 const foe = (id: FoeId): FoeDef => FOES[id], tactic = (id: TacticId): TacticDef => TACTICS[id];
 export interface ClashOptions { danger: number; stage?: number; raid?: boolean; /** Part of a story scene: how loud we are has nothing to do with it. */ story?: boolean; strength?: number; resolve?: number; win?: string; lose?: string; pay?: number; /** How much the call blade takes. 0: it is out of this. */ blade?: number }
@@ -59,7 +61,7 @@ export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: F
   } else { if (t.risk === 'strain') nerve(); else { strain(lead, BAL.strain.failure); if (safe) say(`${lead.short} would have been hurt`, 'good', 'armour'); changes.push(...wound(s, lead, k.lead, extra)); const p = k.other ? other() : undefined; if (p) changes.push(...wound(s, p, k.other, extra)); } }
   c.round++; if (!c.over && c.place === 'field' && !able(st.team).length) c.over = 'lost'; // far from home, beating them is no use if nobody can walk
   if (!c.over && c.resolve <= 0) c.over = 'won'; if (!c.over && !able(st.team).length) c.over = 'lost'; if (!c.over && c.round > c.rounds) c.over = 'driven';
-  if (id !== 'hold' && (part || band === 'failure')) hitBlade(part ? 1 : 2); if (c.over === 'driven' || c.over === 'lost') hitBlade(c.blade ?? 0);
+  if (id !== 'hold' && (part || band === 'failure')) hitBlade(part ? BLADE_HARM.setback : BLADE_HARM.failure); if (c.over === 'driven' || c.over === 'lost') hitBlade(c.blade ?? 0);
   const line = pick(s, won || part ? t.good : t.bad); c.last = { tactic: id, band, chance: o.chance, roll, lead: lead.id, text: fill(line, { lead }), lines: [line], who: { lead: lead.id }, changes };
   return { ok: true, r: { changes, band } };
 }
