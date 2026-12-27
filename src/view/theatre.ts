@@ -3,7 +3,7 @@
 // The screens call the methods here; this file knows nothing about the rules.
 import * as THREE from 'three';
 import type { BiomeId } from '../core/ids.ts';
-import { BattleView, bring, firstLook } from './battle-view.ts';
+import { BattleView, bring, firstLook, lookFrom, type Look } from './battle-view.ts';
 import { Rig, type Aim, type Limits } from './camera.ts';
 import { Company } from './company.ts';
 import { ChamberFloor, LandFloor } from './floor.ts';
@@ -35,7 +35,7 @@ export class Theatre {
   /** A system and perhaps one of its planets; in the station a slot number as `i`. */ onPick: (hit: Hit | null, how: 'hover' | 'click' | 'open') => void = () => {}; onBack: () => void = () => {}; /** Somebody keeps zooming where the camera can go no further: into a planet, or back out to the stars. */ onPast: (way: 'in' | 'out') => void = () => {}; private push = 0; /** Every frame, after the cameras have moved. */ onFrame: (dt: number) => void = () => {};
   /** A battle is being fought on the planet, and this is how it is looked at. */ fighting = false; battle: BattleView | null = null;
   /** The hexagon of a battle under the pointer, -1 when it is over none. */ onHex: (hex: number, how: 'hover' | 'click') => void = () => {}; private over = -1; private dragging = false;
-  private peace: { goal: Aim; now: Aim; limits: Limits; wide: boolean; shift: { x: number; y: number }; set: number; ground: Ground } | null = null;
+  private peace: { goal: Aim; now: Aim; limits: Limits; wide: boolean; shift: { x: number; y: number }; set: number; ground: Ground; look: Look; tall: boolean } | null = null;
   /** Time of day: 0 dawn, 0.5 noon, 1 dusk, 1.4 deep night. */ day = 0.72; private dayTo = 0.72; private dayRate = 0.6;
   private w = 1; private h = 1; private fadeAt = 0; private fadeTo = 1; private hover: Hit | null = null; private held: Hit | null = null; private readonly ray = new THREE.Raycaster(); private ready = false; private fast = 0; private still = false; private readonly v = new THREE.Vector3();
 
@@ -73,15 +73,15 @@ export class Theatre {
   /** The planet the camera stays with. It moves along its orbit, so the camera has to. */ private along: { i: number; planet: number; at: THREE.Vector3 } | null = null;
   private keepUp(): void { const a = this.along; if (!a) return; if (this.rig.goal.dist > 1.4) { this.along = null; return; } const p = this.map.centre(a.i, a.planet), dx = p.x - a.at.x, dz = p.z - a.at.z; a.at.copy(p); this.rig.goal.x += dx; this.rig.goal.z += dz; this.rig.now.x += dx; this.rig.now.z += dz; }
   /** Down on the ground, with people on it. `near` is 1 for a scene, less for a fight, more for a wide view. */
-  toWorld(near = 1): void { this.endBattle(); window.clearTimeout(this.leaning); const was = this.wide ? 'map' : this.place; this.wide = false; this.close.limits = CLOSE; const c = this.company.centre(), v = this.company.view(0.86 * near), a: Aim = { x: c.x, y: c.y + (this.away ? 0.15 : 0.075), z: c.z, dist: 0.86 * near, yaw: v.yaw, pitch: v.pitch }; this.hang(v.yaw); this.go('world'); this.close.haste = this.calm ? 14 : 2.6; if (was !== 'world') this.close.to({ ...a, y: 0.02, dist: 3.4, pitch: 0.66, yaw: a.yaw - 0.35 }, true); this.close.to(a); }
+  toWorld(near = 1): void { this.endBattle(); window.clearTimeout(this.leaning); this.leant = null; const was = this.wide ? 'map' : this.place; this.wide = false; this.close.limits = CLOSE; const c = this.company.centre(), v = this.company.view(0.86 * near), a: Aim = { x: c.x, y: c.y + (this.away ? 0.15 : 0.075), z: c.z, dist: 0.86 * near, yaw: v.yaw, pitch: v.pitch }; this.hang(v.yaw); this.go('world'); this.close.haste = this.calm ? 14 : 2.6; if (was !== 'world') this.close.to({ ...a, y: 0.02, dist: 3.4, pitch: 0.66, yaw: a.yaw - 0.35 }, true); this.close.to(a); }
   /** Lean in towards somebody while they do something, and back again afterwards. */
   focus(id: string, seconds = 3): void {
     const at = this.company.whereIs(id); if (!at || this.calm || this.wide || this.fighting || this.place !== 'world') return;
-    window.clearTimeout(this.leaning); const from = { ...this.close.goal }, share = 0.58;
+    window.clearTimeout(this.leaning); const from = (this.leant ??= { ...this.close.goal }), share = 0.58;
     this.close.haste = 2.1; this.close.to({ x: from.x + (at.x - from.x) * share, y: from.y + (at.y + 0.07 - from.y) * share, z: from.z + (at.z - from.z) * share, dist: from.dist * 0.66 });
-    this.leaning = window.setTimeout(() => { if (this.place === 'world' && !this.wide) { this.close.haste = 1.7; this.close.to(from); } }, seconds * 1000);
+    this.leaning = window.setTimeout(() => { this.leant = null; if (this.place === 'world' && !this.wide) { this.close.haste = 1.7; this.close.to(from); } }, seconds * 1000);
   }
-  private leaning = 0;
+  private leaning = 0; /** Where the camera was before it leaned in. */ private leant: Aim | null = null;
   /** Radians a second that the camera goes round by itself, for a view to look at. */ drift = 0;
   /** Earth, small and round, with a pumping station on it. `near` is 1 for the whole of it, less for the gate. */
   toHome(near = 1): void { this.endBattle(); const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 1.6; const a: Aim = { x: 0, y: 0.1, z: 0, dist: 4.1 * near, yaw: was ? this.close.goal.yaw : 0.3, pitch: 0.5 }; if (!was) this.close.to({ ...a, dist: 6.4 * near, pitch: 0.72 }, true); this.close.to(a); }
@@ -100,13 +100,14 @@ export class Theatre {
   /** The ground with its field, the grid and the people, seen so that the whole of it is in the picture. `ground` has a field. */
   toBattle(ground: Ground): BattleView {
     this.endBattle(); window.clearTimeout(this.leaning); this.company.clear(); this.drift = 0;
-    const rig = this.close, was = this.place, before = { goal: { ...rig.goal }, now: { ...rig.now }, limits: rig.limits, wide: this.wide, shift: { ...rig.shift } };
+    const leant = this.place === 'world' && !this.wide ? this.leant : null; this.leant = null;
+    const rig = this.close, was = this.place, before = { goal: { ...(leant ?? rig.goal) }, now: { ...rig.now }, limits: rig.limits, wide: this.wide, shift: { ...rig.shift } };
     this.land.show(ground);
-    const site = this.land.site!, width = this.canvas.clientWidth || this.w, narrow = width <= NARROW, up = narrow ? PANEL : 0;
-    rig.size(width, this.canvas.clientHeight || this.h); this.shift(0, up);
+    const site = this.land.site!, { narrow, tall, up } = this.screen();
+    this.shift(0, up);
     const look = firstLook(rig, site, narrow);
     this.land.makeRoom(look.room);
-    this.peace = { ...before, set: up, ground }; this.fighting = true; this.wide = false;
+    this.peace = { ...before, set: up, ground, look, tall }; this.fighting = true; this.wide = false;
     const battle = (this.battle = new BattleView(new LandFloor(this.land), site.arena!, ground.field!));
     battle.squad.onNoise = what => this.company.onNoise(what);
     this.go('world'); this.hang(look.aim.yaw); rig.limits = look.limits; rig.haste = this.calm ? 14 : 2.6;
@@ -114,13 +115,31 @@ export class Theatre {
     rig.to(look.aim, this.calm);
     return battle;
   }
+  private screen(): { narrow: boolean; tall: boolean; up: number } {
+    const width = this.canvas.clientWidth || this.w, height = this.canvas.clientHeight || this.h, narrow = width <= NARROW;
+    this.close.size(width, height);
+    return { narrow, tall: height > width, up: narrow ? PANEL : 0 };
+  }
+  /** The window has another size in the middle of a battle. */
+  private refit(): void {
+    const p = this.peace; if (!p || !this.battle) return;
+    const rig = this.close, { narrow, tall, up } = this.screen(), turned = tall !== p.tall || (up !== 0) !== (p.set !== 0);
+    if (rig.shift.x === 0 && rig.shift.y === p.set) { this.shift(0, up); p.set = up; }
+    const look = lookFrom(rig, this.battle.arena, p.look.aim, narrow);
+    rig.limits = look.limits; p.tall = tall;
+    // a phone that is turned gets to see the whole field again; otherwise the player's own view stays
+    if (!turned) return rig.to({});
+    if (this.land.site!.clear === p.look.room) { this.land.makeRoom(look.room); p.look = look; }
+    rig.to(look.aim, this.calm);
+  }
   /** Give back the camera, its limits and the ordinary ground. Every other place to look at does this by itself. */
   endBattle(): void {
     const p = this.peace; if (!p || !this.battle) return;
     this.battle.clear(); this.battle = null; this.peace = null; this.fighting = this.dragging = false; this.over = -1; this.canvas.style.cursor = '';
     const rig = this.close; rig.limits = p.limits; Object.assign(rig.goal, p.goal); Object.assign(rig.now, p.now); this.wide = p.wide;
-    if (rig.shift.y === p.set) this.shift(p.shift.x, p.shift.y);
-    this.land.makeRoom([]);
+    if (rig.shift.x === 0 && rig.shift.y === p.set) this.shift(p.shift.x, p.shift.y);
+    // room that somebody else has asked for in the meantime stays
+    if (this.land.site?.clear === p.look.room) this.land.makeRoom([]);
     // whoever has shown other ground in the meantime keeps it
     if (this.land.site?.ground === p.ground) this.land.show({ ...p.ground, field: undefined });
   }
@@ -152,11 +171,11 @@ export class Theatre {
   private at(e: { clientX: number; clientY: number }): Hit | null { this.aim(e); if (this.place === 'world') { const k = this.wide ? this.land.pick(this.ray.ray) : -1; return k < 0 ? null : { i: k, planet: -1 }; } if (this.place === 'map') return this.map.pick(this.ray.ray, this.rig.now.dist < 5.2); const i = this.station.pick(this.ray.ray); return i < -1 ? null : { i, planet: -1 }; }
   private listen(): void {
     const c = this.canvas, down = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0; const rig = () => this.eye(), same = (a: Hit | null, b: Hit | null) => a?.i === b?.i && a?.planet === b?.planet;
-    addEventListener('resize', () => this.size()); c.addEventListener('contextmenu', e => { e.preventDefault(); if (moved < 6) this.onBack(); });
+    addEventListener('resize', () => { this.size(); this.refit(); }); c.addEventListener('contextmenu', e => { e.preventDefault(); if (moved < 6) this.onBack(); });
     c.addEventListener('pointerdown', e => { down.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (down.size === 1) moved = 0; c.setPointerCapture(e.pointerId); pinch = 0; });
     c.addEventListener('pointermove', e => {
       const p = down.get(e.pointerId); if (!p) { if (e.pointerType !== 'mouse') return; if (this.fighting) this.point(this.hexAt(e)); else if (this.place !== 'world' || this.wide) { const h = this.at(e); if (!same(h, this.hover)) { this.hover = h; this.mark(); c.style.cursor = h ? 'pointer' : ''; this.onPick(h, 'hover'); } } return; }
-      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (down.size === 2) { const [a, b] = [...down.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom(pinch / d); pinch = d; return; }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (down.size === 2) { this.dragging = true; const [a, b] = [...down.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom(pinch / d); pinch = d; return; }
       if (moved < 4) return; this.dragging = true; if ((this.place === 'world' && !this.wide && !this.fighting) || e.shiftKey || e.buttons === 2 || e.buttons === 4) rig().turn(dx, dy); else rig().pan(dx, dy);
     });
     const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup') { if (this.fighting) this.onHex(this.hexAt(e), 'click'); else if (this.place !== 'world' || this.wide) this.onPick(this.at(e), 'click'); } if (!down.size) { pinch = 0; this.dragging = false; } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size && this.fighting) this.point(-1); if (!down.size && this.hover) { this.hover = null; this.mark(); this.onPick(null, 'hover'); } });

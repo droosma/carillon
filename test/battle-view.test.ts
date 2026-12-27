@@ -13,9 +13,10 @@ import { Theatre } from '../src/view/theatre.ts';
 // the soft spot of light is painted on a canvas, which there is none of here
 vi.mock('../src/view/glow.ts', () => ({ glow: () => new THREE.Texture() }));
 
+let resized = () => {};
 beforeAll(async () => {
   vi.stubGlobal('window', { clearTimeout, setTimeout });
-  vi.stubGlobal('addEventListener', () => {});
+  vi.stubGlobal('addEventListener', (type: string, f: () => void) => { if (type === 'resize') resized = f; });
   for (const file of readdirSync('tools/art/models').filter(f => f.endsWith('.ts'))) await loadPack(new Blob([readFileSync(`public/art/${file.replace(/ts$/, 'bin')}`)]));
 });
 afterAll(() => { vi.unstubAllGlobals(); });
@@ -43,7 +44,8 @@ function theatre(width = 1280, height = 720) {
     return { x: p.x, y: p.y, clientX: ((p.x + 1) / 2) * width, clientY: ((1 - p.y) / 2) * height };
   };
   const hand = (type: string, at: { clientX: number; clientY: number }, more: object = {}) => heard.get(type)!({ pointerId: 1, pointerType: 'mouse', button: 0, buttons: 1, type, preventDefault: () => {}, ...at, ...more });
-  return { t, arrive, screen, hand };
+  const resize = (w: number, h: number) => { [width, height] = [w, h]; Object.assign(canvas, { clientWidth: w, clientHeight: h }); resized(); };
+  return { t, arrive, screen, hand, resize };
 }
 
 const ray = (t: Theatre, at: { x: number; y: number; z: number }): THREE.Ray => new THREE.Ray(t.close.cam.position.clone(), new THREE.Vector3(at.x, at.y, at.z).sub(t.close.cam.position).normalize());
@@ -94,6 +96,25 @@ describe('the pointer on a battle', () => {
         const o = view.arena.at[hexAt(0, 0)], e = view.arena.at[hexAt(5, 0)];
         expect(view.pick(ray(t, { x: o.x + (e.x - o.x) * 1.3, y: e.y, z: o.z + (e.z - o.z) * 1.3 }))).toBe(-1);
         expect(view.pick(new THREE.Ray(t.close.cam.position.clone(), new THREE.Vector3(0, 1, 0)))).toBe(-1);
+      }
+    }
+  });
+
+  it('finds a hexagon close by wherever two of them meet', () => {
+    for (const biome of ['meadow', 'lantern'] as const) for (const seed of [7, 978, 1955]) {
+      const { t, arrive } = theatre(), view = t.toBattle(ground(biome, seed)), at = view.arena.at;
+      for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+        t.close.to({ yaw, pitch: 0.55 }); arrive();
+        at.forEach((a, i) => at.forEach((b, j) => {
+          if (j <= i || Math.hypot(a.x - b.x, a.z - b.z) > WIDE * 1.1) return;
+          for (const off of [-0.25, 0, 0.25]) {
+            const on = { x: (a.x + b.x) / 2 - (b.z - a.z) * off, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 + (b.x - a.x) * off };
+            const got = view.pick(ray(t, on)), where = `${biome} ${seed}, yaw ${yaw}, between ${HEXES[i]} and ${HEXES[j]} at ${off}`;
+            expect(got, where).toBeGreaterThanOrEqual(0);
+            // the two tilt differently, so a neighbour that stands higher may be in front of the edge
+            expect(Math.hypot(at[got].x - on.x, at[got].z - on.z), where).toBeLessThan(WIDE);
+          }
+        }));
       }
     }
   });
@@ -161,6 +182,58 @@ describe('the camera of a battle', () => {
       expect(Math.abs(p.x)).toBeLessThanOrEqual(2 / 3 + 0.01);
       expect(Math.abs(p.y - middle)).toBeLessThanOrEqual((1 - middle) * (2 / 3) + 0.01);
     }
+  });
+
+  it('is held still by two fingers', () => {
+    const { t, arrive, hand } = theatre();
+    t.toBattle(ground('meadow', 7)); arrive();
+    hand('pointerdown', { clientX: 600, clientY: 300 }); hand('pointerdown', { clientX: 700, clientY: 300 }, { pointerId: 2 });
+    hand('pointermove', { clientX: 750, clientY: 300 }, { pointerId: 2 });
+    const from = still(t);
+    t.follow(hexAt(-5, 5));
+    expect(t.close.goal).toEqual(from);
+  });
+
+  it('fits the field again when the screen is turned in a battle', () => {
+    const { t, arrive, screen, resize } = theatre(844, 390), view = t.toBattle(ground('meadow', 7));
+    const inPicture = (low: number) => view.arena.at.every(h => { const p = screen(h); return Math.abs(p.x) < 0.96 && p.y > low && p.y < 0.9; });
+    for (const [width, height, low] of [[390, 844, -1 / 3], [844, 390, -1]]) {
+      resize(width, height); arrive();
+      expect(t.close.shift.y).toBeCloseTo(width < height ? 1 / 6 : 0);
+      expect(inPicture(low), `${width}`).toBe(true);
+    }
+    t.close.to({ dist: 1 }, true);
+    resize(850, 390);
+    expect(t.close.goal.dist).toBe(1);
+  });
+
+  it('leaves alone a sideways shift that was asked for in the battle', () => {
+    const { t, resize } = theatre();
+    t.toBattle(ground('meadow', 7));
+    t.shift(-0.17);
+    resize(1200, 720);
+    t.endBattle();
+    expect(t.close.shift.x).toBe(-0.17);
+  });
+
+  it('keeps the room that was asked for in the battle', () => {
+    const { t } = theatre(), room: [number, number, number][] = [[0.4, 0.4, 0.2]];
+    t.toBattle(ground('meadow', 7));
+    t.land.makeRoom(room);
+    t.toWorld();
+    expect(t.land.site!.clear).toEqual(room);
+  });
+
+  it('goes back to where it was before it leaned in', () => {
+    const { t, arrive } = theatre(), planet = ground('meadow', 7);
+    t.land.show({ ...planet, field: undefined }); t.place = 'world';
+    t.company.whereIs = () => new THREE.Vector3(0.5, 0, 0.5);
+    const goal = still(t);
+    t.focus('somebody'); t.focus('somebody'); arrive();
+    expect(t.close.goal).not.toEqual(goal);
+    t.toBattle(planet);
+    t.endBattle();
+    expect(t.close.goal).toEqual(goal);
   });
 
   it('jumps there in calm mode', () => {

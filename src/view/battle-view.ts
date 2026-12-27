@@ -37,7 +37,7 @@ export class BattleView {
 
   /** The hexagon under a ray, or -1. */
   pick({ origin: o, direction: d }: THREE.Ray): number {
-    let best = -1, near = Infinity, beside = -1, off = WIDE * 0.35;
+    let best = -1, near = Infinity, beside = -1, off = WIDE * 0.65;
     this.arena.at.forEach((h, i) => {
       const [gx, gz] = this.slopes[i], t = (h.y + gx * (o.x - h.x) + gz * (o.z - h.z) - o.y) / (d.y - gx * d.x - gz * d.z);
       if (!(t > 0)) return;
@@ -130,7 +130,12 @@ export function firstLook(rig: Rig, site: Site, narrow: boolean): Look {
     const count = seen(arena, things, rig.would(aim).position);
     if (count > most) { most = count; best = aim; }
   }
-  const aim = best!;
+  return lookFrom(rig, arena, best!, narrow);
+}
+
+/** The same look on a screen of another size or shape: as far away as it takes now. */
+export function lookFrom(rig: Rig, arena: Arena, from: Aim, narrow: boolean): Look {
+  const middle = arena.at[hexAt(0, 0)], aim = { ...from, dist: fit(rig, arena.at, from, narrow) };
   const limits: Limits = { dist: [NEAR, aim.dist * 1.25], pitch: [0.55, 1.2], reach: Math.hypot(middle.x, middle.z) + WIDE * 5.5 };
   return { aim, limits, room: sightLines(arena.at, rig.would(aim).position) };
 }
