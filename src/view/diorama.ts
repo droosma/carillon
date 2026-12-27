@@ -50,9 +50,10 @@ export function compose(look: Look): Diorama {
   let blade: Placed | undefined;
   if (!bare) {
     const q = maker(look.seed + 7919), wide = props.map(blocks); let best = { x: 0, z: 0, way: Infinity, v: Infinity };
-    for (let i = 0; i < 160; i++) {
-      const a = (i % 2 ? 1 : -1) * (0.87 + q() * 0.35), d = 0.18 + q() * 0.075, x = gx + Math.sin(a + gate.ry) * d, z = gz + Math.cos(a + gate.ry) * d, near = (px: number, pz: number, room: number) => Math.max(0, room - Math.hypot(px - x, pz - z));
-      const way = props.reduce((t, p, k) => t + near(p.x, p.z, 0.055) + Math.max(0, 0.04 - wide[k](x, z)), 0) + taken.slice(1).reduce((t, [px, pz, room]) => t + near(px, pz, room + 0.035), 0) + stand.slice(0, 4).reduce((t, p) => t + near(p[0], p[2], 0.07), 0) + Math.max(0, hexDist(x, z) - (EDGE - 0.06)), v = slope(x, z);
+    // a crowded planet, where the first tries find nothing free, gets a wider arc to either side
+    for (let i = 0; i < 640 && (i < 160 || best.way > 0); i++) {
+      const a = (i % 2 ? 1 : -1) * (i < 160 ? 0.87 + q() * 0.35 : 0.5 + q() * 1.1), d = 0.18 + q() * 0.075, x = gx + Math.sin(a + gate.ry) * d, z = gz + Math.cos(a + gate.ry) * d, near = (px: number, pz: number, room: number) => Math.max(0, room - Math.hypot(px - x, pz - z));
+      const way = props.reduce((t, p, k) => t + near(p.x, p.z, 0.055) + Math.max(0, 0.04 - wide[k](x, z)), 0) + taken.slice(1).reduce((t, [px, pz, room]) => t + near(px, pz, room + 0.035), 0) + stand.reduce((t, p) => t + near(p[0], p[2], 0.07), 0) + Math.max(0, hexDist(x, z) - (EDGE - 0.06)), v = slope(x, z);
       if (way < best.way || (way === best.way && v < best.v)) best = { x, z, way, v };
     }
     blade = { model: 'call_blade', x: best.x, y: ground(best.x, best.z) + 0.03 * gs, z: best.z, ry: Math.atan2(best.z - gz, gx - best.x), s: gs };

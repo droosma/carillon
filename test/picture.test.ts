@@ -4,14 +4,15 @@ import * as THREE from 'three';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BiomeId } from '../src/core/ids.ts';
 import { Company } from '../src/view/company.ts';
-import { compose, EDGE, hexDist, type Look } from '../src/view/diorama.ts';
+import { compose, EDGE, hexDist, type Look, type Placed } from '../src/view/diorama.ts';
 import { gone, Piece } from '../src/view/figures.ts';
 import type { Floor as Stage } from '../src/view/floor.ts';
 import { frames } from '../src/view/frames.ts';
 import { Galaxy, seat, toward } from '../src/view/galaxy.ts';
 import { homeTile } from '../src/view/home.ts';
 import { Floor } from '../src/view/life-ground.ts';
-import { loadPack } from '../src/view/models.ts';
+import { layFloor } from '../src/view/life-works.ts';
+import { geometry, has, loadPack } from '../src/view/models.ts';
 import { loadMoves } from '../src/view/moves.ts';
 import { RISE, surfaceMaterial } from '../src/view/surface.ts';
 import { Theatre } from '../src/view/theatre.ts';
@@ -179,6 +180,15 @@ describe('a gate on the star map', () => {
 const BIOMES: BiomeId[] = ['meadow', 'lantern', 'glass', 'rime', 'drowned', 'salt', 'storm', 'works', 'reef', 'hulk'];
 const planets = (biome: BiomeId): Look[] => Array.from({ length: 40 }, (_, i) => ({ biome, seed: i * 977 + 1, marks: i % 4 ? [] : [{ model: 'great_bell' }] }));
 
+/** Is this point inside the box round that part of a thing that is as low as the blade? */
+function inside(p: Placed, x: number, z: number): boolean {
+  if (p.y > 0.4 || !has(p.model)) return false;
+  const at = geometry(p.model).getAttribute('position'), v = new THREE.Vector3(), box = new THREE.Box2();
+  for (let i = 0; i < at.count; i++) if (v.fromBufferAttribute(at, i).y * p.s >= 0.03 && v.y * p.s <= 0.15) box.expandByPoint(new THREE.Vector2(v.x, v.z));
+  v.set(x - p.x, 0, z - p.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -p.ry).divideScalar(p.s);
+  return box.containsPoint(new THREE.Vector2(v.x, v.z));
+}
+
 describe('the call blade beside a gate', () => {
   // no packs are loaded yet: the layout is compared without the art, so that a rebuilt model does not change it
   it('leaves everything else on every planet where it was', () => {
@@ -207,16 +217,24 @@ describe('the call blade beside a gate', () => {
       for (const file of readdirSync('tools/art/models').filter(f => f.endsWith('.ts'))) await loadPack(new Blob([readFileSync(`public/art/${file.replace(/ts$/, 'bin')}`)]));
     });
     it.each(BIOMES)('has a free place on %s', biome => {
-      let free = 0;
       for (const look of planets(biome)) {
-        const { gate, blade, props } = compose(look);
+        const { gate, blade, props, spots } = compose(look), where = `seed ${look.seed}`;
         expect(blade).toMatchObject({ model: 'call_blade', s: gate.s });
         const { x, z, ry } = blade!, far = Math.hypot(x - gate.x, z - gate.z);
         // the model leans to its +x side: that side has to point at the gate
         expect(Math.cos(ry) * (gate.x - x) - Math.sin(ry) * (gate.z - z)).toBeCloseTo(far, 6);
-        if (far >= 0.17 && far <= 0.26 && hexDist(x, z) <= EDGE && props.every(p => Math.hypot(p.x - x, p.z - z) >= 0.05)) free++;
+        expect(far, where).toBeGreaterThanOrEqual(0.17);
+        expect(far, where).toBeLessThanOrEqual(0.26);
+        expect(hexDist(x, z), where).toBeLessThanOrEqual(EDGE);
+        expect(props.filter(p => Math.hypot(p.x - x, p.z - z) < 0.05 || inside(p, x, z)).map(p => p.model), where).toEqual([]);
+        expect(spots.filter(p => Math.hypot(p[0] - x, p[2] - z) < 0.05), where).toEqual([]);
       }
-      expect(free).toBeGreaterThanOrEqual(38);
+    });
+    it.each(BIOMES)('cannot be walked through on %s', biome => {
+      const look = planets(biome)[1], art = compose(look), { x, z } = art.blade!;
+      const room = (a: typeof art): number => layFloor({ patches: [{ plot: { q: 0, r: 0, seen: true, core: '' }, at: new THREE.Matrix4(), back: new THREE.Matrix4(), art: a }], biome, look: look.seed, silent: false, home: false, stage: [] }).room(x, z);
+      expect(room(art)).toBe(0);
+      expect(room({ ...art, blade: undefined })).toBeGreaterThan(0);
     });
   });
 
