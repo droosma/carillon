@@ -8,11 +8,14 @@ import { survey } from '../src/core/map.ts';
 import { span } from '../src/core/time.ts';
 import type { GameState } from '../src/core/types.ts';
 import { ShutGate } from '../src/ui/blade.tsx';
+import { OddsSum } from '../src/ui/parts.tsx';
 import { listen } from '../src/ui/keys.ts';
 import { Field } from '../src/ui/scene.tsx';
 import { begin, game, ui } from '../src/ui/session.ts';
 
 vi.mock('../src/audio/sound.ts', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
+// a tip is only drawn on a page: here its words stay on the button, to be read
+vi.mock('../src/ui/parts.tsx', async real => ({ ...await real<typeof import('../src/ui/parts.tsx')>(), tip: (body: () => unknown) => ({ 'data-tip': body }) }));
 
 /** A team of three at the gate of a system next to Earth, which stays shut. */
 function shut(change: (s: GameState) => void = () => {}): GameState {
@@ -32,6 +35,7 @@ const screen = () => all(ShutGate({ s: game(), f: game().field! }));
 const rows = () => screen().filter(n => n.type === 'button' && n.props.class === 'choose');
 const face = () => screen().find(n => n.type === 'button' && n.props.class === 'lead');
 const press = (n: Node) => n.props.onClick({});
+const tipOf = (n: Node) => all(n.props['data-tip']());
 const words = () => screen().filter(n => n.type === 'p').map(text).join(' ');
 
 describe('the screen at a shut gate', () => {
@@ -48,6 +52,15 @@ describe('the screen at a shut gate', () => {
   it('gives the mending to somebody else when the face is pressed', () => {
     const s = shut(), who = waysOut(s)[0].who!; expect(who.length).toBeGreaterThan(1); press(face()!); expect(ui.leads.w_mend).toBe(who[1].lead.id);
     expect(text(face())).toBe(who[1].lead.short); expect(text(rows()[0])).toContain(`${who[1].chance}%`); press(rows()[0]); expect(game().field!.tried).toBe(true);
+  });
+  it('names the others and their chances in the tip of the face, as a scene does', () => {
+    const s = shut(), who = waysOut(s)[0].who!, others = (from: typeof who) => `Click for somebody else: ${from.map(k => `${k.lead.short} ${k.chance}%`).join(', ')}.`;
+    const said = () => tipOf(face()!).filter(n => n.type === 'small').map(text), sum = (n: Node) => tipOf(n).find(k => k.type === OddsSum)!.props;
+    expect(said()).toEqual([others(who.slice(1))]); expect(sum(face()!)).toEqual({ odds: who[0], skill: 'craft' }); expect(sum(rows()[0])).toEqual({ odds: who[0], skill: 'craft' });
+    press(face()!); expect(said()).toEqual([others(who.filter(k => k !== who[1]))]); expect(sum(rows()[0])).toEqual({ odds: who[1], skill: 'craft' });
+  });
+  it('says in a tip why a way is not possible, as a scene does', () => {
+    shut(s => { s.openings = 0; }); expect(tipOf(rows()[1]).map(text)).toEqual(['The gate is still charging.']);
   });
   it('has no face for a mending that cannot be tried', () => { shut(s => { s.field!.routed = true; }); expect(face()).toBeUndefined(); expect(text(rows()[0])).toContain('They are still standing round it.'); });
   it('says that waiting makes it worse for somebody who is down', () => {
