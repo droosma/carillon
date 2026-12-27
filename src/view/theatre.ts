@@ -51,7 +51,7 @@ export class Theatre {
 
   // ---- where to look ---------------------------------------------------------------------------------------------
   private eye(): Rig { return this.place === 'station' ? this.base : this.place === 'world' ? this.close : this.rig; }
-  private go(p: Place): void { if (p === this.place) return; this.quiet = 0; this.times.length = 0; this.dip(); this.place = p; this.film.use(p === 'station' ? this.station.scene : p === 'world' ? this.land.scene : this.map.scene, this.eye().cam); this.hover = null; this.canvas.style.cursor = ''; }
+  private go(p: Place): void { if (p === this.place) return; this.quiet = 0; this.times.length = 0; if (p === 'map') this.map.rest(); this.dip(); this.place = p; this.film.use(p === 'station' ? this.station.scene : p === 'world' ? this.land.scene : this.map.scene, this.eye().cam); this.hover = null; this.canvas.style.cursor = ''; }
   /** To the star map: wherever we were, or looking at one system. */
   toMap(q?: number, r?: number, dist?: number): void { this.along = null; this.go('map'); this.rig.limits = MAP; this.rig.haste = this.calm ? 14 : 4.2; const a: Partial<Aim> = { y: 0, yaw: 0, pitch: 0.86, dist: dist ?? Math.max(3.4, this.rig.goal.dist) }; if (q !== undefined && r !== undefined) { const p = spot(q, r); a.x = p.x; a.z = p.z + 0.06; } this.rig.to(a); }
   /** Close enough to a planet to fall into it. */
