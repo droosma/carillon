@@ -36,6 +36,8 @@ const STAR: Record<StarKind, { color: string; light: string; size: number }> = {
 const pace = (orbit: number, moon = false): number => (Math.PI * 2) / (moon ? 120 : Math.max(330, Math.min(3000, 600 * (orbit / 0.19) ** 1.5)));
 
 export const seat = (y: number, mood: number): number => y - RISE * mood;
+/** One step towards open or dark: there in about a quarter of a second. */
+export const toward = (now: number, on: boolean, dt: number): number => now + ((on ? 1 : 0) - now) * (1 - Math.exp(-dt * 12));
 
 interface Body { near: string; far: string; orbit: number; size: number; phase: number; spin: number; lean: number; planet: number; gate: boolean; /** Goes round another body instead of the star. */ round: number; ring: string; belt: boolean }
 const lcg = (seed: number) => { let s = ((seed * 48271) % 2147483646) + 1; for (let i = 0; i < 3; i++) s = (s * 16807) % 2147483647; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
@@ -91,7 +93,7 @@ class Swarm {
   end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; for (const k in this.own) this.own[k].needsUpdate = true; }
 }
 
-interface Place { s: SystemView; at: THREE.Vector3; bodies: Body[]; here: THREE.Vector3[]; born: number; stir: number; warm: number; /** Fog that is still over it, 0 to 1. */ fog: number; key: string }
+interface Place { s: SystemView; at: THREE.Vector3; bodies: Body[]; here: THREE.Vector3[]; born: number; stir: number; /** 0 dark, 1 a door. */ shine: number; /** Where shine is going. */ open: boolean; warm: number; /** Fog that is still over it, 0 to 1. */ fog: number; key: string }
 
 export class Galaxy {
   readonly scene = new THREE.Scene(); readonly places = new Map<number, Place>(); /** Simpler picture for slower machines. */ lean = false;
@@ -137,8 +139,8 @@ void main() { vec3 n = normalize(vO); float t = uTime * .10, f = max(dot(normali
     this.sparks = new Swarm(s, QUAD(), new THREE.ShaderMaterial({ ...add, uniforms: u, vertexShader: `attribute vec4 aHue; varying vec2 vP; varying vec4 vC; varying float vS; void main() { vP = position.xy; vC = aHue; vS = instanceMatrix[3].x * 5. + instanceMatrix[3].z * 3.; vec4 v = viewMatrix * vec4(instanceMatrix[3].xyz, 1.); v.xy += position.xy * length(instanceMatrix[0].xyz); gl_Position = projectionMatrix * v; }`,
       fragmentShader: `varying vec2 vP; varying vec4 vC; varying float vS; uniform float uTime; void main() { float r = length(vP), px = fwidth(vP.x); if (r > 1.) discard; float fade = (1. - r) * (1. - r), core = smoothstep(.055 + px * 1.4, .035, r), glow = .0045 / (r * r + .006) * fade, beam = (exp(-abs(vP.y) / (px * .8 + .006)) * exp(-abs(vP.x) * 5.5) + exp(-abs(vP.x) / (px * .8 + .006)) * exp(-abs(vP.y) * 5.5)) * fade * .55; gl_FragColor = vec4(mix(vC.rgb, vec3(1.), core * .75) * (core * 1.5 + glow + beam) * vC.a * (.88 + .12 * sin(uTime * 1.9 + vS)), 1.); }` }), { aHue: 4 }, 3, 80);
     const sheet = new THREE.CircleGeometry(OPENING.r + 0.008, 40).translate(0, OPENING.y, 0);
-    this.water = new Swarm(s, sheet, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: `attribute vec2 aStir; varying vec2 vP, vS; void main() { vP = position.xy; vS = aStir; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }`,
-      fragmentShader: `varying vec2 vP, vS; uniform float uTime; void main() { vec2 c = vP - vec2(0., ${OPENING.y}); float r = length(c), t = uTime + vS.y, h = cos(r * 34. - t * 2.6) * exp(-r * 1.6) * .5 + sin(c.x * 21. + t * 1.1) * sin(c.y * 17. - t * .9) * .4 + vS.x * sin(r * 50. - t * 14.) * .8, line = pow(1. - smoothstep(0., .26, abs(h + .05)), 2.), deep = smoothstep(.5, 0., length(c)); vec3 k = mix(vec3(.016, .085, .092), vec3(.030, .170, .165), deep) + vec3(.45, .90, .82) * line * .26 + vec3(.35, .80, .70) * smoothstep(.20, .0, r) * .16; gl_FragColor = vec4(k * (1.15 + vS.x * 1.6), 1.); }` }), { aStir: 2 }, 0, 40);
+    this.water = new Swarm(s, sheet, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: `attribute vec3 aStir; varying vec2 vP; varying vec3 vS; void main() { vP = position.xy; vS = aStir; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }`,
+      fragmentShader: `varying vec2 vP; varying vec3 vS; uniform float uTime; void main() { vec2 c = vP - vec2(0., ${OPENING.y}); float r = length(c), t = uTime + vS.y, h = cos(r * 34. - t * 2.6) * exp(-r * 1.6) * .5 + sin(c.x * 21. + t * 1.1) * sin(c.y * 17. - t * .9) * .4 + vS.x * sin(r * 50. - t * 14.) * .8, line = pow(1. - smoothstep(0., .26, abs(h + .05)), 2.), deep = smoothstep(.5, 0., length(c)); vec3 k = mix(vec3(.016, .085, .092), vec3(.030, .170, .165), deep); k = mix(vec3(.004, .010, .012), k, vS.z) + (vec3(.45, .90, .82) * line * .26 + vec3(.35, .80, .70) * smoothstep(.20, .0, r) * .16) * vS.z; gl_FragColor = vec4(k * (1.15 + vS.x * 1.6 * vS.z), 1.); }` }), { aStir: 3 }, 0, 40);
     this.rings = new Swarm(s, new THREE.RingGeometry(1.32, 2.08, 72, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, uniforms: u, vertexShader: `attribute vec4 aStar, aStarC; varying vec3 vO, vW, vMid; varying vec4 vS, vC; void main() { vO = position; vec4 w = instanceMatrix * vec4(position, 1.); vW = w.xyz; vMid = instanceMatrix[3].xyz; vS = aStar; vC = aStarC; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: /* glsl */ `varying vec3 vO, vW, vMid; varying vec4 vS, vC; ${GLSL}
 void main() { float r = length(vO.xz), t = (r - 1.32) / .76, b = n2(vec2(r * 26., vC.w)) * .55 + n2(vec2(r * 71., vC.w + 4.)) * .45, gap = 1. - smoothstep(.02, .008, abs(t - .58)) * .9, a = smoothstep(0., .06, t) * smoothstep(1., .93, t) * (.35 + .75 * b) * gap; vec3 k = mix(vec3(.86, .70, .50), vec3(.62, .74, .76), step(1.5, vC.w)) * (.45 + .75 * b);
@@ -170,7 +172,7 @@ void main() { vec3 wave = vec3(0.); for (int i = 0; i < 6; i++) { if (uPulse[i].
     const now = shared.uTime.value, keep = new Set<number>(); let late = 0;
     for (const s of list) {
       keep.add(s.i); const key = `${s.look}|${s.planets.map(p => p.biome + p.look).join()}`, had = this.places.get(s.i); if (had && had.key === key) { if (had.s.know < 2 && s.know >= 2 && !calm) { had.born = now + 0.14 * late++; this.pulse(had.at.x, had.at.z, 0.5, '#ffe2b4'); } had.s = s; continue; }
-      const b = bodies(s); this.places.set(s.i, { s, at: spot(s.q, s.r), bodies: b, here: b.map(() => new THREE.Vector3()), born: calm || s.know < 2 ? -99 : now + 0.14 * late++, stir: 0, warm: 0, fog: s.know === 1 ? 1 - s.part * 0.72 : 0, key });
+      const b = bodies(s); this.places.set(s.i, { s, at: spot(s.q, s.r), bodies: b, here: b.map(() => new THREE.Vector3()), born: calm || s.know < 2 ? -99 : now + 0.14 * late++, stir: 0, shine: 0, open: false, warm: 0, fog: s.know === 1 ? 1 - s.part * 0.72 : 0, key });
     }
     for (const i of this.places.keys()) if (!keep.has(i)) this.places.delete(i);
     const there = list.filter(s => s.coda); this.codaTo = there.some(s => s.know >= 2) ? 1 : there.some(s => s.know === 1) ? 0.55 : 0; // it brightens when we hear it, and again when we can go
@@ -182,6 +184,10 @@ void main() { vec3 wave = vec3(0.); for (int i = 0; i < 6; i++) { if (uPulse[i].
   pulse(x: number, z: number, strength = 1, color: THREE.ColorRepresentation = '#bfe8dc'): void { this.pulses[this.next].set(x, z, 0, strength); this.tints[this.next].set(color); this.next = (this.next + 1) % 6; }
   /** A gate opens here. */
   ring(i: number, strength = 1, color?: THREE.ColorRepresentation): void { const p = this.places.get(i); if (!p) return; const c = this.centre(i, 0); p.stir = strength; this.pulse(c.x, c.z, strength, color); }
+  /** Open the gate of a system, or let it go dark again. */
+  open(i: number, on: boolean): void { const p = this.places.get(i); if (p) p.open = on; }
+  /** The map comes back on the screen: no gate is still on its way to open or dark. */
+  rest(): void { for (const p of this.places.values()) p.shine = p.open ? 1 : 0; }
   /** For stills: put a wave somewhere without waiting for it. */
   freeze(k: number, i: number, age: number, strength: number, color: THREE.ColorRepresentation): void { const c = this.centre(i, 0); this.pulses[k].set(c.x, c.z, age, strength); this.tints[k].set(color); }
 
@@ -206,7 +212,7 @@ void main() { vec3 wave = vec3(0.); for (int i = 0; i < 6; i++) { if (uPulse[i].
     const now = shared.uTime.value; for (const p of this.pulses) if (p.z >= 0) { p.z += dt; if (p.z > 7) p.z = -1; } this.lineU.uOn.value += Math.max(-dt * 3, Math.min(dt * 1.6, this.lineTo - this.lineU.uOn.value)); this.coda.on.value += (this.codaTo - this.coda.on.value) * (1 - Math.exp(-dt * 0.8)); this.line.visible = this.lineU.uOn.value > 0.01; this.lineU.uAspect.value = cam.aspect;
     this.frustum.setFromProjectionMatrix(this.m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const all = [this.stars, this.halos, this.sparks, this.planets, this.specks, this.plates, this.marks, this.fog, this.orbits, this.water, this.rings, this.arcs, ...this.globes.values()]; for (const b of all) b.begin();
     for (const p of this.places.values()) {
-      const s = p.s; this.ball.center.copy(p.at); p.stir = Math.max(0, p.stir - dt * 0.6); if (!this.frustum.intersectsSphere(this.ball)) continue; const kind = STAR[s.star], up = ease((now - p.born) / 1.3), far = cam.position.distanceTo(p.at), near = far < (this.lean ? 5 : 18), mute = s.silent ? 1 : 0;
+      const s = p.s; this.ball.center.copy(p.at); p.stir = Math.max(0, p.stir - dt * 0.6); p.shine = toward(p.shine, p.open, dt); if (!this.frustum.intersectsSphere(this.ball)) continue; const kind = STAR[s.star], up = ease((now - p.born) / 1.3), far = cam.position.distanceTo(p.at), near = far < (this.lean ? 5 : 18), mute = s.silent ? 1 : 0;
       if (s.know === 0) { if (s.coda) continue; this.dot(p, 0.055, this.c.set(kind.light), 0.5); continue; } const veil = s.know === 1 ? 1 - s.part * 0.72 : 0; p.fog += (veil - p.fog) * (1 - Math.exp(-dt * 1.3)); if (p.fog > 0.012) { this.m.compose(this.p.set(p.at.x, 0.012, p.at.z), this.qn.identity(), this.sc.setScalar(1)); this.fog.put(this.m, { aFog: [p.fog, s.look % 61, mute, 0] }); } if (s.know === 1) this.dot(p, 0.075 + 0.035 * s.part, this.c.set(kind.light), 0.7 + 0.5 * s.part);
       const warm = this.hover?.i === s.i ? 1 : 0, held = this.held?.i === s.i ? 1 : 0; p.warm += (warm - p.warm) * Math.min(1, dt * 12); const ink = this.c.set(s.owner ?? '#5fa08e'), own = s.owner ? 1 : s.home ? 0.6 : 0, light = new THREE.Color(kind.light);
       this.m.compose(this.p.set(p.at.x, -0.13, p.at.z), this.qn.identity(), this.sc.setScalar(1)); this.plates.put(this.m, { aLook: [ink.r, ink.g, ink.b, own], aMood: [s.know === 1 ? 1 + 0.49 * s.part : s.know, p.warm, held, mute], aGlow: [light.r, light.g, light.b, s.know === 1 ? 0.25 : (1 - mute) * up] }); if (s.know === 1) continue;
@@ -226,7 +232,7 @@ void main() { vec3 wave = vec3(0.); for (int i = 0; i < 6; i++) { if (uPulse[i].
           const wheel = this.swarm('gate_orbit'), close = far < 1.7, tall = size * 1.6, to = this.look.subVectors(cam.position, at); this.p.copy(at);
           if (!close) { const wide = far * 0.0062 * grow; this.p.y += size + wide * 1.05; this.m.compose(this.p, this.qf.identity(), this.sc.setScalar(wide)); this.marks.put(this.m, { aHue: mute ? [0.32, 0.36, 0.42, 0.2] : [0.30, 0.86, 0.78, 0.2 + ((s.look % 71) / 71) * 0.8] }); continue; }
           this.qf.setFromEuler(this.e.set(-Math.atan2(to.y, Math.hypot(to.x, to.z)) * 0.72, Math.atan2(to.x, to.z), 0, 'YXZ')); this.e.order = 'XYZ';
-          this.p.y += size * 0.93; this.m.compose(this.p, this.qf, this.sc.setScalar(tall)); if (!mute) this.water.put(this.m, { aStir: [p.stir, s.look % 10] });
+          this.p.y += size * 0.93; this.m.compose(this.p, this.qf, this.sc.setScalar(tall)); if (!mute) this.water.put(this.m, { aStir: [p.stir, s.look % 10, p.shine] });
           this.p.y = seat(this.p.y, state[2]); this.m.compose(this.p, this.qf, this.sc); wheel?.put(this.m, { aState: state, aStar: [at.x + to.x, at.y + to.y + 1, at.z + to.z, star4[3]], aStarC: [0.9, 1, 1] });
         }
       }

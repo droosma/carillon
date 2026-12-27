@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { frames } from '../src/view/frames.ts';
-import { seat } from '../src/view/galaxy.ts';
+import { seat, toward } from '../src/view/galaxy.ts';
 import { Floor } from '../src/view/life-ground.ts';
 import { RISE } from '../src/view/surface.ts';
 
@@ -46,5 +46,14 @@ describe('the picture', () => {
 describe('a gate on the star map', () => {
   it('ends round its water, whether it is selected, pointed at or neither', () => {
     for (const mood of [0, 0.6, 1]) expect(seat(0.05, mood) + RISE * mood, `mood ${mood}`).toBeCloseTo(0.05, 6);
+  });
+  it('opens and goes dark again in about a quarter of a second', () => {
+    expect(toward(0, true, 1)).toBeGreaterThan(0.99);
+    expect(toward(1, false, 1)).toBeLessThan(0.01);
+  });
+  it('gets as far in ten short frames as in one long one', () => {
+    let now = 0;
+    for (let k = 0; k < 10; k++) now = toward(now, true, 0.05);
+    expect(Math.abs(now - toward(0, true, 0.5))).toBeLessThan(0.02);
   });
 });
