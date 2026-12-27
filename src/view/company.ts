@@ -3,11 +3,9 @@
 import * as THREE from 'three';
 import { Deeds, type Cast, type Noise } from './deeds.ts';
 import { Effects } from './effects.ts';
-import { creature, modelsFor, person, Piece, roomOf, type Door, type Someone } from './figures.ts';
+import { away, creature, doorOf, faceTo, modelsFor, person, Piece, roomOf, SHOULDER, through, type Door, type Someone } from './figures.ts';
 import type { Floor, Spot } from './floor.ts';
 
-/** Half the room a person takes up from shoulder to shoulder, for somebody of height 1. */
-const SHOULDER = 0.255;
 /** Where somebody has a place, and half the room they take up. */
 interface Taken { at: THREE.Vector3; room: number }
 /** Nobody stands further to the side than this, as an angle from the middle of the picture. */
@@ -162,21 +160,11 @@ export class Company implements Cast {
     const { floor } = this, team = [...this.team.values()];
     const from = team.length ? team.reduce((sum, p) => sum.add(p.root.position), new THREE.Vector3()).divideScalar(team.length) : this.centre();
     for (const p of this.others) {
-      if (!p.down) {
-        const way = p.root.position.clone().sub(from).setY(0).normalize(), to = p.root.position.clone().addScaledVector(way, 0.6 * floor.size);
-        to.y = floor.height(to.x, to.z); p.look(null); p.walk(to, { face: Math.atan2(way.x, way.z) });
-      }
-      p.leave(); this.going.push(p); this.places.delete(p);
+      away(p, from, 0.6 * floor.size, floor); this.going.push(p); this.places.delete(p);
     }
     this.others = [];
   }
-  /** The water of the gate, and the way into it. */
-  private door(): Door { const { floor } = this; return { at: floor.spot(0, 0), way: new THREE.Vector3(-Math.sin(floor.facing), 0, -Math.cos(floor.facing)) }; }
-  /** Walk into the water, and one step beyond it, so that all of them is through: more of a step for the bigger ones. */
-  private through(p: Piece, door: Door, o: { wait?: number; face?: number } = {}): void {
-    const step = this.floor.size * (0.2 + 2 * (this.places.get(p)?.room ?? SHOULDER));
-    p.walk(door.at.clone().addScaledVector(door.way, step), o); p.leave(door);
-  }
+  private through(p: Piece, door: Door, o: { wait?: number; face?: number } = {}): void { through(p, door, this.places.get(p)?.room ?? SHOULDER, o); }
   /** Guards in two lines, from the gate towards whoever is watching, face to face. */
   parade(who: string, n: number): void {
     this.enter([], true); const { floor } = this, models = modelsFor(who); if (!models.length) return;
@@ -187,14 +175,14 @@ export class Company implements Cast {
   }
   /** The air leaves the room, and takes everybody with it who has no business here. */
   sweep(): void {
-    const { floor, effects } = this, door = this.door(), at = floor.spot(0, 2 * floor.size); floor.stir(1); floor.door(false);
+    const { floor, effects } = this, door = doorOf(this.floor), at = floor.spot(0, 2 * floor.size); floor.stir(1); floor.door(false);
     effects.flash(at, '#e8fbff', 9 * floor.size, 0.9); for (let k = 0; k < 3; k++) effects.ring(at, '#d8f4ff', 5 * floor.size, 1.1, k * 0.16);
     for (const p of this.theirs()) { p.fall(true); this.through(p, door); }
   }
   /** Back through the gate. */
   exit(): void {
     const { floor } = this; if (!floor.ready) return;
-    this.last = null; this.meet(''); floor.stir(); const door = this.door();
+    this.last = null; this.meet(''); floor.stir(); const door = doorOf(this.floor);
     [...this.team.values()].forEach((p, i) => { p.fall(false); this.through(p, door, { wait: 0.1 + i * 0.3, face: floor.facing + Math.PI }); });
   }
   /** How long the last of them needs to get there, in seconds. */
@@ -220,11 +208,10 @@ export class Company implements Cast {
   say(seconds: number, who = ''): void { const p = (who && this.ours().find(k => k.id === who)) || this.theirs()[0]; if (!p) return; p.talk(true); window.setTimeout(() => p.talk(false), seconds * 1000); }
   /** Everybody looks at somebody: the team at whoever is in front of them, the others at the team. */
   private watch(): void {
-    const ours = [...this.team.values()], theirs = this.theirs(), { size } = this.floor;
+    const ours = [...this.team.values()], theirs = this.theirs();
     const face = (p: Piece, at: Piece | undefined): void => {
       if (!at) { p.look(null); return; }
-      const to = this.places.get(at)?.at ?? at.root.position, from = this.places.get(p)?.at ?? p.root.position, way = Math.atan2(to.x - from.x, to.z - from.z);
-      p.look(new THREE.Vector3(to.x, to.y + size * 0.9, to.z)); p.turn(way);
+      faceTo(p, this.places.get(p)?.at ?? p.root.position, this.places.get(at)?.at ?? at.root.position);
     };
     ours.forEach((p, i) => face(p, theirs[i % Math.max(1, theirs.length)])); theirs.forEach((p, i) => face(p, ours[i % Math.max(1, ours.length)]));
   }

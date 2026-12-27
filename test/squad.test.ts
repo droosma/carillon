@@ -1,0 +1,159 @@
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { HEXES, hexAt, makeField, path } from '../src/core/battle/field.ts';
+import type * as Figures from '../src/view/figures.ts';
+import type { Floor } from '../src/view/floor.ts';
+import { loadMoves } from '../src/view/moves.ts';
+import { Squad, type Place } from '../src/view/squad.ts';
+
+/** Figures without models: one mesh, and a skeleton that does nothing. */
+vi.mock('../src/view/figures.ts', async original => {
+  const real = await original<typeof Figures>(), THREE = await import('three'), { surfaceMaterial } = await import('../src/view/surface.ts');
+  const somebody = () => {
+    const body = new THREE.Group(); body.add(new THREE.Mesh(new THREE.BufferGeometry(), surfaceMaterial({ figure: true })));
+    body.userData.actor = { tick: () => {}, play: () => {}, pace: () => {}, over: () => {}, hold: () => {}, doing: '', talking: false, bones: [] };
+    return body;
+  };
+  return { ...real, person: somebody, creature: somebody, roomOf: () => real.SHOULDER };
+});
+
+const WIDE = 0.12, SIZE = 0.122;
+const at = HEXES.map(([q, r]) => ({ x: WIDE * (q + r / 2), y: 0, z: WIDE * 0.866 * r }));
+const stage = { gain: 1, scene: new THREE.Scene(), ready: true, size: SIZE, facing: 0, spot: (x: number, z: number) => new THREE.Vector3(x, 0, z), height: () => 0, stir: () => {}, clear: () => {}, door: () => {} } as unknown as Floor;
+const ours = (id: string, hex: number, more: Partial<Place> = {}): Place => ({ id, side: 'ours', hex, model: 'us', ...more });
+const theirs = (id: string, hex: number): Place => ({ id, side: 'theirs', hex, model: 'them' });
+
+function squad(who: Place[], calm = false): Squad { const s = new Squad(stage, at); s.calm = calm; s.place(who); return s; }
+const piece = (s: Squad, id: string) => s['members'].get(id)!.piece;
+const where = (s: Squad, id: string) => piece(s, id).root.position;
+const off = (s: Squad, id: string, hex: number): number => Math.hypot(where(s, id).x - at[hex].x, where(s, id).z - at[hex].z);
+/** Has this promise been kept by now? */
+function kept(p: Promise<void>): () => boolean { let done = false; void p.then(() => { done = true; }); return () => done; }
+async function run(s: Squad, seconds: number, each?: () => void): Promise<void> {
+  for (let t = 0; t < seconds; t += 1 / 60) { s.tick(1 / 60); each?.(); }
+  await Promise.resolve();
+}
+
+const field = makeField(7), open = (from: number, to: number) => path(field, from, to);
+const FIVE = [hexAt(-2, 5), ...longWay()];
+function longWay(): number[] {
+  const from = hexAt(-2, 5);
+  return HEXES.map((_, i) => path(field, from, i)).find(w => w.length === 6 && w.some((h, i) => i > 1 && !sameLine(w[i - 2], w[i - 1], h)))!.slice(1);
+}
+function sameLine(a: number, b: number, c: number): boolean {
+  return HEXES[b][0] - HEXES[a][0] === HEXES[c][0] - HEXES[b][0] && HEXES[b][1] - HEXES[a][1] === HEXES[c][1] - HEXES[b][1];
+}
+
+describe('the people of a battle', () => {
+  beforeAll(() => loadMoves(new Blob([readFileSync('public/art/moves.bin')])));
+
+  it('walks over five hexagons, round corners, passing each, and ends at the last', async () => {
+    const s = squad([ours('a', FIVE[0])]), nearest = FIVE.map(() => Infinity), done = kept(s.walk('a', FIVE));
+    expect(FIVE).toHaveLength(6);
+    await run(s, 12, () => FIVE.forEach((h, i) => { nearest[i] = Math.min(nearest[i], off(s, 'a', h)); }));
+    expect(Math.max(...nearest)).toBeLessThan(0.02);
+    expect(off(s, 'a', FIVE[5])).toBeLessThan(1e-6);
+    expect(done()).toBe(true);
+  });
+  it('does not stand still at a corner', async () => {
+    const s = squad([ours('a', FIVE[0])]), steps: number[] = [], done = kept(s.walk('a', FIVE)), last = where(s, 'a').clone();
+    for (let i = 0; i < 900 && !done(); i++) {
+      s.tick(1 / 60); await Promise.resolve();
+      steps.push(where(s, 'a').distanceTo(last)); last.copy(where(s, 'a'));
+    }
+    const middle = steps.slice(30, -30);
+    expect(middle.length).toBeGreaterThan(100);
+    expect(Math.min(...middle)).toBeGreaterThan(Math.max(...middle) * 0.5);
+  });
+  it('walks two at the same time', async () => {
+    const a = open(hexAt(-2, 5), hexAt(-2, 3)), b = open(hexAt(0, 4), hexAt(0, 2)), s = squad([ours('a', a[0]), ours('b', b[0])]);
+    const one = kept(s.walk('a', a)), two = kept(s.walk('b', b));
+    await run(s, 6);
+    expect([one(), two()]).toEqual([true, true]);
+    expect(off(s, 'a', a.at(-1)!)).toBeLessThan(1e-6);
+    expect(off(s, 'b', b.at(-1)!)).toBeLessThan(1e-6);
+  });
+  it('leaves no promise hanging when it is cleared', async () => {
+    const s = squad([ours('a', FIVE[0]), ours('b', hexAt(0, 4)), theirs('f', hexAt(0, -3))]);
+    const all = [s.walk('a', FIVE), s.shoot('b', 'f', true), s.fall('f'), s.leave('b'), s.run(['a'])].map(kept);
+    await run(s, 0.2);
+    s.clear(); await Promise.resolve();
+    expect(all.map(done => done())).toEqual([true, true, true, true, true]);
+    expect(s.root.children).toEqual([s.effects.mesh]);
+  });
+  it('keeps the promise of a walk that another walk replaces', async () => {
+    const s = squad([ours('a', FIVE[0])]), first = kept(s.walk('a', FIVE));
+    await run(s, 0.5);
+    s.walk('a', [FIVE[1], FIVE[0]]); await Promise.resolve();
+    expect(first()).toBe(true);
+  });
+  it('faces the nearest of the others when standing still', () => {
+    const s = squad([ours('a', hexAt(-2, 4)), theirs('near', hexAt(1, -2)), theirs('far', hexAt(5, -5))]);
+    expect(Math.abs(piece(s, 'a').root.rotation.y)).toBeCloseTo(Math.PI);
+    expect(piece(s, 'near').root.rotation.y).toBeCloseTo(0);
+  });
+  it('does not let somebody who is down walk or shoot', async () => {
+    const s = squad([ours('a', FIVE[0], { down: true }), theirs('f', hexAt(0, -3))]), shot = vi.fn(); s.onNoise = shot;
+    const done = [s.walk('a', FIVE), s.shoot('a', 'f', true)].map(kept);
+    await run(s, 3);
+    expect(done.map(d => d())).toEqual([true, true]);
+    expect(off(s, 'a', FIVE[0])).toBeLessThan(1e-6);
+    expect(shot).not.toHaveBeenCalled();
+  });
+  it('shoots, and is over afterwards', async () => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3))]), shot = vi.fn(); s.onNoise = shot;
+    const done = kept(s.shoot('a', 'f', true));
+    expect(done()).toBe(false);
+    await run(s, 2);
+    expect(shot.mock.calls).toEqual([['shot']]);
+    expect(done()).toBe(true);
+  });
+  it('stops where they are when they fall on the way', async () => {
+    const s = squad([ours('a', FIVE[0])]), done = kept(s.walk('a', FIVE));
+    await run(s, 1.5);
+    void s.fall('a');
+    const stopped = where(s, 'a').clone();
+    await run(s, 3);
+    expect(done()).toBe(true);
+    expect(where(s, 'a').distanceTo(stopped)).toBeLessThan(1e-6);
+    expect(Math.min(...FIVE.map(h => off(s, 'a', h)))).toBeLessThan(1e-6);
+  });
+  it('carries: both are at the same place after a walk, and apart again once put down', async () => {
+    const s = squad([ours('a', FIVE[0]), ours('b', hexAt(-1, 5), { down: true })]);
+    void s.lift('a', 'b'); await run(s, 1.5);
+    void s.walk('a', FIVE); await run(s, 12);
+    expect(where(s, 'b').toArray()).toEqual(where(s, 'a').toArray());
+    expect(piece(s, 'b').root.children[0].position.y).toBeGreaterThan(SIZE / 2);
+    s.drop('a'); s.tick(0.1);
+    expect(piece(s, 'b').root.children[0].position.y).toBe(0);
+    expect(where(s, 'b').distanceTo(where(s, 'a'))).toBeGreaterThan(0.02);
+  });
+  it('takes the one who is carried along through the gate', async () => {
+    const s = squad([ours('a', hexAt(0, 1)), ours('b', hexAt(-1, 1), { down: true })]);
+    void s.lift('a', 'b'); await run(s, 1.5);
+    const done = kept(s.leave('a'));
+    await run(s, 6);
+    expect(done()).toBe(true);
+    expect(s.root.children).toEqual([s.effects.mesh]);
+  });
+  it('runs away from the gate without leaving the hexagon, and is gone', async () => {
+    const s = squad([theirs('f', hexAt(0, -3))]), done = kept(s.run(['f']));
+    const root = piece(s, 'f').root;
+    await run(s, 3);
+    expect(done()).toBe(true);
+    expect(Math.hypot(root.position.x - at[hexAt(0, -3)].x, root.position.z - at[hexAt(0, -3)].z)).toBeLessThan(WIDE / 2);
+    expect(s.root.children).toEqual([s.effects.mesh]);
+  });
+  it('puts everything there at once when calm', async () => {
+    const s = squad([ours('a', FIVE[0]), ours('b', hexAt(-1, 5)), theirs('f', hexAt(0, -3))], true);
+    const done = [s.walk('a', FIVE)].map(kept);
+    expect(off(s, 'a', FIVE[5])).toBeLessThan(1e-6);
+    done.push(...[s.shoot('a', 'f', true), s.fall('b'), s.lift('a', 'b'), s.throwAt('f', FIVE[0]), s.pulse('f'), s.talk('f', 'a'), s.treat('f', 'f')].map(kept));
+    expect(where(s, 'b').toArray()).toEqual(where(s, 'a').toArray());
+    done.push(...[s.leave('a'), s.run(['f'])].map(kept));
+    await Promise.resolve();
+    expect(done.map(d => d())).toEqual(done.map(() => true));
+    expect(s.root.children).toEqual([s.effects.mesh]);
+  });
+});

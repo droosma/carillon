@@ -17,6 +17,8 @@ export interface Cast {
   readonly armed: boolean;
   /** What it sounds like. */
   onNoise: (what: Noise) => void;
+  /** Who has a clock of their own says here when something happens. */
+  later?(ms: number, f: () => void): void;
 }
 
 interface Deed { by: Piece; others: Piece[]; foes: Piece[]; good: boolean }
@@ -55,20 +57,10 @@ export class Deeds {
       this.step(by, 0.09, 0.08, () => { by.busy('crouch', 2.6, 'sidearm'); this.volley(by, 3, 350, good); });
       others.forEach((o, i) => this.volley(o, 1, 500 + i * 300, false));
     },
-    charge: ({ by, foes, good }) => {
-      by.busy('aim', 1.8, 'charge'); by.once('throw');
-      this.later(1150, () => { this.blast(foes.length ? middle(foes) : by.root.position); if (good) for (const f of foes) f.nudge(); });
-    },
-    tone: ({ by, foes, good }) => {
-      by.busy('cast', 2.9, 'emitter'); this.later(500, () => this.cast.onNoise('pulse'));
-      this.later(1630, () => {
-        by.once('cast_go'); this.cast.effects.flash(this.chest(by), TEAL, 0.05 * this.unit, 0.3); this.waves(by, TEAL, 4, 0.42, 0.85, 0.1);
-        if (good) foes.forEach((f, i) => this.later(180 + i * 90, () => f.nudge()));
-      });
-    },
+    charge: ({ by, foes, good }) => this.lob(by, () => (foes.length ? middle(foes) : by.root.position), () => { if (good) for (const f of foes) f.nudge(); }),
+    tone: ({ by, foes, good }) => this.resound(by, () => { if (good) foes.forEach((f, i) => this.later(180 + i * 90, () => f.nudge())); }),
     patch: ({ by, others }) => {
-      by.busy('fix', 3.6, 'medkit');
-      for (let k = 0; k < 4; k++) this.cast.effects.flash(up(by.root.position, by.size * 0.35), HEALING, 0.03 * this.unit, 0.5, 0.8 + k * 0.6);
+      this.mend(by);
       others.forEach((o, i) => this.volley(o, 2, 600 + i * 260, false));
     },
     hold: ({ by, others, foes, good }) => {
@@ -108,10 +100,30 @@ export class Deeds {
     this.later(3400, () => by.talk(false)); this.later(2200, () => first?.talk(true)); this.later(5200, () => first?.talk(false));
   }
 
+  // ---- what one person does, also outside a fight of tactics -----------------------------------------------------------
+  /** A charge in hand, thrown, and it goes off. */
+  lob(by: Piece, ground: () => THREE.Vector3, then?: () => void): void {
+    by.busy('aim', 1.8, 'charge'); by.once('throw');
+    this.later(1150, () => { this.blast(ground()); then?.(); });
+  }
+  /** The emitter is raised, and its waves go over the ground. */
+  resound(by: Piece, then?: () => void): void {
+    by.busy('cast', 2.9, 'emitter'); this.later(500, () => this.cast.onNoise('pulse'));
+    this.later(1630, () => {
+      by.once('cast_go'); this.cast.effects.flash(this.chest(by), TEAL, 0.05 * this.unit, 0.3); this.waves(by, TEAL, 4, 0.42, 0.85, 0.1);
+      then?.();
+    });
+  }
+  /** The medkit is out, and there is light where it works. */
+  mend(by: Piece, on: Piece = by): void {
+    by.busy('fix', 3.6, 'medkit');
+    for (let k = 0; k < 4; k++) this.cast.effects.flash(up(on.root.position, on.size * 0.35), HEALING, 0.03 * this.unit, 0.5, 0.8 + k * 0.6);
+  }
+
   // ---- what it is made of ----------------------------------------------------------------------------------------------
   /** Distances were chosen for people on a planet. Indoors everybody is bigger. */
   private get unit(): number { return this.cast.floor.size / ON_WORLD; }
-  private later(ms: number, f: () => void): void { this.timers.push(window.setTimeout(f, ms)); }
+  private later(ms: number, f: () => void): void { if (this.cast.later) this.cast.later(ms, f); else this.timers.push(window.setTimeout(f, ms)); }
   /** Where somebody can be hit, and where their weapon ends. */
   private chest(p: Piece): THREE.Vector3 { return up(p.root.position, p.size * 0.72); }
   private muzzle(p: Piece, at: THREE.Vector3): THREE.Vector3 {
@@ -129,7 +141,7 @@ export class Deeds {
     for (let k = 0; k < n; k++) this.later(from + k * 430, () => { const foes = this.cast.theirs(); this.fire(who, foes[k % Math.max(1, foes.length)], false, hits && k % 2 === 0); });
   }
   /** One shot, ours or theirs. `hits`: whoever it is meant for feels it; otherwise it goes wide. */
-  private fire(who: Piece, at: Piece | undefined, theirs: boolean, hits: boolean): void {
+  fire(who: Piece, at: Piece | undefined, theirs: boolean, hits: boolean): void {
     if (who.down || !at) return;
     who.once('shoot');
     const { effects } = this.cast, shield = theirs ? this.screen : null, to = this.chest(at), miss = (hits && !shield ? 0.012 : 0.07) * this.unit, k = performance.now();
