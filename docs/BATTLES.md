@@ -142,7 +142,7 @@ A battle belongs to a `Clash` and ends in it, so spoils, story and reports go on
 ## How they think
 
 For every hexagon within reach: how good is my best shot from there, how many of them can shoot at me there and how well, how far is it to the blade (for the one who goes for it) or to a place from where I can see
-somebody. Go there if it is clearly better than staying, otherwise shoot the one who is easiest to hit, otherwise take cover. They never look at a die that is still to be rolled. The computer plays our side the same way, for
+somebody. Go there if it is clearly better than staying, otherwise shoot the one who is easiest to hit, otherwise take cover. The danger of a fight is the tier of the world. The distance to somebody who is out of sight is the distance to walk, round what is in the way. They never look at a die that is still to be rolled. The computer plays our side the same way, for
 `tools/battles.ts` and for the balance.
 
 ## Where the player finds it

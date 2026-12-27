@@ -374,6 +374,7 @@ export interface Fighter {
   /** Has one action less in their next turn. */ pinned?: true;
   /** Keeps their head down until their next turn. */ ducked?: true;
   /** Has had the experience of this battle. */ learned?: true;
+  /** Ours only: a near miss has cost its Strain in this battle. */ shaken?: true;
   /** Down on the ground, being carried, through the gate, or run off. Left out: on their feet. */ out?: 'down' | 'carried' | 'left' | 'ran';
 }
 export interface Battle {

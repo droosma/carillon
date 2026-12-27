@@ -4,9 +4,9 @@ import { FOES } from '../../content/foes.ts';
 import { oddsWith, rollBand, type Odds } from '../checks.ts';
 import { stageOf } from '../field.ts';
 import { common, type Part } from '../mods.ts';
-import { able, byId, gainXp } from '../people.ts';
+import { able, byId, clamp, gainXp } from '../people.ts';
 import { parOf } from '../scene.ts';
-import type { Band, Battle, Clash, Fighter, GameState, Tag } from '../types.ts';
+import type { Band, Battle, Clash, Field, Fighter, GameState, Tag } from '../types.ts';
 import type { BattleEvent, Played } from './battle.ts';
 import { HEXES, steps } from './field.ts';
 import { cover, sees } from './sight.ts';
@@ -41,6 +41,25 @@ export function aim(s: GameState, who: string, at: string, from?: number): Aim |
 export function targets(s: GameState, who: string): { at: string; aim: Aim }[] {
   const b = s.field?.clash?.battle, p = b?.who.find(q => q.id === who); if (!b || !p || p.actions < 1) return [];
   return b.who.flatMap(t => { const a = aim(s, who, t.id); return 'why' in a ? [] : [{ at: t.id, aim: a }]; }).sort((x, y) => y.aim.odds.chance - x.aim.odds.chance || x.aim.far - y.aim.far);
+}
+
+/** What the ground says about a shot at one of ours who stands there, for somebody who shoots from there. */
+export function theirGround(f: Field, at: number, from: number): Part[] {
+  const B = BAL.battle, behind = cover(f, at, from), far = steps(at, from), parts: Part[] = [];
+  if (behind) parts.push(behind === 1 ? { label: 'Half cover', v: -B.half } : { label: 'Full cover', v: -B.full });
+  else parts.push({ label: 'In the open', v: B.bare });
+  if (far > B.near) parts.push({ label: `${far} hexagons away`, v: -B.far * (far - B.near) });
+  return parts;
+}
+
+/** Their chance to hit this one of ours from a hexagon, line by line. `where` asks about another place than where they are. */
+export function theirChance(s: GameState, from: number, at: string, where?: number): { chance: number; parts: Part[] } {
+  const b = s.field?.clash?.battle, p = b?.who.find(q => q.id === at && q.side === 'ours');
+  if (!b || !p || p.out || !sees(b.field, from, where ?? p.at)) return { chance: 0, parts: [] };
+  const B = BAL.battle, danger = s.worlds[s.field!.world].tier;
+  const parts: Part[] = [{ label: 'Wardens with rifles', v: B.theirs }, { label: `Danger ${danger}`, v: B.perDanger * danger }, ...theirGround(b.field, where ?? p.at, from)];
+  if (p.ducked) parts.push({ label: 'Head down', v: -B.duck });
+  return { chance: clamp(parts.reduce((n, q) => n + q.v, 0), B.least, B.most), parts };
 }
 
 /** Their resolve falls. The fight follows in proportion, and at nothing they all run. */
