@@ -29,7 +29,7 @@ function led(from: GameState): Fought {
   const role = (id: string) => s.crew.find(c => c.id === id)?.role, used = new Set<RoleId>(); let shots = 0, hits = 0, theirShots = 0, theirHits = 0;
   playOut(s, (_, events) => {
     for (const e of events) {
-      if (e.e === 'shot') { if (role(e.who)) { shots++; if (e.hurt) hits++; } else { theirShots++; if (e.band === 'success') theirHits++; } }
+      if (e.e === 'shot') { const hit = e.band === 'success' || e.band === 'triumph'; if (role(e.who)) { shots++; if (hit) hits++; } else { theirShots++; if (hit) theirHits++; } }
       if (e.e === 'watch' && role(e.who) === 'vanguard') used.add('vanguard');
       if (e.e === 'move' && role(e.who) === 'pathfinder' && e.path.length - 1 > BAL.battle.move) used.add('pathfinder');
       if (e.e === 'charge' || e.e === 'pulse' || e.e === 'patch' || e.e === 'talk') used.add(role(e.who)!);

@@ -164,6 +164,7 @@ somebody. Go there if it is clearly better than staying, otherwise shoot the one
 take only 1 more, 12 more when they stand in the open, nothing without an action left), less 0.55 times the chances of the wardens to hit there, and less 2 for each hexagon to the nearest
 warden when nobody can be seen. Go when that is more than 3 better, shoot from 20 in 100, otherwise keep watch. A charge is for two wardens or more, a pulse for three, a word when their
 resolve is 4 or less, surgery for somebody with 1 health. Carry and leave when only one is left standing, or when the call blade can take 1 more and it goes badly.
+When more people lie there than those who stand can carry, nobody can go, because the last one does not leave anybody behind. Then whoever carries somebody puts them down and fights on.
 
 ## Where the player finds it
 

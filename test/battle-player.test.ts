@@ -1,7 +1,7 @@
 // The simple player for our side: it finishes every battle, the same way every time, and does nothing foolish.
 import { describe, expect, it } from 'vitest';
 import { moves, playBattle } from '../src/core/battle/battle.ts';
-import { HEXES, hexAt, steps } from '../src/core/battle/field.ts';
+import { HEXES, hexAt, steps, WAY_OUT } from '../src/core/battle/field.ts';
 import { playOut, sensible } from '../src/core/battle/player.ts';
 import { aim } from '../src/core/battle/shots.ts';
 import { cover, sees } from '../src/core/battle/sight.ts';
@@ -101,5 +101,78 @@ describe('the simple player', () => {
     for (const q of rest) q.out = 'left';
     p.at = hexAt(0, 1); p.actions = 0;
     expect(sensible(s)).toEqual({ a: 'leave', who: p.id });
+  });
+
+  it('picks up whoever lies beside them, carries them to the gate and takes them through', () => {
+    const s = bare('vanguard'), [p, q, ...rest] = ours(s);
+    for (const r of rest) r.out = 'left';
+    q.out = 'down'; q.actions = 0;
+    p.at = hexAt(-2, 5); q.at = hexAt(-1, 5);
+    expect(sensible(s)).toEqual({ a: 'lift', who: p.id, whom: q.id });
+    expect(playBattle(s, sensible(s)).ok).toBe(true);
+    const far = (h: number) => Math.min(...WAY_OUT.map(g => steps(h, g))), before = far(p.at), act = sensible(s);
+    expect(act).toMatchObject({ a: 'move', who: p.id });
+    expect(act.a === 'move' && far(act.to)).toBeLessThan(before);
+    playOut(s);
+    expect([p.out, q.out, s.field!.clash?.over ?? 'fled']).toEqual(['left', 'left', 'fled']);
+  });
+
+  it('walks to somebody who is down further away', () => {
+    const s = bare('vanguard'), [p, q, ...rest] = ours(s);
+    for (const r of rest) r.out = 'left';
+    q.out = 'down'; q.actions = 0;
+    p.at = hexAt(-4, 5); q.at = hexAt(2, 2);
+    const act = sensible(s);
+    expect(act.a === 'move' && steps(act.to, q.at)).toBeLessThan(steps(p.at, q.at));
+  });
+
+  it('goes back when the call blade can take 1 more and somebody is down', () => {
+    const s = bare('vanguard'), [p, q, r, ...rest] = ours(s);
+    for (const k of rest) k.out = 'left';
+    r.out = 'down'; r.actions = 0;
+    p.at = hexAt(-2, 5); r.at = hexAt(-1, 5); q.at = hexAt(0, 4);
+    teamOf(s)[0].hp = 1;
+    of(s).blade = 2;
+    expect(sensible(s).a).not.toBe('lift');
+    of(s).blade = 1;
+    expect(sensible(s)).toEqual({ a: 'lift', who: p.id, whom: r.id });
+    expect(playBattle(s, sensible(s)).ok).toBe(true);
+    expect(sensible(s).a).not.toBe('drop');
+  });
+
+  it('puts a friend down and fights when more lie there than can be carried', () => {
+    const s = bare('vanguard'), [p, q, r, ...rest] = ours(s);
+    for (const k of rest) k.out = 'left';
+    for (const k of [q, r]) { k.out = 'down'; k.actions = 0; }
+    p.at = hexAt(-2, 5); q.at = hexAt(-1, 5); r.at = hexAt(0, 4);
+    expect(sensible(s).a).not.toBe('lift');
+    expect(playBattle(s, { a: 'lift', who: p.id, whom: q.id }).ok).toBe(true);
+    expect(sensible(s)).toEqual({ a: 'drop', who: p.id });
+    expect(playBattle(s, sensible(s)).ok).toBe(true);
+    expect(['lift', 'drop', 'leave']).not.toContain(sensible(s).a);
+  });
+
+  it('sends a pulse for three wardens in reach, not for two', () => {
+    const s = bare('vanguard'), [p, ...rest] = ours(s), [a, b, c, ...others] = theirs(s);
+    for (const q of rest) q.out = 'left';
+    for (const t of others) t.out = 'ran';
+    teamOf(s)[0].role = 'listener';
+    p.at = hexAt(0, 3); a.at = hexAt(0, 1); b.at = hexAt(1, 1); c.at = hexAt(-5, 0);
+    expect(sensible(s).a).not.toBe('pulse');
+    c.at = hexAt(-1, 2);
+    expect(sensible(s)).toEqual({ a: 'pulse', who: p.id });
+  });
+
+  it('opens a channel when their resolve is 4, not when it is 5', () => {
+    const s = bare('vanguard'), [p, ...rest] = ours(s), [a, ...others] = theirs(s);
+    for (const q of rest) q.out = 'left';
+    for (const t of others) t.out = 'ran';
+    teamOf(s)[0].role = 'advocate';
+    for (const c of teamOf(s)) c.skill.accord = 6;
+    p.at = hexAt(0, 3); a.at = hexAt(0, 1);
+    of(s).resolve = 5;
+    expect(sensible(s).a).not.toBe('talk');
+    of(s).resolve = 4;
+    expect(sensible(s)).toEqual({ a: 'talk', who: p.id, at: a.id });
   });
 });

@@ -58,7 +58,7 @@ const lying = (b: Battle): Fighter[] => b.who.filter(p => p.side === 'ours' && p
 function retreats(s: GameState): boolean {
   const f = s.field!, b = f.clash!.battle!, up = standing(b), down = lying(b);
   if (b.blade === 0 || bladeOut(s, s.worlds[f.world], f.planet) || down.length > up.filter(p => !p.carries).length) return false;
-  const badly = down.length > 0 || up.reduce((n, p) => n + byId(s, p.id)!.hp, 0) <= up.length;
+  const badly = b.who.some(p => p.side === 'ours' && (p.out === 'down' || p.out === 'carried')) || up.reduce((n, p) => n + byId(s, p.id)!.hp, 0) <= up.length;
   return (up.length === 1 && b.who.filter(p => p.side === 'ours').length > 1) || (b.blade === 1 && badly);
 }
 
@@ -101,6 +101,7 @@ export function sensible(s: GameState): BattleAct {
     const gone = up.find(p => WAY_OUT.includes(p.at) && (!lying(b).length || up.length > 1 && (p.carries || !lying(b).some(q => steps(p.at, q.at) <= 1))));
     if (gone) return { a: 'leave', who: gone.id };
   }
+  const burdened = away ? undefined : up.find(q => q.carries); if (burdened) return { a: 'drop', who: burdened.id };
   const p = up.find(q => q.actions > 0); if (!p) return { a: 'end' };
   const role = ability(s, p); if (role) return role;
   if (away) { const act = home(s, p); if (act) return act; }
