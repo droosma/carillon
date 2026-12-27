@@ -369,7 +369,10 @@ export class Landing {
       const { plot, art } = piece,
         dark = plot.seen || n === 0 ? 0 : 0.72;
       put(art.tile, piece.at, dark, piece);
-      if (n === 0) put(art.gate, piece.at, 0);
+      if (n === 0) {
+        put(art.gate, piece.at, 0);
+        if (art.blade) put(art.blade, piece.at, 0);
+      }
       if (!plot.seen && n) {
         const v = `land_mist_${1 + (plot.look % 2)}`;
         if (has(v)) put({ model: v, x: 0, y: 0.03, z: 0, ry: ((plot.look % 6) * Math.PI) / 3, s: 1 }, piece.at, 0);

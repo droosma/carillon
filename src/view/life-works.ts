@@ -607,7 +607,7 @@ export function layFloor(s: Scene, reach = 4.3): Floor {
   if (!s.home) f.close();
   for (const p of s.patches) {
     if (!p.plot.seen && p !== s.patches[0]) continue;
-    const all = (p === s.patches[0] ? [...p.art.props, p.art.gate] : p.art.props).filter(q => has(q.model));
+    const all = (p === s.patches[0] ? [...p.art.props, p.art.gate, ...(p.art.blade ? [p.art.blade] : [])] : p.art.props).filter(q => has(q.model));
     for (const prop of all) {
       const { ground } = print(prop.model);
       if (!ground.length) continue;

@@ -1,10 +1,10 @@
 // Works out what stands where on a world. Pure arithmetic: the same world always looks the same.
-import { groundAt, has, variants } from './models.ts';
+import { geometry, groundAt, has, variants } from './models.ts';
 import { recipeFor } from './recipes/index.ts';
 import type { BiomeId } from '../core/ids.ts';
 
 export interface Placed { model: string; x: number; y: number; z: number; ry: number; rx?: number; s: number }
-export interface Diorama { tile: Placed; props: Placed[]; gate: Placed; lights: { x: number; y: number; z: number; color: string; reach: number }[]; /** Free spots for people to stand, nearest the gate first. */ spots: [number, number, number][] }
+export interface Diorama { tile: Placed; props: Placed[]; gate: Placed; /** One blade that stands apart. Not at home. */ blade?: Placed; lights: { x: number; y: number; z: number; color: string; reach: number }[]; /** Free spots for people to stand, nearest the gate first. */ spots: [number, number, number][] }
 export interface Look { biome: BiomeId; seed: number; /** Extra models, biggest first: a landmark, a seat, a way station. They get room, everything else moves aside. */ marks?: { model: string; size?: number; room?: number }[]; home?: boolean; /** A piece of land without a gate. `base` is what the ground is like, `core` what stands on it; `keep` leaves out part of what grows there, so that it looks like somewhere to build. */ bare?: { base?: string; core?: string; room: number; keep: number } }
 
 /** Where the lamp of each building throws its light, and what colour it is. */
@@ -14,6 +14,13 @@ export const EDGE = 0.87 * 0.866;
 export const hexDist = (x: number, z: number): number => Math.max(Math.abs(x), Math.abs(x) * 0.5 + Math.abs(z) * 0.866);
 const maker = (seed: number) => { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; };
 const choose = (prefix: string, r: () => number): string => { const v = variants(prefix); return v.length ? v[Math.floor(r() * v.length)] : prefix; };
+
+/** What a thing puts in the way of a blade: the box round that part of it that is as low as the blade, and how far a point is from that. Nothing without its art. */
+function blocks(p: Placed): (x: number, z: number) => number {
+  if (!has(p.model) || p.y > 0.4) return () => Infinity; const at = geometry(p.model).getAttribute('position'), c = Math.cos(p.ry), n = Math.sin(p.ry); let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < at.count; i++) { const y = at.getY(i) * p.s; if (y < 0.03 || y > 0.15) continue; x0 = Math.min(x0, at.getX(i)); x1 = Math.max(x1, at.getX(i)); z0 = Math.min(z0, at.getZ(i)); z1 = Math.max(z1, at.getZ(i)); }
+  return (x, z) => { const dx = x - p.x, dz = z - p.z, u = (dx * c - dz * n) / p.s, v = (dx * n + dz * c) / p.s; return Math.hypot(Math.max(0, x0 - u, u - x1), Math.max(0, z0 - v, v - z1)) * p.s; };
+}
 
 export function compose(look: Look): Diorama {
   const r = maker(look.seed), recipe = recipeFor(look.biome), pool = recipe.tiles.flatMap(t => variants(t)), name = pool[Math.floor(r() * pool.length)] ?? 'meadow_1', step = Math.floor(r() * 6), ry = (step * Math.PI) / 3, c = Math.cos(ry), n = Math.sin(ry);
@@ -39,5 +46,16 @@ export function compose(look: Look): Diorama {
     }
   }
   const stand: [number, number, number][] = []; for (let i = 0; i < 60 && stand.length < 9; i++) { const a = 1.571 + (r() - 0.5) * 2.4 - gate.ry, d = 0.13 + r() * 0.26, x = gx + Math.cos(a) * d, z = gz + Math.sin(a) * d; if (hexDist(x, z) > EDGE - 0.07 || slope(x, z) > 0.9 || stand.some(p => Math.hypot(p[0] - x, p[2] - z) < 0.075) || props.some(p => p.y < 0.4 && Math.hypot(p.x - x, p.z - z) < 0.05)) continue; stand.push([x, ground(x, z), z]); } stand.sort((p, q) => Math.hypot(p[0] - gx, p[2] - gz) - Math.hypot(q[0] - gx, q[2] - gz));
-  return { tile: { model: name, x: 0, y: 0, z: 0, ry, s: 1 }, props, gate, lights, spots: stand };
+  // the call blade comes last, with numbers of its own: whatever was placed before stays where it was
+  let blade: Placed | undefined;
+  if (!bare) {
+    const q = maker(look.seed + 7919), wide = props.map(blocks); let best = { x: 0, z: 0, way: Infinity, v: Infinity };
+    for (let i = 0; i < 160; i++) {
+      const a = (i % 2 ? 1 : -1) * (0.87 + q() * 0.35), d = 0.18 + q() * 0.075, x = gx + Math.sin(a + gate.ry) * d, z = gz + Math.cos(a + gate.ry) * d, near = (px: number, pz: number, room: number) => Math.max(0, room - Math.hypot(px - x, pz - z));
+      const way = props.reduce((t, p, k) => t + near(p.x, p.z, 0.055) + Math.max(0, 0.04 - wide[k](x, z)), 0) + taken.slice(1).reduce((t, [px, pz, room]) => t + near(px, pz, room + 0.035), 0) + stand.slice(0, 4).reduce((t, p) => t + near(p[0], p[2], 0.07), 0) + Math.max(0, hexDist(x, z) - (EDGE - 0.06)), v = slope(x, z);
+      if (way < best.way || (way === best.way && v < best.v)) best = { x, z, way, v };
+    }
+    blade = { model: 'call_blade', x: best.x, y: ground(best.x, best.z) + 0.03 * gs, z: best.z, ry: Math.atan2(best.z - gz, gx - best.x), s: gs };
+  }
+  return { tile: { model: name, x: 0, y: 0, z: 0, ry, s: 1 }, props, gate, blade, lights, spots: stand };
 }
