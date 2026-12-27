@@ -90,6 +90,14 @@ describe('charge', () => {
     expect(lost).toBeGreaterThan(0);
   });
 
+  it('leaves one of ours who is down alone', () => {
+    const s = field({ guard: [0, -1] });
+    Object.assign(fighter(s, guard(s)), { out: 'down', actions: 0 }); crew(s, guard(s)).hp = 0;
+    expect(blast(s, hexAt(0, -1)).hurt).toEqual(['foe1']);
+    expect(act(s, charge(s, 0, -1))[0]).toMatchObject({ hurt: ['foe1'] });
+    expect(crew(s, guard(s)).hp).toBe(0);
+  });
+
   it('leaves the gate and the blade standing', () => {
     const s = field({ engineer: [0, 3] }), b = battle(s), blade = b.field.blade;
     const [q] = HEXES[blade], beside: [number, number] = [q < 0 ? -1 : 0, 1];
@@ -146,6 +154,14 @@ describe('resonance pulse', () => {
     expect(fighter(s, 'foe1').actions).toBe(0);
   });
 
+  it('can be sent while signals carry somebody', () => {
+    const s = field({ guard: [-2, 4] });
+    Object.assign(fighter(s, guard(s)), { out: 'carried', actions: 0 }); crew(s, guard(s)).hp = 0;
+    fighter(s, signals(s)).carries = guard(s);
+    expect(act(s, pulse(s))[0]).toMatchObject({ e: 'pulse', who: signals(s) });
+    expect(fighter(s, signals(s)).carries).toBe(guard(s));
+  });
+
   it('ends the battle as won when it takes the last resolve', () => {
     const s = field(); battle(s).resolve = 1;
     expect(act(s, pulse(s)).at(-1)).toEqual({ e: 'over', how: 'won' });
@@ -173,10 +189,11 @@ describe('the noise', () => {
   });
 
   it('is still in the report after Auto resolve takes over, and the two are spent', () => {
-    const s = field(); act(s, charge(s, 0, -1));
+    const s = field(); act(s, charge(s, 0, -1)); act(s, pulse(s));
     expect(run(s, { do: 'auto' })).toEqual({ ok: true });
-    const said = s.field!.clash!.last!.changes.filter(k => k.kind === 'echo');
-    expect(said).toHaveLength(1);
-    expect(Number(said[0].text.slice('Echo +'.length))).toBeGreaterThanOrEqual(BAL.clash.noise);
+    const clash = s.field!.clash!;
+    expect(clash.last!.changes.filter(k => k.kind === 'echo')).toEqual([{ ...line, text: `Echo +${2 * BAL.clash.noise}` }]);
+    expect(clash.used.filter(k => k === 'charge')).toHaveLength(1);
+    expect(clash.used.filter(k => k === 'tone')).toHaveLength(1);
   });
 });
