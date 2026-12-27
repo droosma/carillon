@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GRIET } from '../core/people.ts';
 import type { Crew, FoeId, MinorId, PowerId } from '../core/types.ts';
+import type { Floor } from './floor.ts';
 import { Actor, type Act } from './actor.ts';
 import { Beast } from './beast.ts';
 import { geometry, has, variants } from './models.ts';
@@ -13,6 +14,8 @@ import { leavingCopy, surfaceMaterial } from './surface.ts';
 export const ON_WORLD = 0.122, IN_ROOM = 0.36;
 /** The height in metres that counts as 1. */
 export const METRES = 1.8;
+/** Half the room a person takes up from shoulder to shoulder, for somebody of height 1. */
+export const SHOULDER = 0.255;
 
 // ---- who looks like what ------------------------------------------------------------------------------------------------------
 const FOE: Record<FoeId, string[]> = {
@@ -125,8 +128,31 @@ const FAR = 6;
 export const gone = (seconds: number): number => Math.min(1, Math.max(0, seconds));
 /** A gate to leave by: a point in the water, and the way they walk through it. */
 export interface Door { at: THREE.Vector3; way: THREE.Vector3 }
+/** The water of the gate, and the way into it. */
+export const doorOf = (floor: Floor): Door => ({ at: floor.spot(0, 0), way: new THREE.Vector3(-Math.sin(floor.facing), 0, -Math.cos(floor.facing)) });
 /** What a part of somebody wore before they began to leave, and what it wears now. */
 interface Worn { mesh: THREE.Mesh; was: THREE.Material; now: THREE.MeshStandardMaterial; shadow: boolean }
+
+/** The part of a walk that goes into speeding up, and into slowing down. */
+const SOFT = 0.16;
+
+/** Walk into the water, and one step beyond it, so that all of them is through: more of a step for the bigger ones. */
+export function through(p: Piece, door: Door, room: number, o: { wait?: number; face?: number; then?: () => void } = {}): void {
+  p.walk(door.at.clone().addScaledVector(door.way, p.size * (0.2 + 2 * room)), o); p.leave(door);
+}
+/** Look somebody in the face, and turn that way. */
+export function faceTo(p: Piece, from: THREE.Vector3, to: THREE.Vector3): number {
+  const way = Math.atan2(to.x - from.x, to.z - from.z);
+  p.look(new THREE.Vector3(to.x, to.y + p.size * 0.9, to.z)); p.turn(way); return way;
+}
+/** Turn away from a point, walk so far, and fade. Whoever is lying down fades where they are. */
+export function away(p: Piece, from: THREE.Vector3, far: number, floor: Floor): void {
+  if (!p.down) {
+    const way = p.root.position.clone().sub(from).setY(0).normalize(), to = p.root.position.clone().addScaledVector(way, far);
+    to.y = floor.height(to.x, to.z); p.look(null); p.walk(to, { face: Math.atan2(way.x, way.z) });
+  }
+  p.leave();
+}
 
 /** Somebody standing somewhere: they walk, turn, nod, get hurt and fall. */
 export class Piece {
@@ -147,12 +173,19 @@ export class Piece {
   private long = 0.5;
   private then: (() => void) | null = null;
   private face = 0;
+  /** This stretch carries on from the one before, or goes on into the next. */
+  private going = false;
+  private onward = false;
+  /** Metres of the whole way, of which this stretch may be a part. */
+  private far = 0;
   /** Seconds left of what they are busy with. */
   private left = 0;
   /** Seconds they have been going, the water they go through if any, and their own copies of what they wear. */
   private since = 0;
   private leaving = false;
   private door: THREE.Vector4 | null = null;
+  /** Whose arrival at the water starts the count. */
+  private lead: Piece = this;
   private worn: Worn[] = [];
 
   constructor(id: string, body: THREE.Group, size: number) {
@@ -168,10 +201,24 @@ export class Piece {
     this.done = 1; this.face = this.root.rotation.y = face; return this;
   }
   /** Go there, in the time that walking takes. */
-  walk(p: THREE.Vector3, o: { wait?: number; face?: number; then?: () => void } = {}): void {
+  walk(p: THREE.Vector3, o: { wait?: number; face?: number; then?: () => void; part?: { going: boolean; onward: boolean; far: number } } = {}): void {
     this.from.copy(this.root.position); this.to.copy(p); this.then = o.then ?? null; if (o.face !== undefined) this.face = o.face;
+    this.going = o.part?.going ?? false; this.onward = o.part?.onward ?? false;
     if (this.from.distanceTo(p) < 0.002) { this.then?.(); return; }
-    this.done = 0; this.wait = o.wait ?? 0; this.long = this.metres / (this.metres > FAR ? 3.2 : 1.55) + 0.25;
+    this.far = o.part?.far ?? this.metres;
+    const pace = this.far > FAR ? 3.2 : 1.55;
+    this.done = 0; this.wait = o.wait ?? 0; this.long = o.part ? this.metres / pace / this.share + (+!this.going + +!this.onward) * 0.125 : this.metres / pace + 0.25;
+  }
+  /** Through these points in turn, without stopping in between. */
+  follow(way: THREE.Vector3[], then?: () => void): void {
+    const points = way.filter((p, i) => p.distanceTo(i ? way[i - 1] : this.root.position) >= 0.002);
+    if (!points.length) { then?.(); return; }
+    const far = (points.reduce((n, p, i) => n + p.distanceTo(i ? points[i - 1] : this.root.position), 0) / this.size) * METRES;
+    const leg = (i: number): void => {
+      const onward = i < points.length - 1;
+      this.walk(points[i], { then: onward ? () => leg(i + 1) : then, part: { going: i > 0, onward, far } });
+    };
+    leg(0);
   }
   private get metres(): number { return (this.from.distanceTo(this.to) / this.size) * METRES; }
   turn(face: number): void { this.face = face; }
@@ -186,9 +233,9 @@ export class Piece {
   /** That went well. */
   jump(): void { this.actor.over('yes', { fade: 0.25 }); }
   /** How somebody goes. Through a door they end at the surface of its water, part by part. Without one they fade. */
-  leave(door?: Door): void {
+  leave(door?: Door, lead: Piece = this): void {
     if (this.leaving) return;
-    this.leaving = true;
+    this.leaving = true; this.lead = lead;
     if (door) { const n = door.way.clone().setY(0).normalize(); this.door = new THREE.Vector4(n.x, n.y, n.z, n.dot(door.at)); }
     const copies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     this.body.traverse(o => {
@@ -229,10 +276,14 @@ export class Piece {
     const a = this.actor, { body } = this;
     if (this.left > 0 && (this.left -= dt) <= 0) this.act(this.rest, 0.4);
     if (this.wait > 0) this.wait -= dt;
-    else if (this.done < 1 && (this.done = Math.min(1, this.done + dt / this.long)) >= 1) {
-      const next = this.then; this.then = null;
-      if (!this.down) a.play(a.talking ? 'talk' : this.rest, { fade: 0.3 });
-      next?.();
+    else if (this.done < 1) {
+      const reached = this.done + dt / this.long, long = this.long;
+      if ((this.done = Math.min(1, reached)) >= 1) {
+        const next = this.then, onward = this.onward; this.then = null; this.root.position.copy(this.to);
+        if (!this.down && !onward) a.play(a.talking ? 'talk' : this.rest, { fade: 0.3 });
+        next?.();
+        if (onward && this.done === 0) this.done = Math.min(0.99, ((reached - 1) * long) / this.long); // what was left of this frame
+      }
     }
     this.stride(dt, a);
     if (this.leaving) this.vanish(dt);
@@ -240,19 +291,22 @@ export class Piece {
   }
   /** Somebody who walks through water begins to count when they have arrived; by then there is nothing left of them to see. */
   private vanish(dt: number): void {
-    if (!this.door || this.resting) this.since += dt;
-    const share = gone(this.since), d = this.door, p = this.root.position, through = !!d && d.x * p.x + d.y * p.y + d.z * p.z > d.w;
+    if (!this.door || this.lead.resting) this.since += dt;
+    const share = gone(this.since), d = this.door, p = this.lead.root.position, through = !!d && d.x * p.x + d.y * p.y + d.z * p.z > d.w;
     this.body.visible = share < 1;
     for (const w of this.worn) { w.now.userData.uFade.value = share; w.mesh.castShadow = w.shadow && share <= 0.5 && !through; }
   }
+  /** How much of the time of a stretch counts, once speeding up and slowing down are taken off. */
+  private get share(): number { return 1 - ((this.going ? 0 : SOFT) + (this.onward ? 0 : SOFT)) / 2; }
   /** One step of a walk: speed up, keep the pace, slow down; the feet keep time with the ground. */
   private stride(dt: number, a: Actor): void {
     const { position } = this.root;
     if (this.done >= 1) { position.copy(this.to); this.steer(dt, this.face); return; }
     if (this.wait > 0) return;
-    const k = this.done, soft = 0.16, way = k < soft ? (k * k) / (2 * soft) : k > 1 - soft ? 1 - soft - ((1 - k) * (1 - k)) / (2 * soft) : k - soft / 2, before = position.clone();
-    position.lerpVectors(this.from, this.to, Math.min(1, way / (1 - soft)));
-    const speed = ((before.distanceTo(position) / this.size) * METRES) / Math.max(dt, 1e-4), gait = this.metres > FAR ? 'jog' : 'walk';
+    const k = this.done, up = this.going ? 0 : SOFT, off = this.onward ? 0 : SOFT, before = position.clone();
+    const way = k < up ? (k * k) / (2 * up) : k > 1 - off ? this.share - ((1 - k) * (1 - k)) / (2 * off) : k - up / 2;
+    position.lerpVectors(this.from, this.to, Math.min(1, way / this.share));
+    const speed = ((before.distanceTo(position) / this.size) * METRES) / Math.max(dt, 1e-4), gait = this.far > FAR ? 'jog' : 'walk';
     if (a.doing !== gait) a.play(gait, { fade: 0.22 });
     a.pace(Math.max(0.35, Math.min(2.2, speed / Math.max(0.2, move(gait).speed))));
     this.steer(dt, Math.atan2(this.to.x - this.from.x, this.to.z - this.from.z), 9);
