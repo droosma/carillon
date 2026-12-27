@@ -66,7 +66,7 @@ export const BAL = {
   story: { personal: 45, cardsFrom: 3, mostCards: 3, cardOdds: 55, seasonTwo: 15, seasonThree: 30 },
   finale: { hands: 7, handsMost: 8, voteAt: 20, bells: 5, bellsLeast: 4, bellAt: 20, startStrength: 80, breakAt: 35, supply: 120, bellmetal: 6 },
   /** The call blade. mend: weeks until a Custodian has put it right. hits: how much it takes in a fight, 0 = nothing goes for it. strain: for everybody, when they wait. waitMost: seconds. */
-  blade: { mend: 3, hits: 0, strain: 1, waitMost: 180 },
+  blade: { mend: 3, hits: 2, strain: 1, waitMost: 180 },
 
   difficulty: {
     story: { name: 'Story', text: 'For the story. Most of them come home.', odds: 8, armour: 10, survive: 20, par: -0.5, raids: 0.6, hush: 0.75 },

@@ -170,6 +170,13 @@ a great gate counted, experience for the team, and one mission less left to find
 The approach is chosen again at each gate. The kits stay the same. Wounds stay. What the team carries grows with every stop, and it is only theirs when
 they are home: if they are driven back or run, part of it is left behind.
 
+## The call blade
+
+`src/core/blade.ts`, numbers in `BAL.blade`. Some enemies go for the call blade of a gate on a planet (`blade` in `src/content/foes.ts`). The blade takes `hits`
+(2): a setback takes 1 and a failure takes 2. Hold the perimeter keeps it safe. It breaks when the team is driven back or nobody can stand. The fights of the
+story and raids have no blade at stake, and the blade of a gate that one of us looks after does not break. A broken blade is whole again after `mend` (3) weeks.
+Until then the team cannot leave from that gate as usual: they mend it, the base opens the gate, or they wait.
+
 ## The Coda
 
 `src/core/map.ts` (`addCoda`, `codaGate`, `hearCoda`), scenes in `src/content/scenes/coda.ts`. A second, small galaxy of seven systems far beyond the rim, on cells 61 to 67 of `CELLS`, which touch nothing on the map. It hangs over the map as a faint spiral from the first week.

@@ -1,5 +1,5 @@
 // The call blade: whole until something breaks it, and whole again in its own time.
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { BAL } from '../src/content/balance.ts';
 import { bladeBack, bladeOut, breakBlade, mendBlade } from '../src/core/blade.ts';
 import { rollBand } from '../src/core/checks.ts';
@@ -149,23 +149,21 @@ describe('a fight beside the call blade', () => {
 });
 
 describe('which fights have a blade', () => {
-  const off = BAL.blade.hits;
-  afterEach(() => { BAL.blade.hits = off; });
-  /** The same team, met by somebody who goes for the blade. */
-  function met(before: (s: GameState) => void = () => {}, episode = false): Clash {
+  /** The same team, in a fight that a situation on this planet starts. */
+  function met(before: (s: GameState) => void = () => {}, episode = false, foe: FoeId = 'bailiffs'): Clash {
     const from = atGate(), at = from.field!;
     for (const e of ENCOUNTERS.filter(k => k.fight)) for (let seed = 1; seed <= 20; seed++) for (let i = 0; i < 6; i++) {
       const s = structuredClone(from), f = s.field!; s.rng = seed; f.run = startScene(s, e.id, stageOf(s), at.world, '', 0, at.planet); f.step = 'scene'; const option = ids(s)[i]; if (!option) break;
-      f.run.episode = episode; before(s); if (run(s, { do: 'field_choose', option }).ok && f.clash?.foe === 'bailiffs') return f.clash;
+      f.run.episode = episode; before(s); if (run(s, { do: 'field_choose', option }).ok && f.clash?.foe === foe) return f.clash;
     }
     throw new Error('no fight');
   }
-  it('takes what the balance says', () => { BAL.blade.hits = 2; expect(met().blade).toBe(2); });
-  it('has none while it is switched off', () => { expect(off).toBe(0); expect(met().blade).toBeUndefined(); });
-  it('has none in the story', () => { BAL.blade.hits = 2; expect(met(undefined, true).blade).toBeUndefined(); });
-  it('has none where one of us lives', () => { BAL.blade.hits = 2; expect(met(s => { s.worlds[s.field!.world].station = 1; }).blade).toBeUndefined(); });
-  it('has none once the blade is out', () => { BAL.blade.hits = 2; expect(met(breakHere).blade).toBeUndefined(); });
-  it('has none in a raid', () => { BAL.blade.hits = 2; const s = newGame(5, 'standard', true); startRaid(s, 'bailiffs'); expect(run(s, { do: 'muster', team: s.crew.slice(0, 3).map(c => c.id) })).toEqual({ ok: true }); expect(s.raid!.clash!.blade).toBeUndefined(); });
+  it('has one in a fight with wardens on a planet', () => { expect(met().blade).toBe(BAL.blade.hits); expect(BAL.blade.hits).toBeGreaterThan(0); });
+  it('has none in a fight with a Custodian', () => { expect(met(undefined, false, 'jack').blade).toBeUndefined(); });
+  it('has none in the story', () => { expect(met(undefined, true).blade).toBeUndefined(); });
+  it('has none where one of us lives', () => { expect(met(s => { s.worlds[s.field!.world].station = 1; }).blade).toBeUndefined(); });
+  it('has none once the blade is out', () => { expect(met(breakHere).blade).toBeUndefined(); });
+  it('has none in a raid', () => { const s = newGame(5, 'standard', true); startRaid(s, 'bailiffs'); expect(run(s, { do: 'muster', team: s.crew.slice(0, 3).map(c => c.id) })).toEqual({ ok: true }); expect(s.raid!.clash!.blade).toBeUndefined(); });
 });
 
 describe('the bots at a shut gate', () => {
