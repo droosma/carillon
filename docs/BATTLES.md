@@ -1,4 +1,4 @@
-# Battles on a hex grid (plan, nothing built yet)
+# Battles on a hex grid (plan; the first one is being built)
 
 *The user on 2026-12-24: "yes I want xcom-style battles on a hex grid too, add that to the plan". What follows is a proposal; they have not seen the details.*
 
@@ -43,9 +43,113 @@ Three things make it ours:
 3. All kinds of planets and enemies, then attacks on the base, then Antiphon if it exists by then.
 4. A first battle that explains itself, sound, balance (the team wins about nine fights in ten today), phone and keyboard.
 
-## For the user to decide
+## Decided
 
-- ~~Lead every fight, or choose each time?~~ **Answered: choose each time, with "Auto resolve".**
-- What auto resolve looks like: today's quick fight with its choice of tactics, or one click and the result? *Not discussed. The user's word suggests one click;
-  the quick fight could stay as the way it is worked out.* It should be about as good as sensible play, so that nobody is punished for using it, and show the odds beforehand.
-- How hard may a lost battle hit? *Proposal: as now.*
+- **Lead every fight, or choose each time?** Choose each time, with "Auto resolve" (the owner, 2026-12-24).
+- **Auto resolve is one click and the result**, worked out by today's quick fight, about as good as sensible play, with the odds shown beforehand. It can also be used halfway.
+- **A lost battle hits as hard as a lost fight today**, no harder.
+
+The last two were proposals in ticket 13. The owner was asked, and said "don't stop and wait for me you continue" (2026-12-27). They can still change them.
+
+# The first battle, in full
+
+One battle, against Reign wardens, on a planet, near the gate. This is what the code follows. Where it differs from the plan above, this counts: it is smaller on purpose.
+The numbers were tried on 2026-12-27 with a rough version of these rules and the odds of the game, 670 battles in all, the computer on both sides: 95 to 99 in 100 won, five
+to six turns, we hit with about half of our shots, 1.2 to 2.3 wounds, the call blade broken in one of four. They live in `BAL.battle` and are there to be changed.
+
+## The field
+
+- **91 hexagons**, radius 5, axial coordinates `q, r` with the directions of `DIRS` in `src/core/hex.ts`. The gate stands in the middle and looks towards `+r`. One hexagon is 0.12 wide on a
+  planet: then the whole field lies on the piece of land of the gate, and no two neighbours differ more than 0.05 in height (measured on the meadow and the lantern planets).
+- A hexagon is **open**, **low** or **tall**. Nobody can stand on a low or a tall one. Low is up to the waist. Tall is higher than a person, and nothing can be seen through it.
+- **The gate** is `(-1,0) (0,0) (1,0)`, tall, and `(-2,0) (2,0)`, low. **The way out** is the two hexagons in front of it, `(0,1)` and `(-1,1)`.
+- **The call blade** is on `(1,1)` or `(-2,1)`, next to the way out. It counts as low.
+- 5 to 7 more tall ones and 13 to 17 low ones, by the seed of the planet. Two tall ones are never neighbours. Nothing stands on the way out, next to it, next to the blade, or where our people begin.
+  Every open hexagon can be reached. The same planet always has the same field.
+- **Our people begin** at the far side in front of the gate: `(-2,5) (-1,5) (-3,5) (-2,4) (0,4)`. **The wardens begin** behind the gate, `r` of -2 or less, one more than we are.
+- No height, and no hiding: everybody is always on the screen. Sight only decides who can shoot at whom.
+- **Who makes the map:** the rules, from the seed, without knowing the picture. The picture clears what grows there and puts a rock or a trunk of the right size on each low and tall hexagon.
+  So cover in the picture and cover in the rules cannot differ. The field may be shown as in a mirror, so that the blade is on the side where it already stands.
+
+## Seeing, and cover
+
+- **Sight** between two hexagons: the straight line from middle to middle. A tall hexagon on it blocks. Where the line runs along the edge of two hexagons, one free side is enough. It works the same both ways.
+- **Cover** of somebody against a shooter: the best of the low (half) and tall (full) hexagons next to them, in a direction less than 45 degrees away from the direction of the shooter.
+- **In the open**: no cover against this shooter. That is what going round the side of somebody is for.
+
+## A turn
+
+Everybody has **two actions**. Ours first, in any order the player likes. Then theirs.
+
+| | actions | what |
+|---|---|---|
+| Move | 1 | up to 4 hexagons (2 while carrying). Through our own people, not through the others, and not to where somebody is |
+| Shoot | 1, and it ends the turn of this person | see below |
+| Take cover | the rest | 20 harder to hit until their next turn |
+| Keep watch | the rest | shoots at the first one who moves in sight, once |
+
+## Shooting
+
+**We shoot** with the check that exists (`oddsWith` in `src/core/checks.ts`): `force`, the shooter in front and the others who can stand as help, as in today's fight, with these lines added:
+
+| line | |
+|---|---|
+| A shot across open ground | -5 |
+| Half cover / full cover | -20 / -35 |
+| In the open | +10 |
+| Farther than 3 | -5 for each hexagon beyond it |
+| They keep their heads down | -20 |
+
+Better than hoped: 2 damage. It works: 1. At a price: no damage, but they lose one action in their next turn. Gone wrong: nothing.
+
+**They shoot** with one number: 14, and 3 for each step of danger, with the same lines for cover, the open, distance and heads down; at least 5, at most 85. A hit is one wound (`wound` in
+`src/core/people.ts`, so armour may take it). Within 20 above it: a near miss, 1 Strain, once a battle for each person.
+
+**Resolve.** A warden can take 3. Together they have resolve: what `newClash` gives, and 3 for each of them. It falls by the damage, by 1 more when the target stood in the open, by 1 when somebody goes
+down and by 2 when that is their leader. **At nothing they all run.** They do not have to die.
+
+## The call blade and the gate
+
+- One warden, whoever is nearest, goes for the blade. Next to it, an action takes 1 of the 2 that it can take. When it breaks, the gate is no way out in this battle, and it stays broken afterwards.
+- Whoever stands on the way out may **leave**, for nothing, as long as the blade is whole. They are safe and out of the battle.
+- Somebody who is down can be **picked up** by a neighbour (1 action) and carried. Whoever carries cannot shoot. The last one who can stand cannot leave while somebody is still down on the field.
+
+## What the roles add
+
+| role | |
+|---|---|
+| Vanguard | **Holds.** Keeps watch for two shots instead of one, and near misses do not get to them |
+| Recon | **Slips through.** Moves 6. Nobody who keeps watch shoots at them |
+| Engineer | **Charge**, once. 1 action, up to 4 away, over cover: 1 damage to everybody within 1, low and tall there are gone. Echo |
+| Signals | **Resonance pulse**, once. 1 action: every warden within 3 loses an action in their next turn, resolve falls by 1. Echo |
+| Medic | **Field surgery**, once. 1 action, a neighbour who can stand: mends a wound, with today's check |
+| Envoy | **Open a channel.** 1 action, somebody in sight within 5. Today's check. It works: resolve falls by 2, better than hoped by 4. At a price: 1, and a Strain. Gone wrong: a Strain |
+
+Echo as today: `BAL.clash.noise`.
+
+## How it ends
+
+| | when | as today |
+|---|---|---|
+| `won` | their resolve is gone | with spoils |
+| `talked` | their resolve is gone by a word | no spoils |
+| `fled` | everybody is through the gate, those who are down as well | a quarter of what they carry is left |
+| `driven` | twelve turns are over: more of them are coming | half is left, and the blade is broken |
+| `lost` | nobody can stand | everything is left, and the blade is broken |
+
+A battle belongs to a `Clash` and ends in it, so spoils, story and reports go on as they are. `clash.resolve` follows the resolve of the battle in proportion, so that Auto resolve can take over at any moment.
+
+## How they think
+
+For every hexagon within reach: how good is my best shot from there, how many of them can shoot at me there and how well, how far is it to the blade (for the one who goes for it) or to a place from where I can see
+somebody. Go there if it is clearly better than staying, otherwise shoot the one who is easiest to hit, otherwise take cover. They never look at a die that is still to be rolled. The computer plays our side the same way, for
+`tools/battles.ts` and for the balance.
+
+## Where the player finds it
+
+Only with the word `battle` in the address of the page (`?battle`) until the owner has tried it. With it: "Lead it yourself" or "Auto resolve" before a fight with wardens on a planet, and "Try a battle" on the first
+screen, which starts one at once.
+
+## Left for later
+
+Height, hiding, other enemies, other goals, reinforcements through the gate, attacks on the base, a first battle that explains itself, sound of its own, kits that are used on the field, covering one direction only.
