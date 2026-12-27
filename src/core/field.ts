@@ -1,24 +1,26 @@
 // Expeditions: planning, the deck of encounters, pressing on or coming home, and what it all adds up to.
 import { explore } from './ground.ts';
+import { bladeOut, mendBlade } from './blade.ts';
 import { BAL } from '../content/balance.ts';
 import { ENCOUNTERS, EPISODES } from '../content/index.ts';
 import { BIOMES } from '../content/biomes.ts';
 import { KITS, RELICS } from '../content/gear.ts';
 import { TOPICS } from '../content/topics.ts';
-import { odds, skillOf, weigh } from './checks.ts';
+import { leads, odds, rollBand, skillOf, weigh, type Odds } from './checks.ts';
 import { closing, fight, newClash, spoils } from './clash.ts';
 import { holds } from './cond.ts';
 import { apply, gain, giveRelic, goMissing, RES_NAME, type FxContext } from './fx.ts';
 import { gap } from './hex.ts';
 import { codaGate, connects, learnNear, placeOf, placesOf, survey, withheld } from './map.ts';
 import { carried, common, cost, shared, sum } from './mods.ts';
-import { able, bedTime, bondAll, byId, clamp, gainXp, here, kitSlots, settleDown, surviveParts, teamCap, willing } from './people.ts';
+import { able, bedTime, bondAll, byId, clamp, gainXp, here, kitSlots, settleDown, strain, surviveParts, teamCap, willing } from './people.ts';
 import { meet } from './powers.ts';
 import { chance, weighted } from './rng.ts';
-import { castOf, choose, nodeOf, optionViews, perilOf, sceneOf, startScene, tellings, type Stage } from './scene.ts';
+import { castOf, choose, nodeOf, optionViews, parOf, perilOf, sceneOf, startScene, tellings, type Stage } from './scene.ts';
 import { list, note, plural } from './text.ts';
 import { span } from './time.ts';
 import { onWayHome } from './story.ts';
+import { nextWindow } from './income.ts';
 import { SKILLS, type Approach, type Change, type Check, type Crew, type Encounter, type Expedition, type GameState, type KitId, type Reply, type Res, type Skill, type Tag, type TacticId, type Place, type World } from './types.ts';
 
 export const teamOf = (s: GameState): Crew[] => (s.field?.team ?? []).map(id => byId(s, id)).filter((c): c is Crew => !!c);
@@ -69,7 +71,7 @@ export function onReply(s: GameState, w: Place, a: Approach = s.field?.approach 
 export function goOn(s: GameState, w: Place, approach: Approach): Reply {
   const r = onReply(s, w, approach); if (!r.ok) return r; const f = s.field!, from = standing(s), team = teamOf(s), price = tripCost(s, w, team.length, approach, s.worlds[f.world]), own = Math.min(price, f.haul.res.supply ?? 0); f.haul.res.supply = (f.haul.res.supply ?? 0) - own; s.res.supply -= price - own;
   s.echo = clamp(s.echo + echoOf(s, approach, team.length)); s.stats.openings++; s.stats.trips++; for (const c of team) c.trips++; apply(s, [['strain', 'all', BAL.strain.trip + BAL.trip.onStrain]], { team, extra: carried(f.kits, f.approach) });
-  Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: w.planet, approach, stage: 0, stages: BAL.approach[approach].stages, finished: false, settled: false, pip: 0, next: null, down: {}, run: null, clash: null, seen: f.seen.filter(k => k !== 'rescue'), spent: [] });
+  Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: w.planet, approach, stage: 0, stages: BAL.approach[approach].stages, finished: false, settled: false, pip: 0, next: null, down: {}, run: null, clash: null, seen: f.seen.filter(k => k !== 'rescue'), spent: [] }); delete f.tried; delete f.opened;
   note(s, `${list(team.map(c => c.short))} went on from ${from.name} to ${w.name}.`, 'trip'); arrive(s, w); return { ok: true };
 }
 
@@ -147,7 +149,7 @@ function keep(f: Expedition, share: number): boolean { const h = f.haul, had = O
 // ---- home ------------------------------------------------------------------------------------------------------------
 /** Back at the gate. When there is somewhere else to go from there, and everybody can still stand, they may choose. */
 function finish(s: GameState, routed: boolean): Reply {
-  const f = s.field!, team = teamOf(s); if (routed || f.routed || s.stats.trips < BAL.trip.onFrom || team.some(c => c.hp <= 0 || c.state !== 'away')) return leave(s, routed); const was = f.step; f.step = 'gate'; settle(s, team);
+  const f = s.field!, team = teamOf(s); if (routed || f.routed || bladeOut(s, s.worlds[f.world], f.planet) || s.stats.trips < BAL.trip.onFrom || team.some(c => c.hp <= 0 || c.state !== 'away')) return leave(s, routed); const was = f.step; f.step = 'gate'; settle(s, team);
   if (onward(s).some(p => onReply(s, p, 'quiet').ok)) { f.run = null; f.clash = null; f.next = null; return { ok: true }; } f.step = was; return leave(s, false);
 }
 /** What a place gave us, apart from what the team carries: new addresses, a new system on the map, and whatever its people learned. Once for every stop. */
@@ -161,7 +163,32 @@ function settle(s: GameState, home: Crew[]): void {
 }
 /** Heading home. If the story has something for the way back, it comes first. */
 function leave(s: GameState, routed: boolean): Reply {
-  const f = s.field!, e = able(teamOf(s)).length ? onWayHome(s) : undefined; if (!e) return goHome(s, routed || f.routed); f.routed = routed; f.wayHome = true; f.next = null; f.pip = 0; f.seen.push(e.id); f.clash = null; f.run = startScene(s, e.id, stageOf(s)); f.step = 'scene'; return { ok: true };
+  const f = s.field!, up = able(teamOf(s)).length > 0; if (up && !f.opened && bladeOut(s, s.worlds[f.world], f.planet)) { f.routed ||= routed; f.step = 'shut'; f.run = null; f.clash = null; f.next = null; return { ok: true }; }
+  const e = up ? onWayHome(s) : undefined; if (!e) return goHome(s, routed || f.routed); f.routed = routed; f.wayHome = true; f.next = null; f.pip = 0; f.seen.push(e.id); f.clash = null; f.run = startScene(s, e.id, stageOf(s)); f.step = 'scene'; return { ok: true };
+}
+export interface WayOut { how: 'mend' | 'home' | 'wait'; reply: Reply; who?: Odds[]; wait?: number }
+const MEND: Check = { skill: 'craft', diff: 0, tags: ['tech', 'lattice'] };
+export function waysOut(s: GameState): WayOut[] {
+  const f = s.field; if (f?.step !== 'shut') return [];
+  const who = leads(s, able(teamOf(s)), MEND, { par: parOf(s, stageOf(s)), kits: f.kits, approach: f.approach, lessons: s.lessons });
+  return [
+    { how: 'mend', who, reply: f.routed ? no('They are still standing round it.') : f.tried ? no('We have tried. It is beyond us here.') : { ok: true } },
+    { how: 'home', reply: s.openings < 1 ? no('The gate is still charging.') : { ok: true } },
+    { how: 'wait', wait: Math.ceil(Math.min(nextWindow(s), BAL.blade.waitMost)), reply: s.openings < 1 ? { ok: true } : no('A gate window is charged. Home can open the gate now.') },
+  ];
+}
+export function openGate(s: GameState, how: WayOut['how'], lead?: string): Reply {
+  const way = waysOut(s).find(w => w.how === how); if (!way) return no('The gate is not shut.'); if (!way.reply.ok) return way.reply;
+  const f = s.field!, team = teamOf(s), longer = () => { for (const id of Object.keys(f.down)) f.down[id]++; };
+  if (how === 'mend') {
+    const o = lead ? way.who!.find(k => k.lead.id === lead) : way.who![0]; if (!o) return no('They cannot do this one.'); longer(); f.tried = true; const { band } = rollBand(s, o);
+    if (band === 'triumph' || band === 'success') { mendBlade(s.worlds[f.world], f.planet); return finish(s, f.routed); }
+    strain(o.lead, 1); if (band === 'failure') return { ok: true };
+  } else {
+    if (how === 'home') s.openings--; else { longer(); for (const c of team) strain(c, BAL.blade.strain); s.owed += way.wait!; s.charge = 0; s.drain = (s.drain ?? 0) + way.wait!; }
+    s.echo = clamp(s.echo + echoOf(s, 'quiet', team.length)); s.stats.openings++;
+  }
+  f.opened = true; return leave(s, f.routed);
 }
 /** Chance that somebody who is down lives, if the team turns back now. Shown before every step further in. */
 export const survival = (s: GameState, c: Crew, more = 0) => { const f = s.field!; return surviveParts(s, c, { danger: s.worlds[f.world].tier, team: teamOf(s), extra: carried(f.kits, f.approach), pressed: (f.down[c.id] ?? 0) + more }); };
