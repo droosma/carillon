@@ -365,6 +365,8 @@ export interface Clash {
   last: { tactic: TacticId; band: Band; chance: number; roll: number; lead: string; text: string; /** As written. */ lines?: string[]; who?: Record<string, string>; changes: Change[] } | null;
   win: string; lose: string;
 }
+/** 0 open, 1 low (half cover), 2 tall (full cover, and nobody sees through it). One for each hexagon of HEXES. */
+export interface Field { kind: (0 | 1 | 2)[]; /** Where the call blade stands. */ blade: number }
 export interface Haul { res: Partial<Record<Res, number>>; relics: RelicId[]; kits: KitId[]; study: number; chords: number }
 export interface Expedition {
   world: number; planet: number; team: string[]; approach: Approach; kits: KitId[];
