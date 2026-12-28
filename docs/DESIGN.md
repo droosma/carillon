@@ -79,6 +79,29 @@ since the last success makes the next check easier. People who go down are carri
 
 Fights last four rounds, six at our own gate: one tactic a round, each person's job opening another one.
 
+## Battles
+
+A fight with Reign wardens on a planet can also be led on a hex grid round the gate: everybody has two actions a turn, cover and sight count, and at no resolve
+the wardens run. It can be settled by "Auto resolve" before it begins or halfway, and it ends in the same outcomes as a quick fight, so spoils, story and
+reports go on unchanged. **It is offered only with `?battle` in the address of the page** until the owner has tried it. All rules are in `docs/BATTLES.md`, all
+numbers in `BAL.battle`.
+
+It is three commands of `run()`: `lead`, `battle` (one `BattleAct`) and `auto`. The state is `Clash.battle`. `playBattle` returns what happened as a list of
+`BattleEvent`, and the picture only shows that list.
+
+| where | what |
+|---|---|
+| `src/core/battle/battle.ts` | the start, the turns, the commands and the end |
+| `field.ts`, `sight.ts` in `src/core/battle` | the 91 hexagons, the scatter of cover, ways; who sees whom, cover |
+| `shots.ts`, `ready.ts`, `gate.ts`, `loud.ts`, `words.ts` in `src/core/battle` | shooting and resolve; watch and cover; the call blade, carrying and leaving; charge and pulse; envoy and medic |
+| `foes.ts`, `player.ts` in `src/core/battle` | how the wardens think; a sensible player for our side, for the balance |
+| `src/core/battle/auto.ts` | Auto resolve |
+| `src/view/arena.ts` | the ground: which model stands on a low or tall hexagon, see `docs/ART.md` |
+| `grid.ts`, `sides.ts`, `squad.ts`, `battle-view.ts` in `src/view` | marks on the grid, marks under feet, the people, the camera. `toBattle` in `theatre.ts` puts them together |
+| `before.tsx`, `battle.tsx`, `battle-aim.tsx` in `src/ui` | the choice before a fight, the buttons and keys, the odds |
+| `battle-stage.ts`, `trial.ts` in `src/ui` | shows the events one after the other; "Try a battle" |
+| `tools/battles.ts`, `tools/measure.ts` | many battles by the computer, beside the same as quick fights |
+
 ## Symbols
 
 `src/core/symbols.ts`, drawn in `src/view/signs.ts`. A gate is a fixed point in space and time. Its address is written with an alphabet of **28 symbols**:
@@ -186,6 +209,8 @@ wasps, a stormgrazer, power leeches and door sentries. Custodians and hull crabs
 - A setback takes 1 and a failure takes 2, with every tactic but one. Hold the perimeter keeps it safe.
 - It breaks outright when the team is driven back or nobody can stand, Hold the perimeter or not.
 
+A battle that is led on the ground has its own rules for the blade, and `battle.blade` in place of `hits`: see "Battles".
+
 No blade is at stake in a fight that belongs to an episode of the story, in a raid, at a gate that one of us looks after, or where the blade is already
 broken. A broken blade is whole again after `mend` (3) weeks: a Custodian puts it right. A team can still be sent to a gate with a broken blade, and the
 planner says so before it goes. The list of planets and the tag of the system on the star map show the broken blade too.
@@ -268,9 +293,11 @@ when the team is home, and quiet stretches can be skipped. With everything the c
 | `npm run dev` | play it here |
 | `npm test` | the rules, and thirty whole campaigns by bots |
 | `npm run sim -- 40 all` | the balance, in one table |
+| `node tools/battles.ts 300` | the balance of battles: three hundred for each danger, on the ground and as quick fights |
 | `node tools/check-content.ts [file]` | read the texts with the real rules |
 | `node tools/walk.mjs ...` | the real screens in a browser, step by step, with pictures |
 | `node tools/soak.mjs 45 1` | clicks at random through the real screens while the clock runs, and reports errors and dead ends; `--until=12` stops at a week |
+| `node tools/soak.mjs 60 1 --battle` | the same through one "Try a battle" after the other |
 | `npm run art` | bake the models |
 | `npm run build` | the version that goes online, in `dist/` |
 

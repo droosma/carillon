@@ -31,6 +31,28 @@ that still have power. Never cosy, never rural: no cottages, barns, brick chimne
 
 Everybody on the field has a thin mark under their feet: ours a closed teal ring, a warden a red ring broken into three arcs, their leader the same with one more arc inside. The shape says it as well as the colour. It is softer than the marks of the grid (`src/view/sides.ts`).
 
+## The ground of a battle
+
+The rules say which of the 91 hexagons are open, low or tall (`src/core/battle/field.ts`). `src/view/arena.ts` turns a planet into that ground: it takes away what
+grows on the field and what hangs low over it, and puts one model in the middle of every low and tall hexagon. The gate and the call blade fill their own.
+
+| | what it means | height above the ground | width | meadow | lantern |
+|---|---|---|---|---|---|
+| low | half cover, up to the waist | 0.05 to 0.07 | 0.1 to 0.13 | `rock_1`, `rock_2`, `rock_3`, `meadow_crag_2` | `lantern_stone_1`, `lantern_stone_2` |
+| tall | full cover, nothing is seen through it | 0.15 to 0.24 | at most 0.14 | `meadow_snag_1`, `meadow_tier_2` | `lantern_spire_2`, `lantern_husk_2` |
+
+One hexagon is `WIDE` (0.12) from side to side. A model may stick out at most 0.02 over its edge.
+
+**Another kind of planet.** Only meadow and lantern have their own cover; every other planet gets that of the meadow.
+
+1. In `src/view/arena.ts`, add the kind to `Kind` and give it `low` and `tall` in `COVER`. Each entry is the model, the size that brings it to the height above, and, if
+   needed, how far it is raised off the ground.
+2. In the same file, change the line that picks `kind` from the name of the tile: today it knows `lantern`, and takes everything else for meadow.
+3. Add the biome to `describe.each` in `test/arena.test.ts` and run `npx vitest run test/arena.test.ts`. It checks the sizes, that there is room on every open
+   hexagon, and that neighbours are at nearly the same height on the tiles of that biome.
+
+Models that glow bring their lights with them, from the recipe of the biome.
+
 ## The call blade
 
 One blade of the wheel on its own, set upright on its tail in broken rock beside the gate, leaning towards it. **Never a panel with symbols**, a console or

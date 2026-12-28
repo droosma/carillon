@@ -1,6 +1,7 @@
-# Battles on a hex grid (plan; the first one is being built)
+# Battles on a hex grid
 
-*The user on 2026-12-24: "yes I want xcom-style battles on a hex grid too, add that to the plan". What follows is a proposal; they have not seen the details.*
+*The user on 2026-12-24: "yes I want xcom-style battles on a hex grid too, add that to the plan". The first battle is built. It is offered only with `?battle` until the owner
+has tried it: see "Where the player finds it". Where the code is: "Battles" in `docs/DESIGN.md`. The numbers live in `BAL.battle`. If this file and the code disagree, the code is right.*
 
 The genre is squad tactics in turns. The rules, enemies, maps, names and screens are our own, as everywhere in Carillon: nothing is taken from an existing game.
 
@@ -9,51 +10,38 @@ The genre is squad tactics in turns. The rules, enemies, maps, names and screens
 Three or four people you know by name, a place you can see, and one bad choice between a good shot and a safe spot. Five to eight minutes, not half an hour.
 Three things make it ours:
 
-- **They break, they do not have to die.** Enemies have *resolve*, as now. Fire, a flank, a fallen leader or a good word costs them resolve; at zero they run or give up.
-  Wardens are frightened people, and Custodians can be given something to mend.
-- **Noise counts.** Loud weapons and charges raise Echo. A quiet fight is slower and safer for the base.
+- **They break, they do not have to die.** Enemies have *resolve*. At zero they run.
+- **Noise counts.** A charge and a pulse raise Echo.
 - **The gate is on the map.** It is the way out: whoever reaches it is safe, and carrying a wounded friend there is a real decision.
 
-## Rules
+## What differs from the plan
 
-- **Map:** about 90 to 130 small hexagons round the place where the team stands, on the landscape that is already there. Rocks, wrecks and walls give half or full cover
-  towards the sides they stand on; height helps; what you cannot see you cannot hit.
-- **A turn:** everybody has two actions: move, shoot, take cover, cover a direction (shoot at the first who moves there), help somebody up, use a kit, talk, carry. Then they move.
-- **The call blade** stands on the map near the gate, where the enemy goes for it, and has to be held. An enemy who holds it can call more of its own. Today's
-  numbers are the start (`BAL.blade`, "The call blade" in `docs/DESIGN.md`): it takes 2, a broken one is whole again after 3 weeks, and until then the gate is
-  no way out by itself.
-- **Odds** come from the check system that exists (skills, perks, kits, research, wounds, strain), with cover, distance, height and flank added, and are shown line by line as now.
-- **What each role adds:** the present tactics become abilities: hold, flank, charge, resonance pulse, patch up, parley, fall back.
-- **Goals differ:** hold for some rounds, get through, get somebody out, silence a machine, reach the gate. Not always "beat everybody".
-- **Wounds, strain and death** stay as they are. The clock stands still. A battle can be saved halfway.
-- **Attacks on the base** use the gate chamber and the rooms next to it; blast doors, pulse cannon and purge system become things on the map.
+The plan of 2026-12-24 was larger. This is where the game is not what it said.
 
-## How it fits in the code
-
-- New `src/core/battle.ts`: plain state, commands, no drawing. It ends in the same outcomes as `Clash` (`won`, `talked`, `fled`, `driven`, `lost`), so spoils, story scenes and
-  reports go on working unchanged. **Decided by the user (2026-12-24): there is an "Auto resolve".** Before every battle the player chooses: lead it on the grid, or auto resolve.
-- 12 kinds of enemies, each with a way of behaving. The computer plays both sides in `tools/sim.ts`, for balance.
-- Picture: `landing.ts`, `company.ts`, `deeds.ts` and `siege` already have the ground, the people, the enemies and their movements. New: a grid, cover that matches the
-  scenery exactly, aiming, a camera that follows. The path-finder must be repaired first: it has a ticket in the issues.
-
-## Order of work
-
-1. Rules with tests, and battles played by the computer on plain maps.
-2. **One battle on one planet, playable in the browser. The user tries it here, before anything else is made.**
-3. All kinds of planets and enemies, then attacks on the base, then Antiphon if it exists by then.
-4. A first battle that explains itself, sound, balance (the team wins about nine fights in ten today), phone and keyboard.
+| the plan | what is built |
+|---|---|
+| About 90 to 130 hexagons round the place where the team stands | 91 hexagons round the gate |
+| Height helps | No height |
+| Cover a direction | Keep watch: all round, at whoever is seen |
+| Help somebody up, use a kit | Surgery for somebody on their feet, and carrying whoever is down. The kits of the trip only count in the odds |
+| Hold, flank, charge, resonance pulse, patch up, parley, fall back | One for each role, see "What the roles add". Recon slips through instead of flanking. To fall back is to leave through the gate |
+| Resolve also falls by fire and a flank; Custodians can be given something to mend | See "Resolve". Only wardens can be fought |
+| An enemy who holds the call blade can call more of its own | Nobody is called: the blade breaks |
+| Goals differ: hold, get through, get somebody out, silence a machine, reach the gate | One battle: break their resolve, or get away |
+| 12 kinds of enemies, each with a way of behaving | Reign wardens |
+| `tools/sim.ts` plays the battles for the balance | `tools/battles.ts` does |
 
 ## Decided
 
 - **Lead every fight, or choose each time?** Choose each time, with "Auto resolve" (the owner, 2026-12-24).
-- **Auto resolve is one click and the result**, worked out by today's quick fight, about as good as sensible play, with the odds shown beforehand. It can also be used halfway.
-- **A lost battle hits as hard as a lost fight today**, no harder.
+- **Auto resolve is one click and the result**, worked out by the quick fight, about as good as sensible play, with the chance shown beforehand. It can also be used halfway.
+- **A lost battle hits as hard as a lost fight**, no harder.
 
 The last two were proposals in ticket 13. The owner was asked, and said "don't stop and wait for me you continue" (2026-12-27). They can still change them.
 
 # The first battle, in full
 
-One battle, against Reign wardens, on a planet, near the gate. This is what the code follows. Where it differs from the plan above, this counts: it is smaller on purpose.
+One battle, against Reign wardens, on a planet, near the gate. It can be led when a fight with them begins. It is kept in the fight (`Clash.battle`), so it is saved halfway, and the clock stands still.
 The numbers were set on 2026-12-28 with `node tools/battles.ts 300`, the computer on both sides, for each of the four dangers: 93 in 100 or more won (talked included), six or
 seven turns in the middle, we hit with 44 to 53 in 100 of our shots, their hits 2.2 to 3.5 a battle of which the suit takes 1.4 to 2.1, 0.8 to 1.2 wounds (the quick fight:
 0.1 to 0.2), the call blade broken in 10 to 35 of 100. They live in `BAL.battle` and are there to be changed.
@@ -238,8 +226,8 @@ When more people lie there than those who stand can carry, nobody can go, becaus
 
 ## Where the player finds it
 
-Only with the word `battle` in the address of the page (`?battle`) until the owner has tried it. With it: "Lead it yourself" or "Auto resolve" before a fight with wardens on a planet, and "Try a battle" on the first
-screen, which starts one at once.
+Only with the word `battle` in the address of the page (`?battle`) until the owner has tried it. With it: "Lead it yourself", "Auto resolve" or "Tactic by tactic" (the quick fight, round by round) before a fight with wardens
+on a planet, and "Try a battle" on the first screen, which starts one at once.
 
 **Try a battle:** open the game with `?battle` in the address and choose "Try a battle" on the first screen (key `b`), then "Lead it yourself" or "Auto resolve". `trialGame` in
 `src/ui/trial.ts` makes the game with the rules: ten weeks in the base, then a team of four lands on a meadow planet (every third time on a lantern planet) of a danger 3 world, against wardens. The second and the fourth of the team
@@ -249,4 +237,8 @@ the report there is "Another one" and "To the first screen". Nothing of it is sa
 
 ## Left for later
 
-Height, hiding, other enemies, other goals, reinforcements through the gate, attacks on the base, a first battle that explains itself, sound of its own, kits that are used on the field, covering one direction only.
+- All kinds of planets. A fight on a planet that is neither meadow nor lantern can be led today, and its cover is that of the meadow: see "The ground of a battle" in `docs/ART.md`.
+- Other enemies, each with a way of behaving: Custodians who can be given something to mend.
+- Other goals, height, hiding, reinforcements through the gate, covering one direction only, kits that are used on the field.
+- Attacks on the base, in the gate chamber and the rooms next to it, with the blast doors, the pulse cannon and the purge system on the map. Then Antiphon, if it exists by then.
+- A first battle that explains itself, and sound of its own.
