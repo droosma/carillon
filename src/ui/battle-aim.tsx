@@ -152,6 +152,8 @@ export function hides(box: Box, keep: Keep): number {
   return of(keep.target) * 1e6 + of([keep.shooter]) * 4 + under(keep.line, box) * 100 + of(keep.others);
 }
 
+const hidesShot = (box: Box, keep: Keep): boolean => shared(box, keep.shooter) > 0 || under(keep.line, box) > 0;
+
 /** Where somebody stands on the screen, from their feet to their head. */
 export function figure(feet: Point, head: Point): Box {
   const half = Math.max(8, (feet.y - head.y) * 0.35);
@@ -183,14 +185,14 @@ function places(at: Point, size: Size, room: Box, keep: Keep): (Point | null)[] 
 
 /**
  * Where a panel goes that is about a point, always within the room. About two people: the first place that hides nothing of them, else the one that
- * hides the least; `was` is the place it has, which it keeps unless it hides something and another place would not. Else: right of the point, else left
- * of it, else above or below.
+ * hides the least; `was` is the place it has, which it keeps unless it hides something and another place would not, or it hides the shooter or the line
+ * and another place hides less than half as much. Else: right of the point, else left of it, else above or below.
  */
 export function beside(at: Point, size: Size, room: Box, keep?: Keep | null, was?: number): Point & { side?: number } {
   if (keep) {
     const found = places(at, size, room, keep).flatMap((p, side) => (p ? [{ ...p, side, cost: hides(boxAt(p, size), keep) }] : []));
     const best = found.reduce((a, b) => (b.cost < a.cost ? b : a)), had = found.find(p => p.side === was);
-    const stays = had && (had.cost === 0 || (best.cost > 0 && had.cost < 1e6));
+    const stays = had && (had.cost === 0 || (best.cost > 0 && had.cost < 1e6 && !(hidesShot(boxAt(had, size), keep) && best.cost < had.cost / 2)));
     const { x, y, side } = stays ? had : best;
     return { x, y, side };
   }
@@ -208,7 +210,7 @@ export function clearOf(at: Point, size: Size, room: Box, taken: Box, keep?: Kee
   const found = [want, { x: at.x - GAP - size.w, y: want.y }, { x: taken.right + APART, y: want.y }, { x: taken.left - APART - size.w, y: want.y },
     { x: want.x, y: taken.bottom + APART }, { x: want.x, y: taken.top - APART - size.h }].filter(free);
   if (!keep) return found[0] ?? null;
-  const rated = found.map(p => ({ p, cost: hides(boxAt(p, size), keep) })).filter(r => r.cost < 1e6).sort((a, b) => a.cost - b.cost);
+  const rated = found.map(p => ({ p, box: boxAt(p, size) })).filter(r => !hidesShot(r.box, keep)).map(r => ({ p: r.p, cost: hides(r.box, keep) })).filter(r => r.cost < 1e6).sort((a, b) => a.cost - b.cost);
   return rated[0]?.p ?? null;
 }
 

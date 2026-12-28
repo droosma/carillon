@@ -336,11 +336,71 @@ describe('what has to be seen', () => {
     expect(under([{ x: 0, y: 20 }, { x: 40, y: 20 }], box)).toBe(0);
     expect(under([{ x: 15, y: 5 }, { x: 15, y: 30 }], box)).toBeCloseTo(5);
   });
-  it('moves a panel off the shooter who stands left of the one aimed at', () => {
+  it('moves a panel off the shooter who stands right of the one aimed at', () => {
     const shooter = figure({ x: 700, y: 330 }, { x: 700, y: 290 }), target = figure({ x: 400, y: 330 }, { x: 400, y: 290 });
     const keep: Keep = { shooter, target: [target], line: [{ x: 700, y: 310 }, { x: 400, y: 310 }], others: [] };
     const room = { left: 6, top: 96, right: 1274, bottom: 570 }, size = { w: 260, h: 240 }, to = beside({ x: 400, y: 330 }, size, room, keep);
     expect(to.x).toBe(400 - 34 - 260);
+  });
+
+  const room = { left: 6, top: 96, right: 1274, bottom: 570 }, size = { w: 260, h: 240 }, at = { x: 400, y: 330 };
+  const aimed = (shooterAt: number, others: Box[] = []): Keep => {
+    const shooter = figure({ x: shooterAt, y: 330 }, { x: shooterAt, y: 290 }), target = figure(at, { x: 400, y: 290 });
+    return { shooter, target: [target], line: [{ x: shooterAt, y: 310 }, { x: 400, y: 310 }], others };
+  };
+  const boxed = (p: { x: number; y: number }): Box => ({ left: p.x, top: p.y, right: p.x + size.w, bottom: p.y + size.h });
+
+  it('leaves the chances above other wardens free when there is a free place', () => {
+    const open = beside(at, size, room, aimed(150));
+    const tags = [0, 1, 2].map(i => ({ left: 450 + i * 60, top: 200, right: 492 + i * 60, bottom: 222 }));
+    const to = beside(at, size, room, aimed(150, tags));
+    expect(tags.some(t => shared(boxed(open), t) > 0)).toBe(true);
+    for (const t of tags) expect(shared(boxed(to), t)).toBe(0);
+    expect(hides(boxed(to), aimed(150, tags))).toBe(0);
+  });
+
+  it('leaves its place when that hides the shooter and another hides only a little of other chances', () => {
+    const strip = [{ left: room.left, top: 333, right: room.right, bottom: 335 }];
+    const had = beside(at, size, room, aimed(150, strip));
+    expect(had.side).toBe(0);
+    const keep = aimed(500, strip), now = beside(at, size, room, keep, had.side);
+    expect(now.side).not.toBe(had.side);
+    expect(shared(boxed(now), keep.shooter)).toBe(0);
+    expect(under(keep.line, boxed(now))).toBe(0);
+  });
+
+  it('keeps its place when only other chances are under it and every place hides some', () => {
+    const strip = [{ left: room.left, top: 333, right: room.right, bottom: 335 }];
+    expect(beside(at, size, room, aimed(700, strip), 1).side).toBe(1);
+  });
+
+  const small = { w: 200, h: 120 }, corner = { left: 1000, top: 96, right: 1260, bottom: 336 };
+  const second = (p: { x: number; y: number }): Box => ({ left: p.x, top: p.y, right: p.x + small.w, bottom: p.y + small.h });
+
+  it('puts a second panel where the shooter and the line stay free', () => {
+    const keep = aimed(500), plain = clearOf(at, small, room, corner)!, to = clearOf(at, small, room, corner, keep)!;
+    expect(shared(second(plain), keep.shooter)).toBeGreaterThan(0);
+    expect(shared(second(to), keep.shooter)).toBe(0);
+    expect(under(keep.line, second(to))).toBe(0);
+    expect(shared(second(to), corner)).toBe(0);
+  });
+
+  it('leaves the second panel out when every free place hides the shooter or the line', () => {
+    expect(clearOf(at, small, room, corner, { ...aimed(500), shooter: { ...room } })).toBeNull();
+    const across: [{ x: number; y: number }, { x: number; y: number }][] = [[{ x: room.left, y: room.top }, { x: room.right, y: room.bottom }]];
+    const tall = { w: 260, h: 460 }, left = { left: 6, top: 96, right: 266, bottom: 556 };
+    expect(clearOf(at, tall, room, left)).not.toBeNull();
+    expect(clearOf(at, tall, room, left, { ...aimed(500), line: across[0] })).toBeNull();
+  });
+});
+
+describe('chances above wardens who stand behind one another', () => {
+  it('lifts a farther one at most two heights, and leaves at least half of each to read', () => {
+    const tags = [100, 96, 92, 88].map((y, i) => ({ x: 200, y, w: 42, h: 22, picked: i === 0 }));
+    const lifts = stack(tags), boxes = tags.map((t, i) => ({ left: 179, right: 221, top: t.y - 22 - lifts[i], bottom: t.y - lifts[i] }));
+    expect(lifts[0]).toBe(0);
+    lifts.forEach(up => expect(up).toBeLessThanOrEqual(44));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => expect(shared(a, b)).toBeLessThanOrEqual((42 * 22) / 2)));
   });
 });
 
