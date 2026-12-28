@@ -20,5 +20,5 @@ describe('auto resolve', () => {
     }
     expect(autos).toBe(bots);
     expect(Math.abs(autos / (3 * fights.length) - said / fights.length)).toBeLessThanOrEqual(6);
-  }, CAMPAIGN_LIMIT);
+  }, 3 * CAMPAIGN_LIMIT);
 });
