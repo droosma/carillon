@@ -105,7 +105,7 @@ describe('the keys of a battle', () => {
   });
   it('names Enter wherever a second click confirms', () => {
     const hint = () => text(screen().find(n => n.props.class === 'battle-hint'));
-    const { b, us, them } = led(['envoy', 'medic', 'engineer']); them[0].at = free(b, us[0].at);
+    const { s, b, us, them } = led(['envoy', 'medic', 'engineer']); them[0].at = free(b, us[0].at); us[2].at = free(b, us[1].at); s.crew.find(c => c.id === us[2].id)!.hp--;
     key('r'); expect(hint()).toContain('press Enter');
     key('2'); key('r'); expect(hint()).toContain('press Enter');
     key('3'); key('r'); expect(hint()).toContain('press Enter');
