@@ -158,6 +158,17 @@ describe('the camera of a battle', () => {
     expect([t.close.goal.pitch, t.close.goal.dist]).toEqual([1.2, 0.5]);
   });
 
+  it('gives the wheel to the screen first, but never a pinch on a pad', () => {
+    const { t, arrive, hand } = theatre(), at = { clientX: 600, clientY: 300 }, used = vi.fn(() => true);
+    t.toBattle(ground('meadow', 7)); arrive(); t.onWheel = used;
+    const from = still(t);
+    hand('wheel', at, { deltaY: -60 });
+    expect([used.mock.calls.length, t.close.goal.dist]).toEqual([1, from.dist]);
+    hand('wheel', at, { deltaY: -60, ctrlKey: true });
+    expect(used).toHaveBeenCalledTimes(1);
+    expect(t.close.goal.dist).toBeLessThan(from.dist);
+  });
+
   it('follows only what is near the edge, a little, and never while somebody drags', () => {
     for (const [width, height] of [[1280, 720], [390, 844]]) {
       const free = frameOf(width, height), middle = (free.high + free.low) / 2;

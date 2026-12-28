@@ -68,7 +68,8 @@ export function nextTarget(s: GameState, way: 1 | -1): void {
 
 export function wheel(s: GameState, way: 1 | -1): boolean {
   if (ui.battle.doing !== 'shoot') return false;
-  if (performance.now() - turned >= WHEEL) { turned = performance.now(); nextTarget(s, way); }
+  const now = performance.now(), rested = now - turned >= WHEEL;
+  turned = now; if (rested) nextTarget(s, way);
   return true;
 }
 

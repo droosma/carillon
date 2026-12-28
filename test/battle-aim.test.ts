@@ -11,7 +11,7 @@ import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import { byId } from '../src/core/people.ts';
 import type { Battle, Fighter, GameState } from '../src/core/types.ts';
-import { beside, dangerAt, name } from '../src/ui/battle-aim.tsx';
+import { beside, clearOf, dangerAt, name } from '../src/ui/battle-aim.tsx';
 import { BattleScreen, onHex, wheel } from '../src/ui/battle.tsx';
 import { begin, game, ui } from '../src/ui/session.ts';
 import { Grid } from '../src/view/grid.ts';
@@ -91,6 +91,16 @@ describe('aiming at somebody', () => {
     expect(us[0].actions).toBe(2);
   });
 
+  it('takes one step for one movement of the hand, however long it goes on', () => {
+    const { s, b, us } = led(); clear(b);
+    const open = targets(s, us[0].id); onHex(s, b.who.find(q => q.id === open[0].at)!.at, 'click');
+    let now = 1e7; const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    for (let i = 0; i < 60; i++, now += 16) wheel(s, 1);
+    expect(ui.battle.at).toBe(open[1].at);
+    now += 200; wheel(s, 1); expect(ui.battle.at).toBe(open[2 % open.length].at);
+    clock.mockRestore();
+  });
+
   it('leaves the wheel to the camera when nobody is aimed at', () => {
     const { s } = led(); expect(wheel(s, 1)).toBe(false);
   });
@@ -102,6 +112,8 @@ describe('aiming at somebody', () => {
     const word = check(e.s, 'talk', e.us[0].id); if ('why' in word) throw new Error(word.why);
     expect(sum(panel('word')!).at(-1)).toEqual(['Chance', `${word.chance}%`]);
     expect(sum(panel('word')!).slice(0, -1)).toEqual(word.parts.map(p => [p.label, signedAs(p.v)]));
+
+    expect(text(panel('word'))).toContain('At a price −1 and a StrainGone wrong: a Strain');
 
     const m = led(['medic', 'engineer', 'vanguard']), [medic, friend] = m.us; clear(m.b);
     friend.at = next(medic.at).find(i => i >= 0)!; byId(m.s, friend.id)!.hp = 1;
@@ -132,6 +144,19 @@ describe('pointing at a hexagon', () => {
       expect(b.who.length).toBeGreaterThan(3);
     }
     expect(hit).toBeGreaterThan(0);
+  });
+
+  it('says which cover there is against each warden, and what stands beside it', () => {
+    const { s, b, us, them } = led(), p = us[0], hex = hexAt(0, 0), [half, full, open] = them; clear(b);
+    them.slice(3).forEach(t => { t.out = 'ran'; });
+    us.slice(1).forEach((q, i) => { q.at = hexAt(-2 + i, 4); });
+    p.at = hexAt(0, 1); half.at = hexAt(3, 0); full.at = hexAt(-4, 2); open.at = hexAt(1, -2);
+    b.field.kind[hexAt(1, 0)] = 1; b.field.kind[hexAt(-1, 0)] = 2;
+    onHex(s, hex, 'hover');
+    const stand = panel('stand')!, lines = all(stand).filter(n => n.props.class === 'aim-line').map(text);
+    const line = (t: Fighter, said: string): string => `${name(s, t)}, ${said}${theirChance(s, t.at, p.id, hex).chance}%`;
+    expect(lines.sort()).toEqual([line(half, 'half cover'), line(full, 'full cover'), line(open, 'in the open')].sort());
+    expect(text(stand)).toContain('Beside it: 1 tall and 1 low cover');
   });
 
   it('says nothing about a hexagon that is out of reach', () => {
@@ -176,6 +201,22 @@ describe('where a panel goes', () => {
     const phone = { left: 6, top: 196, right: 384, bottom: 628 };
     expect(beside({ x: 195, y: 560 }, { w: 216, h: 200 }, phone)).toEqual({ x: 87, y: 326 });
     expect(beside({ x: 195, y: 250 }, { w: 216, h: 200 }, phone)).toEqual({ x: 87, y: 284 });
+  });
+});
+
+describe('two panels at once', () => {
+  const room = { left: 6, top: 96, right: 1274, bottom: 570 }, size = { w: 260, h: 240 };
+  const covers = (p: { x: number; y: number }, b: { left: number; top: number; right: number; bottom: number }): boolean => p.x < b.right && p.x + size.w > b.left && p.y < b.bottom && p.y + size.h > b.top;
+  it('keeps the second clear of the first', () => {
+    const shot = { left: 534, top: 180, right: 794, bottom: 420 };
+    for (const at of [{ x: 500, y: 300 }, { x: 520, y: 200 }, { x: 800, y: 330 }, { x: 640, y: 500 }]) {
+      const to = clearOf(at, size, room, shot)!;
+      expect(covers(to, shot), `${at.x}, ${at.y}`).toBe(false);
+      expect(to.x >= room.left && to.x + size.w <= room.right && to.y >= room.top && to.y + size.h <= room.bottom).toBe(true);
+    }
+  });
+  it('leaves the second out when there is no room for both', () => {
+    expect(clearOf({ x: 195, y: 400 }, size, { left: 6, top: 196, right: 384, bottom: 628 }, { left: 60, top: 300, right: 320, bottom: 540 })).toBeNull();
   });
 });
 

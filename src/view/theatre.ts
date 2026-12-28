@@ -194,7 +194,7 @@ export class Theatre {
       if (moved < 4) return; this.dragging = true; if ((this.place === 'world' && !this.wide && !this.fighting) || e.shiftKey || e.buttons === 2 || e.buttons === 4) rig().turn(dx, dy); else rig().pan(dx, dy);
     });
     const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup') { if (this.fighting) this.onHex(this.hexAt(e), e.pointerType === 'mouse' ? 'click' : 'touch'); else if (this.place !== 'world' || this.wide) this.onPick(this.at(e), 'click'); } if (!down.size) { pinch = 0; this.dragging = false; } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size && this.fighting) this.point(-1); if (!down.size && this.hover) { this.hover = null; this.mark(); this.onPick(null, 'hover'); } });
-    c.addEventListener('dblclick', e => { if (this.place === 'map') this.onPick(this.at(e), 'open'); }); c.addEventListener('wheel', e => { e.preventDefault(); if (this.fighting && e.deltaY && this.onWheel(e.deltaY > 0 ? 1 : -1)) return; this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0016)); }, { passive: false });
+    c.addEventListener('dblclick', e => { if (this.place === 'map') this.onPick(this.at(e), 'open'); }); c.addEventListener('wheel', e => { e.preventDefault(); if (this.fighting && !e.ctrlKey && e.deltaY && this.onWheel(e.deltaY > 0 ? 1 : -1)) return; this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0016)); }, { passive: false });
   }
 
   /** Closer or further away; past the end of the range it leads to the next picture. */

@@ -7,7 +7,7 @@ import { next as around } from '../core/battle/field.ts';
 import { blast } from '../core/battle/loud.ts';
 import { aim, targets, theirChance, toll, type Aim } from '../core/battle/shots.ts';
 import { cover } from '../core/battle/sight.ts';
-import { check, HEALS, TALK } from '../core/battle/words.ts';
+import { check, HEALS, NERVES, TALK } from '../core/battle/words.ts';
 import { byId } from '../core/people.ts';
 import { list } from '../core/text.ts';
 import type { Fighter, GameState } from '../core/types.ts';
@@ -23,6 +23,7 @@ export function name(s: GameState, q: Fighter): string {
 
 const COVER = ['in the open', 'half cover', 'full cover'] as const;
 const or = (a: number, b: number): string => (a === b ? `${a}` : `${a}, or ${b}`);
+const strained = (n: number): string => (n === 1 ? 'a Strain' : `${n} Strain`);
 /** How high above the ground a chance hangs, over the head of whoever it is about. */
 const OVERHEAD = 0.14;
 
@@ -80,7 +81,7 @@ function Word({ s, p, t }: { s: GameState; p: Fighter; t: Fighter }) {
   const o = check(s, 'talk', p.id); if ('why' in o) return null;
   const left = s.field!.clash!.battle!.resolve, falls = (n: number): number => Math.min(n, left);
   return <Panel hex={t.at} kind="word" label={`A word with ${name(s, t)}`}>
-    <header><strong>{o.chance}%</strong><span><b>{name(s, t)}</b>Resolve −{or(falls(TALK.success), falls(TALK.triumph))}<br />At a price −{falls(TALK.setback)} and a Strain</span></header>
+    <header><strong>{o.chance}%</strong><span><b>{name(s, t)}</b>Resolve −{or(falls(TALK.success), falls(TALK.triumph))}<br />At a price −{falls(TALK.setback)} and {strained(NERVES.setback)}<br />Gone wrong: {strained(NERVES.failure)}</span></header>
     <OddsSum odds={o} />
   </Panel>;
 }
@@ -117,14 +118,25 @@ function Stand({ s, p, hex }: { s: GameState; p: Fighter; hex: number }) {
 }
 
 export interface Box { left: number; top: number; right: number; bottom: number }
+/** Between a panel and its point, and between one panel and another. */
+const GAP = 34, APART = 6;
 /** Where a panel goes that is about a point: right of it, else left of it, else above or below, and always within the room. */
 export function beside(at: { x: number; y: number }, size: { w: number; h: number }, room: Box): { x: number; y: number } {
-  const GAP = 34, within = (v: number, low: number, high: number): number => Math.max(low, Math.min(high, v));
+  const within = (v: number, low: number, high: number): number => Math.max(low, Math.min(high, v));
   const right = at.x + GAP, left = at.x - GAP - size.w, middle = within(at.y - size.h / 2, room.top, room.bottom - size.h);
   if (right + size.w <= room.right) return { x: right, y: middle };
   if (left >= room.left) return { x: left, y: middle };
   const above = at.y - GAP - size.h, y = above >= room.top || at.y > (room.top + room.bottom) / 2 ? above : at.y + GAP;
   return { x: within(at.x - size.w / 2, room.left, room.right - size.w), y: within(y, room.top, room.bottom - size.h) };
+}
+
+/** Where a second panel goes so that it leaves the first one free: beside its point, else beside the first. Null when there is no room for both. */
+export function clearOf(at: { x: number; y: number }, size: { w: number; h: number }, room: Box, taken: Box): { x: number; y: number } | null {
+  const want = beside(at, size, room);
+  const free = ({ x, y }: { x: number; y: number }): boolean => x >= room.left && x + size.w <= room.right && y >= room.top && y + size.h <= room.bottom
+    && (x + size.w <= taken.left || x >= taken.right || y + size.h <= taken.top || y >= taken.bottom);
+  return [want, { x: at.x - GAP - size.w, y: want.y }, { x: taken.right + APART, y: want.y }, { x: taken.left - APART - size.w, y: want.y },
+    { x: want.x, y: taken.bottom + APART }, { x: want.x, y: taken.top - APART - size.h }].find(free) ?? null;
 }
 
 /** Keep everything beside its hexagon while the camera moves. */
@@ -133,10 +145,13 @@ function follow(layer: HTMLElement): () => void {
   const step = (): void => {
     frame = requestAnimationFrame(step);
     const width = innerWidth, height = innerHeight, bars = BARS[layoutOf(width, height)], room: Box = { left: 6, top: bars.top, right: width - 6, bottom: height - bars.bottom };
+    let taken: Box | undefined;
     for (const el of layer.querySelectorAll<HTMLElement>('[data-hex]')) {
       const tag = el.classList.contains('aim-tag'), at = theatre?.screenOf(Number(el.dataset.hex), tag ? OVERHEAD : 0);
       el.classList.toggle('on', !!at); if (!at) continue;
-      const size = { w: el.offsetWidth, h: el.offsetHeight }, to = tag ? { x: at.x - size.w / 2, y: at.y - size.h } : beside(at, size, room);
+      const size = { w: el.offsetWidth, h: el.offsetHeight }, to = tag ? { x: at.x - size.w / 2, y: at.y - size.h } : taken ? clearOf(at, size, room, taken) : beside(at, size, room);
+      if (!to) { el.classList.remove('on'); continue; }
+      if (!tag) taken = { left: to.x, top: to.y, right: to.x + size.w, bottom: to.y + size.h };
       el.style.transform = `translate(${Math.round(to.x)}px,${Math.round(to.y)}px)`;
     }
   };
