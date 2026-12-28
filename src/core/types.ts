@@ -370,6 +370,7 @@ export interface Fighter {
   /** A crew id, or 'foe1', 'foe2', ... */ id: string;
   side: 'ours' | 'theirs'; at: number; actions: number;
   /** Theirs only: what they can still take. Ours have their health in Crew. */ hp?: number;
+  /** Ours only: hits the suit still takes before one is a wound. Left out: none. */ suit?: number;
   /** Their leader. */ head?: true;
   /** Has one action less in their next turn. */ pinned?: true;
   /** 20 harder to hit until their next turn. */ ducked?: true;

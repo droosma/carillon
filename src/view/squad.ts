@@ -22,10 +22,15 @@ interface Member {
   carries?: Member; carriedBy?: Member;
   /** Carried, and already off the ground. */
   held?: boolean;
+  /** A step back from a hit on the suit: where to, and the seconds gone. */
+  recoil?: { x: number; z: number; t: number };
 }
 
 const SPARK = '#ffd9a0';
+/** A step back from a hit on the suit: seconds, and how far, in heights of a person. */
+const RECOIL = { long: 0.6, far: 0.22 };
 const DONE = Promise.resolve();
+const UP = new THREE.Vector3(0, 1, 0);
 
 export class Squad implements Cast {
   readonly root = new THREE.Group();
@@ -98,11 +103,11 @@ export class Squad implements Cast {
     });
   }
 
-  shoot(id: string, at: string, hits: boolean, lands: () => void = () => {}): Promise<void> {
+  shoot(id: string, at: string, hits: boolean, lands: () => void = () => {}, suit = false): Promise<void> {
     const m = this.up(id), t = this.members.get(at); if (!m || !t || m.carries) { lands(); return DONE; }
-    if (this.calm) { m.piece.put(m.piece.root.position.clone(), faceTo(m.piece, m.piece.root.position, t.piece.root.position)); this.onNoise(m.side === 'theirs' ? 'theirs' : 'shot'); lands(); return DONE; }
+    if (this.calm) { m.piece.put(m.piece.root.position.clone(), faceTo(m.piece, m.piece.root.position, t.piece.root.position)); this.onNoise(m.side === 'theirs' ? 'theirs' : 'shot'); if (suit) this.onNoise('suit'); lands(); return DONE; }
     return this.deed(m, 1.3, t.piece.root.position, () => {
-      m.piece.act('aim', 0.2); this.later(450, () => { this.deeds.fire(m.piece, t.piece, m.side === 'theirs', hits); this.later(110, lands); });
+      m.piece.act('aim', 0.2); this.later(450, () => { this.deeds.fire(m.piece, t.piece, m.side === 'theirs', hits, suit); this.later(110, () => { if (suit) this.clang([at], m.piece.root.position); lands(); }); });
     });
   }
 
@@ -111,7 +116,7 @@ export class Squad implements Cast {
 
   fall(id: string): Promise<void> {
     const m = this.members.get(id); if (!m || m.piece.down) return DONE;
-    this.halt(m); this.drop(id); m.ducked = m.watching = false; m.piece.act('idle'); m.piece.fall(true);
+    this.halt(m); this.drop(id); m.ducked = m.watching = false; if (m.recoil) this.stagger(m, RECOIL.long); m.piece.act('idle'); m.piece.fall(true);
     if (this.calm) { m.piece.tick(5); this.faceAll(true); return DONE; }
     return this.promise(done => this.later(1200, () => { done(); this.faceAll(false); }));
   }
@@ -196,6 +201,20 @@ export class Squad implements Cast {
 
   flinch(ids: string[]): void { if (!this.calm) for (const id of ids) this.up(id)?.piece.nudge(); }
 
+  /** Their suits take it: sparks on them and a step back from where it came, and the sound of metal. Not the flinch of a wound. */
+  clang(ids: string[], from: THREE.Vector3): void {
+    if (!ids.length) return;
+    this.onNoise('suit');
+    if (this.calm) return;
+    for (const id of ids) {
+      const m = this.up(id); if (!m) continue;
+      const { position, rotation } = m.piece.root, size = m.piece.size, chest = position.clone(); chest.y += size * 0.6;
+      this.effects.flash(chest, SPARK, size * 0.45, 0.25); this.effects.burst(chest, SPARK, 30, size * 0.045);
+      const away = position.clone().sub(from).setY(0).normalize().applyAxisAngle(UP, -rotation.y);
+      m.recoil = { x: away.x * size * RECOIL.far, z: away.z * size * RECOIL.far, t: 0 };
+    }
+  }
+
   /** Nobody talks over the barrel of a gun: weapons down on both ends, one says something, the other answers. */
   talk(id: string, to: string): Promise<void> {
     const m = this.up(id), t = this.members.get(to); if (!m || !t || this.calm) return DONE;
@@ -214,7 +233,7 @@ export class Squad implements Cast {
   tick(dt: number): void {
     const due: (() => void)[] = [];
     this.timers = this.timers.filter(t => (t.in -= dt) > 0 || (due.push(t.f), false));
-    for (const m of this.members.values()) m.piece.tick(dt);
+    for (const m of this.members.values()) { m.piece.tick(dt); this.stagger(m, dt); }
     for (const m of this.members.values()) this.hang(m);
     for (const f of due) f();
     this.ground();
@@ -229,12 +248,21 @@ export class Squad implements Cast {
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------
-  private spot(hex: number): THREE.Vector3 { const { x, z } = this.at[hex]; return new THREE.Vector3(x, this.floor.height(x, z), z); }
+  /** The middle of a hexagon, on the ground. */
+  spot(hex: number): THREE.Vector3 { const { x, z } = this.at[hex]; return new THREE.Vector3(x, this.floor.height(x, z), z); }
   /** Somebody who is on their feet and on the field. */
   private up(id: string): Member | undefined { const m = this.members.get(id); return m && !m.piece.down && !m.leaving ? m : undefined; }
   /** A mark under everybody who is on the field and not over a shoulder. */
   private ground(): void {
     this.sides.show([...this.members.values()].filter(m => !m.leaving && !m.held).map(m => ({ at: m.piece.root.position, kind: m.head ? 'head' : m.side, down: m.piece.down })));
+  }
+  /** The body goes back and comes again; where they stand stays the same. */
+  private stagger(m: Member, dt: number): void {
+    const r = m.recoil; if (!r) return;
+    r.t += dt;
+    const k = r.t >= RECOIL.long ? 0 : Math.sin(Math.PI * Math.sqrt(r.t / RECOIL.long)), body = m.piece.root.children[0].position;
+    body.x = r.x * k; body.z = r.z * k;
+    if (!k) m.recoil = undefined;
   }
   private stance(m: Member): string { return m.ducked ? 'crouch' : m.watching ? 'aim' : 'idle'; }
   private promise(run: (done: () => void) => void): Promise<void> {

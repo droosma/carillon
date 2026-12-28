@@ -112,11 +112,12 @@ export function shoot(s: GameState, who: string, at: string): Played {
   return { ok: true, events: loose(s, p, t, a) };
 }
 
-/** One wound for one of ours, unless armour takes it. Says what it cost in health. */
-export function harm(s: GameState, p: Fighter): number {
+/** A hit on one of ours: the suit takes it, or it is one wound unless armour takes it. Says what it cost in health. */
+export function harm(s: GameState, p: Fighter): { hurt: number; suit?: true } {
+  if (p.suit) { p.suit--; p.pinned = true; return { hurt: 0, suit: true }; }
   const f = s.field!, who = byId(s, p.id)!, had = who.hp;
   wound(s, who, 1, gear({ team: thereOf(s), extra: carried(f.kits, f.approach) }));
-  return had - who.hp;
+  return { hurt: had - who.hp };
 }
 
 /** A warden shoots at one of ours, with a chance out of a hundred. */
@@ -128,7 +129,7 @@ export function theirShot(s: GameState, p: Fighter, at: Fighter, chance: number,
     at.shaken = true; strain(who, 1);
     return [{ ...shot, band: 'setback', hurt: 0, near: true }];
   }
-  const events: BattleEvent[] = [{ ...shot, band: 'success', hurt: harm(s, at) }];
+  const events: BattleEvent[] = [{ ...shot, band: 'success', ...harm(s, at) }];
   if (who.hp > 0) return events;
   events.push(...fall(b, at));
   if (!standing(b).length) { c.over = 'lost'; events.push({ e: 'over', how: c.over }); }

@@ -92,7 +92,7 @@ describe('what happened', () => {
     const at = (what: string) => calls(what)[0].at - start;
     expect(told().slice(0, 10)).toEqual(['follow', 'sound.step', 'battle.squad.walk', 'follow', 'battle.squad.shoot', 'follow', 'battle.squad.fall', 'battle.squad.duck', 'battle.squad.watch', 'battle.squad.duck']);
     expect(last('battle.squad.walk')).toEqual([a.id, [a.at, a.at + 1, a.at + 2], 0.32]);
-    expect(last('battle.squad.shoot')).toEqual([a.id, foe.id, true, expect.any(Function)]);
+    expect(last('battle.squad.shoot')).toEqual([a.id, foe.id, true, expect.any(Function), false]);
     expect([at('battle.squad.walk'), at('battle.squad.shoot'), at('battle.squad.fall')]).toEqual([0, 320, 1020]);
     expect(at('battle.squad.duck')).toBe(1920);
     expect(calls('battle.squad.place')).toEqual([]);
@@ -340,7 +340,7 @@ describe('leaving, carrying, talking and the blade', () => {
     ['surgery', (a, c) => ({ e: 'patch', who: a, whom: c, band: 'success' }), 'battle.squad.treat', (a, c) => [a, c], 2000],
     ['a blow at the blade', (_, __, f) => ({ e: 'blade', who: f, left: 1 }), 'battle.squad.hit', (_, __, f, b) => [f, b.field.blade], 700],
     ['the blow that breaks it', (_, __, f) => ({ e: 'blade', who: f, left: 0 }), 'battle.squad.hit', (_, __, f, b) => [f, b.field.blade], 1100],
-    ['a charge', (a, _, f) => ({ e: 'charge', who: a, to: hexAt(0, 0), gone: [], hurt: [f] }), 'battle.squad.throwAt', a => [a, hexAt(0, 0), expect.any(Function)], 1900],
+    ['a charge', (a, _, f) => ({ e: 'charge', suits: [], who: a, to: hexAt(0, 0), gone: [], hurt: [f] }), 'battle.squad.throwAt', a => [a, hexAt(0, 0), expect.any(Function)], 1900],
     ['a pulse', (a, _, f) => ({ e: 'pulse', who: a, hit: [f] }), 'battle.squad.pulse', a => [a, expect.any(Function)], 1600],
   ];
 
@@ -437,7 +437,7 @@ describe('a charge and a pulse', () => {
     for (const i of gone) b.field.kind[i] = 1;
     setField(s); heard.list.length = 0;
     const blow = () => { for (const i of gone) b.field.kind[i] = 0; };
-    return { s, b, a, foe, to, gone, stays, blow, event: { e: 'charge', who: a.id, to, gone, hurt: [foe.id] } as BattleEvent };
+    return { s, b, a, foe, to, gone, stays, blow, event: { e: 'charge', suits: [], who: a.id, to, gone, hurt: [foe.id] } as BattleEvent };
   }
   const cleared = () => calls('clearCover').flatMap(h => h.args[0] as number[]);
 
@@ -550,6 +550,18 @@ describe('the grid', () => {
       expect(red).toEqual([to, ...next(to).filter(i => i >= 0)].sort((x, y) => x - y));
       expect(marks.length).toBe(HEXES.length);
     }
+  });
+});
+
+describe('a hit on the suit', () => {
+  it('is on the card only when it has been seen, with no health lost, and the picture is told', async () => {
+    const { s, b } = led(), [a] = b.who, foe = b.who.find(p => p.side === 'theirs')!;
+    const done = showEvents(s, [{ e: 'shot', who: foe.id, at: a.id, band: 'success', hurt: 0, suit: true }]);
+    const hp = seen(s).who[a.id].hp;
+    expect(seen(s).who[a.id].suit).toBe(1);
+    await ended(done);
+    expect(last('battle.squad.shoot')).toEqual([foe.id, a.id, true, expect.any(Function), true]);
+    expect(hp).toBe(s.crew.find(c => c.id === a.id)!.hp);
   });
 });
 

@@ -237,8 +237,8 @@ function hint(s: GameState, p: Fighter | undefined): string {
 const OUT = { down: 'down', carried: 'carried', left: 'through the gate', ran: 'gone' } as const;
 
 function Cards({ s, chosen, now }: { s: GameState; chosen: string; now: Seen }) {
-  return <div class="battle-cards" role="group" aria-label="The team">{ourOwn(battleOf(s)).map((p, i) => { const { hp, strain, actions, out } = now.who[p.id], who = { ...byId(s, p.id)!, hp, strain, state: 'away' as const }; return <button type="button" key={p.id} class={cx('card-mate', p.id === chosen && 'on', out, !actions && 'spent')} aria-pressed={p.id === chosen} data-hot={`${i + 1}`} aria-label={`${who.short}, ${out ? OUT[out] : `${actions} actions left`}`} onClick={() => person(s, p.id)}>
-    <Face of={who} size={42} /><b>{who.short}</b><span class="row"><Icon name={who.role} size={13} /><Health of={who} /><Strain of={who} /></span>{out ? <em>{OUT[out]}</em> : <Dots n={actions} of={2} class="acts" />}<Key k={`${i + 1}`} />
+  return <div class="battle-cards" role="group" aria-label="The team">{ourOwn(battleOf(s)).map((p, i) => { const { hp, strain, actions, suit, out } = now.who[p.id], coat = suit ? 'suit whole' : 'suit broken', who = { ...byId(s, p.id)!, hp, strain, state: 'away' as const }; return <button type="button" key={p.id} class={cx('card-mate', p.id === chosen && 'on', out, !actions && 'spent')} aria-pressed={p.id === chosen} data-hot={`${i + 1}`} aria-label={`${who.short}, ${out ? OUT[out] : `${actions} actions left`}, ${coat}`} onClick={() => person(s, p.id)}>
+    <Face of={who} size={42} /><b>{who.short}</b><span class="row"><Icon name={who.role} size={13} /><span class={cx('suit', !suit && 'broken')} title={coat}><Health of={who} /></span><Strain of={who} /></span>{out ? <em>{OUT[out]}</em> : <Dots n={actions} of={2} class="acts" />}<Key k={`${i + 1}`} />
   </button>; })}</div>;
 }
 

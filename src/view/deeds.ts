@@ -4,7 +4,7 @@ import type { Effects } from './effects.ts';
 import { ON_WORLD, type Piece } from './figures.ts';
 import type { Floor } from './floor.ts';
 
-export type Noise = 'shot' | 'theirs' | 'blast' | 'pulse';
+export type Noise = 'shot' | 'theirs' | 'blast' | 'pulse' | 'suit';
 
 /** The people on the stage, as far as a deed has to know them. */
 export interface Cast {
@@ -140,8 +140,8 @@ export class Deeds {
   private volley(who: Piece, n: number, from: number, hits: boolean): void {
     for (let k = 0; k < n; k++) this.later(from + k * 430, () => { const foes = this.cast.theirs(); this.fire(who, foes[k % Math.max(1, foes.length)], false, hits && k % 2 === 0); });
   }
-  /** One shot, ours or theirs. `hits`: whoever it is meant for feels it; otherwise it goes wide. */
-  fire(who: Piece, at: Piece | undefined, theirs: boolean, hits: boolean): void {
+  /** One shot, ours or theirs. `hits`: whoever it is meant for feels it; otherwise it goes wide. `suit`: it arrives, and their suit takes it. */
+  fire(who: Piece, at: Piece | undefined, theirs: boolean, hits: boolean, suit = false): void {
     if (who.down || !at) return;
     who.once('shoot');
     const { effects } = this.cast, shield = theirs ? this.screen : null, to = this.chest(at), miss = (hits && !shield ? 0.012 : 0.07) * this.unit, k = performance.now();
@@ -151,7 +151,7 @@ export class Deeds {
       to.set(shield.at.x + Math.sin(a) * shield.wide, to.y, shield.at.z + Math.cos(a) * shield.wide); effects.flash(to, TEAL, who.size * 0.9, 0.35, 0.1);
     }
     effects.shot(this.muzzle(who, to), to, theirs ? THEIRS : OURS, who.size * 0.05); this.cast.onNoise(theirs ? 'theirs' : 'shot');
-    if (hits && !shield) this.later(110, () => { if (!at.down) at.nudge(); });
+    if (hits && !shield && !suit) this.later(110, () => { if (!at.down) at.nudge(); });
   }
   private blast(ground: THREE.Vector3): void {
     const { effects } = this.cast, u = this.unit, at = up(ground, 0.03 * u);

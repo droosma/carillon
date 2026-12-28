@@ -25,6 +25,7 @@ function field(at: Partial<Record<string, [number, number]>> = {}): GameState {
   for (const p of b.who) {
     const to = place[names[p.id] ?? p.id];
     if (to) p.at = hexAt(...to); else { p.out = 'ran'; p.actions = 0; }
+    delete p.suit;
   }
   return s;
 }
@@ -53,7 +54,7 @@ describe('charge', () => {
     expect(cover(b.field, one, from)).toBe(2);
     const events = act(s, charge(s, 1, -2));
     expect(events).toEqual([
-      { e: 'charge', who: engineer(s), to: hexAt(1, -2), gone: [hexAt(1, -2), hexAt(0, -1)], hurt: ['foe1', 'foe2'] },
+      { e: 'charge', who: engineer(s), to: hexAt(1, -2), gone: [hexAt(1, -2), hexAt(0, -1)], hurt: ['foe1', 'foe2'], suits: [] },
       { e: 'resolve', left: resolve - 2, lost: 2 },
     ]);
     expect([fighter(s, 'foe1').hp, fighter(s, 'foe2').hp, fighter(s, 'foe3').hp]).toEqual([2, 2, 3]);
@@ -143,7 +144,7 @@ describe('charge', () => {
 
 describe('resonance pulse', () => {
   it('leaves the wardens within 3 one action, and those at 4 two', () => {
-    const s = field({ signals: [0, 3], foe1: [0, 0], foe2: [0, -1] }), resolve = battle(s).resolve; battle(s).blade = null;
+    const s = field({ signals: [0, 3], foe1: [0, 0], foe2: [0, -1] }), resolve = battle(s).resolve; battle(s).blade = null; battle(s).field.kind[hexAt(0, 1)] = 2;
     expect(act(s, pulse(s))).toEqual([{ e: 'pulse', who: signals(s), hit: ['foe1'] }, { e: 'resolve', left: resolve - 1, lost: 1 }]);
     expect(fighter(s, 'foe1').pinned).toBe(true);
     expect(fighter(s, 'foe2')).not.toHaveProperty('pinned');

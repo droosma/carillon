@@ -30,7 +30,7 @@ let waiting = 0, dropped = 0;
 /** How many are on their way into the gate. It is lit as long as there is one. */
 let leaving = 0;
 
-export interface Seen { turn: number; side: 'ours' | 'theirs'; resolve: number; blade: number | null; who: Record<string, { hp: number; strain: number; actions: number; out?: Fighter['out'] }> }
+export interface Seen { turn: number; side: 'ours' | 'theirs'; resolve: number; blade: number | null; who: Record<string, { hp: number; strain: number; actions: number; /** Ours only: hits the suit still takes. */ suit?: number; out?: Fighter['out'] }> }
 
 let told: Seen | null = null, toldOf: Battle | null = null, held: Seen | null = null;
 
@@ -38,7 +38,7 @@ function asRules(s: GameState): Seen {
   const b = s.field!.clash!.battle!;
   return { turn: b.turn, side: 'ours', resolve: b.resolve, blade: b.blade, who: Object.fromEntries(b.who.map(p => {
     const c = p.side === 'ours' ? byId(s, p.id)! : null;
-    return [p.id, { hp: c ? c.hp : p.hp!, strain: c?.strain ?? 0, actions: p.actions, ...(p.out ? { out: p.out } : {}) }];
+    return [p.id, { hp: c ? c.hp : p.hp!, strain: c?.strain ?? 0, actions: p.actions, ...(c ? { suit: p.suit ?? 0 } : {}), ...(p.out ? { out: p.out } : {}) }];
   })) };
 }
 export const seen = (s: GameState): Seen => (told && toldOf === s.field?.clash?.battle ? told : asRules(s));
@@ -56,9 +56,10 @@ function tell(s: GameState, b: Battle, e: BattleEvent): void {
       return;
     case 'shot':
       of(e.at).hp -= e.hurt;
+      if (e.suit) of(e.at).suit!--;
       if (e.near) of(e.at).strain = Math.min(BAL.strain.max, of(e.at).strain + 1);
       return;
-    case 'charge': for (const id of e.hurt) of(id).hp--; return;
+    case 'charge': for (const id of e.hurt) of(id).hp--; for (const id of e.suits) of(id).suit!--; return;
     case 'patch': of(e.whom).hp = byId(s, e.whom)!.hp; return;
     case 'talk': of(e.who).strain = byId(s, e.who)!.strain; return;
     case 'resolve': t.resolve = e.left; return;
@@ -140,7 +141,7 @@ function play(b: Battle, e: BattleEvent, long: number, lands: () => void): Promi
   squad.calm = settings.calm;
   switch (e.e) {
     case 'move': { const end = e.path[e.path.length - 1]; where.set(e.who, end); theatre.follow(end); sound.step(); return squad.walk(e.who, e.path, long / 1000); }
-    case 'shot': look(e.at); return squad.shoot(e.who, e.at, e.hurt > 0, lands);
+    case 'shot': look(e.at); return squad.shoot(e.who, e.at, e.hurt > 0 || !!e.suit, lands, !!e.suit);
     case 'down': look(e.who); return squad.fall(e.who);
     case 'duck': squad.duck(e.who, true); return;
     case 'watch': squad.watch(e.who, true); return;
@@ -158,7 +159,7 @@ function play(b: Battle, e: BattleEvent, long: number, lands: () => void): Promi
     }
     case 'lift': look(e.who); return squad.lift(e.who, e.whom);
     case 'drop': look(e.who); squad.drop(e.who); return;
-    case 'charge': theatre.follow(e.to); return squad.throwAt(e.who, e.to, () => { theatre.clearCover(e.gone); squad.flinch(e.hurt); lands(); });
+    case 'charge': theatre.follow(e.to); return squad.throwAt(e.who, e.to, () => { theatre.clearCover(e.gone); squad.flinch(e.hurt); squad.clang(e.suits, squad.spot(e.to)); lands(); });
     case 'pulse': look(e.who); return squad.pulse(e.who, () => { squad.flinch(e.hit); lands(); });
   }
   const never: never = e;

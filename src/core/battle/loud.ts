@@ -48,12 +48,12 @@ export function charge(s: GameState, who: string, to: number): Played {
   if (steps(p.at, to) > BAL.battle.reach.charge) return no('That is too far away.');
   spend(s, c, p, 'charge');
 
-  const { hurt, gone } = within(b, to), struck: string[] = [], fallen: BattleEvent[] = [];
+  const { hurt, gone } = within(b, to), struck: string[] = [], suits: string[] = [], fallen: BattleEvent[] = [];
   for (const i of gone) b.field.kind[i] = 0;
   let loss = 0;
   for (const t of hurt) {
     if (t.side === 'ours') {
-      if (!harm(s, t)) continue;
+      const hit = harm(s, t); if (hit.suit) suits.push(t.id); if (!hit.hurt) continue;
       if (!byId(s, t.id)!.hp) fallen.push(...fall(b, t));
     } else {
       t.hp!--; loss++;
@@ -61,7 +61,7 @@ export function charge(s: GameState, who: string, to: number): Played {
     }
     struck.push(t.id);
   }
-  const events: BattleEvent[] = [{ e: 'charge', who, to, gone, hurt: struck }, ...fallen];
+  const events: BattleEvent[] = [{ e: 'charge', who, to, gone, hurt: struck, suits }, ...fallen];
   if (standing(b).length) events.push(...shake(c, b, loss));
   else { c.over = 'lost'; events.push({ e: 'over', how: c.over }); }
   return { ok: true, events };
