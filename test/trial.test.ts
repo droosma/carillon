@@ -1,6 +1,8 @@
 // A battle from the first screen: what it makes, that it leaves the saved game alone, and that the door is only there with ?battle.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
+import { led } from '../tools/measure.ts';
+import { trialGame } from '../src/ui/trial.ts';
 
 vi.mock('../src/audio/sound.ts', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
 vi.mock('preact/hooks', () => ({ useMemo: (f: () => unknown) => f(), useEffect: () => {}, useLayoutEffect: () => {}, useRef: (v: unknown) => ({ current: v }), useState: (v: unknown) => [typeof v === 'function' ? (v as () => unknown)() : v, () => {}] }));
@@ -100,4 +102,20 @@ describe('the door on the first screen', () => {
     const p = await page('?battle'), { trial, session } = p; const s = trial.trialGame(1); session.begin('standard', false, 11); Object.assign(session.game(), s); session.act({ do: 'auto' });
     expect(p.after().map(n => text(n))).toContain('Go on');
   });
+});
+
+describe('how hard the trial is', () => {
+  it('is as hard as a battle of a campaign, a little on the hard side, and no team always wins', () => {
+    const rows = Array.from({ length: 100 }, (_, i) => ({ team: (i + 1) % 2, ...led(trialGame(i + 1)) }));
+    const share = (r: typeof rows, f: (k: (typeof rows)[number]) => boolean) => r.filter(f).length / r.length;
+    const mean = (f: (k: (typeof rows)[number]) => number) => rows.reduce((n, k) => n + f(k), 0) / rows.length;
+    const good = (k: (typeof rows)[number]) => k.how === 'won' || k.how === 'talked', middle = rows.map(k => k.turns).sort((a, b) => a - b)[50];
+    const within = (value: number, least: number, most: number) => { expect(value).toBeGreaterThanOrEqual(least); expect(value).toBeLessThanOrEqual(most); };
+    within(share(rows, good), 0.8, 0.98);
+    within(middle, 5, 9);
+    within(mean(k => k.hits) / mean(k => k.shots), 0.4, 0.65);
+    within(mean(k => k.wounds), 0.7, 2.5);
+    within(share(rows, k => k.blade), 0.08, 0.45);
+    for (const team of [0, 1]) expect(share(rows.filter(k => k.team === team), good)).toBeLessThan(1);
+  }, 120_000);
 });
