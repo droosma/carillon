@@ -3,6 +3,7 @@
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { play, type Style } from './bot.ts';
+import { giveWay } from './give-way.ts';
 import type { Command } from '../src/core/game.ts';
 import { synth } from './synth.ts';
 import type { Difficulty, GameState, World } from '../src/core/types.ts';
@@ -10,6 +11,7 @@ import type { Difficulty, GameState, World } from '../src/core/types.ts';
 interface Row { style: Style; ending: string; week: number; lost: number; early: number; trips: number; stages: number; checks: number; good: number; raids: number; won: number; worlds: number; topics: number; rooms: number; peak: number; friends: number; stations: number; crew: number; episodes: number; saved: number; curve: number[][]; go: number[][]; tactics: Record<string, number>; tacticRounds: number; approach: Record<string, number>; danger: number[]; clashes: number[]; bands: Record<string, number>; hauls: number[]; unused: number; error?: string; on: number; over: number; broken: number; mended: number; fromHome: number; waited: number; blind: number }
 const TIMES = [2, 5, 10, 15, 20, 25, 30, 35, 40, 45];
 if (isMainThread) {
+  giveWay();
   const n = Number(process.argv[2] ?? 200), styles = (process.argv[3] && process.argv[3] !== 'all' ? [process.argv[3]] : ['steady', 'eager', 'random']) as Style[], difficulty = (process.argv[4] ?? 'standard') as Difficulty, fake = process.argv.includes('synth'), cores = Math.max(1, Math.min(12, availableParallelism() - 6)), t0 = performance.now();
   const jobs = styles.flatMap(style => Array.from({ length: n }, (_, i) => ({ seed: 1000 + i, style, difficulty, fake }))), parts = Array.from({ length: cores }, (_, c) => jobs.filter((_, i) => i % cores === c)).filter(p => p.length);
   const rows = (await Promise.all(parts.map(p => new Promise<Row[]>((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: p }); w.once('message', ok); w.once('error', no); })))).flat();

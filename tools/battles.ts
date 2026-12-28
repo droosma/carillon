@@ -12,6 +12,7 @@ import type { RoleId } from '../src/core/ids.ts';
 import type { Clash, GameState, TacticId } from '../src/core/types.ts';
 import { facing } from './arena.ts';
 import { play } from './bot.ts';
+import { giveWay } from './give-way.ts';
 
 const WEEKS = [3, 10, 18, 28], HOW = ['won', 'talked', 'fled', 'driven', 'lost'] as const;
 const ROLES: [RoleId, string][] = [['vanguard', 'holds / storms'], ['pathfinder', 'slips / flanks'], ['wright', 'charge'], ['listener', 'pulse'], ['medic', 'surgery'], ['advocate', 'word']];
@@ -75,6 +76,7 @@ function print(rows: Row[], danger: number): void {
 }
 
 if (isMainThread) {
+  giveWay();
   const args = process.argv.slice(2), flag = (name: string) => args.find(a => a.startsWith(`--${name}=`))?.split('=')[1];
   const battles = Number(args.find(a => !a.startsWith('--')) ?? 300), seed = Number(flag('seed') ?? 1), dangers = flag('danger') ? [Number(flag('danger'))] : [1, 2, 3, 4];
   if (!(battles > 0) || !Number.isInteger(seed) || dangers.some(d => !WEEKS[d - 1])) throw new Error('usage: node tools/battles.ts [battles=300] [--danger=1..4] [--seed=1]');
