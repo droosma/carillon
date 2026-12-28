@@ -60,6 +60,16 @@ describe('a battle begins', () => {
   });
 });
 
+describe('whose somebody is', () => {
+  it('goes into the picture: the side of each, and who leads theirs', () => {
+    const { s, b } = led();
+    forget(); setField(s);
+    const placed = last('battle.squad.place')[0];
+    expect(placed.map((p: any) => [p.id, p.side, !!p.head])).toEqual(b.who.map(p => [p.id, p.side, !!p.head]));
+    expect(placed.filter((p: any) => p.head)).toHaveLength(1);
+  });
+});
+
 describe('what happened', () => {
   it('is shown one after the other, each waiting for the last', async () => {
     const { s, b } = led(), [a] = b.who, foe = b.who.find(p => p.side === 'theirs')!;

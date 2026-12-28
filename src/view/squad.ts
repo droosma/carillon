@@ -6,13 +6,14 @@ import { Deeds, type Cast, type Noise } from './deeds.ts';
 import { Effects } from './effects.ts';
 import { away, creature, doorOf, faceTo, person, Piece, roomOf, SHOULDER, through, type Someone } from './figures.ts';
 import type { Floor } from './floor.ts';
+import { Sides } from './sides.ts';
 import { hang, sling, unsling } from './slung.ts';
 
 type Side = 'ours' | 'theirs';
-export interface Place { id: string; side: Side; hex: number; model: Someone | string; down?: boolean; ducked?: boolean; /** Who is over their shoulder. */ carries?: string }
+export interface Place { id: string; side: Side; hex: number; model: Someone | string; down?: boolean; ducked?: boolean; /** Their leader. */ head?: boolean; /** Who is over their shoulder. */ carries?: string }
 
 interface Member {
-  piece: Piece; side: Side; hex: number; room: number;
+  piece: Piece; side: Side; head: boolean; hex: number; room: number;
   ducked: boolean; watching: boolean; leaving: boolean;
   /** How many things they are in the middle of. */
   busy: number;
@@ -29,6 +30,7 @@ const DONE = Promise.resolve();
 export class Squad implements Cast {
   readonly root = new THREE.Group();
   readonly effects = new Effects();
+  readonly sides: Sides;
   readonly floor: Floor;
   /** Everything at once, for people who prefer that. */
   calm = false;
@@ -42,7 +44,8 @@ export class Squad implements Cast {
 
   constructor(floor: Floor, at: Arena['at']) {
     this.floor = floor; this.at = at; this.effects.gain = floor.gain; this.deeds = new Deeds(this);
-    this.root.add(this.effects.mesh); floor.scene.add(this.root);
+    this.sides = new Sides(at);
+    this.root.add(this.effects.mesh, this.sides.mesh); floor.scene.add(this.root);
   }
 
   ours(): Piece[] { return this.standing('ours'); }
@@ -56,7 +59,7 @@ export class Squad implements Cast {
     for (const w of who) {
       const body = typeof w.model === 'string' ? creature(w.model, w.id) : person(w.model), piece = new Piece(w.id, body, this.floor.size);
       piece.put(this.spot(w.hex), this.floor.facing); this.root.add(piece.root);
-      const m: Member = { piece, side: w.side, hex: w.hex, room: typeof w.model === 'string' ? roomOf(w.model) : SHOULDER, ducked: !!w.ducked, watching: false, leaving: false, busy: 0, way: [] };
+      const m: Member = { piece, side: w.side, head: !!w.head, hex: w.hex, room: typeof w.model === 'string' ? roomOf(w.model) : SHOULDER, ducked: !!w.ducked, watching: false, leaving: false, busy: 0, way: [] };
       this.members.set(w.id, m);
       if (w.down) piece.fall(true); else piece.act(this.stance(m), 0.01);
       piece.tick(5);
@@ -66,6 +69,7 @@ export class Squad implements Cast {
       m.carries = c; c.carriedBy = m; this.shoulder(m, c);
     }
     this.faceAll(true);
+    this.ground();
   }
 
   /** Who is not where they should be. Whoever is on their way out counts as gone. */
@@ -213,6 +217,7 @@ export class Squad implements Cast {
     for (const m of this.members.values()) m.piece.tick(dt);
     for (const m of this.members.values()) this.hang(m);
     for (const f of due) f();
+    this.ground();
   }
 
   /** Nobody is left, and nothing is waited for any more. */
@@ -220,12 +225,17 @@ export class Squad implements Cast {
     this.timers = [];
     for (const m of [...this.members.values()]) this.remove(m);
     for (const done of [...this.open]) done();
+    this.ground();
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------
   private spot(hex: number): THREE.Vector3 { const { x, z } = this.at[hex]; return new THREE.Vector3(x, this.floor.height(x, z), z); }
   /** Somebody who is on their feet and on the field. */
   private up(id: string): Member | undefined { const m = this.members.get(id); return m && !m.piece.down && !m.leaving ? m : undefined; }
+  /** A mark under everybody who is on the field and not over a shoulder. */
+  private ground(): void {
+    this.sides.show([...this.members.values()].filter(m => !m.leaving && !m.held).map(m => ({ at: m.piece.root.position, kind: m.head ? 'head' : m.side, down: m.piece.down })));
+  }
   private stance(m: Member): string { return m.ducked ? 'crouch' : m.watching ? 'aim' : 'idle'; }
   private promise(run: (done: () => void) => void): Promise<void> {
     return new Promise(resolve => {

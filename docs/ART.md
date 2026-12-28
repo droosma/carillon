@@ -27,6 +27,10 @@ that still have power. Never cosy, never rural: no cottages, barns, brick chimne
 | **The Stillwrights** | soft matte masses without one hard edge, baffles, cushions the size of cars | warm greys, muted lavender (`cloth`) | none, or very dim violet |
 | **The Unbound** | things built inside other things: containers, cut hull panels, nets, ladders, awnings of foil | every colour, none of it matching | strings of mixed little lamps |
 
+## Whose somebody is, in a battle
+
+Everybody on the field has a thin mark under their feet: ours a closed teal ring, a warden a red ring broken into three arcs, their leader the same with one more arc inside. The shape says it as well as the colour. It is softer than the marks of the grid (`src/view/sides.ts`).
+
 ## The call blade
 
 One blade of the wheel on its own, set upright on its tail in broken rock beside the gate, leaning towards it. **Never a panel with symbols**, a console or
