@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { newGame, run, UNDOABLE, upgrade, VERSION, type Command } from '../core/game.ts';
 import type { System } from '../core/adviser.ts';
-import type { BattleEvent } from '../core/battle/battle.ts';
+import type { BattleAct, BattleEvent } from '../core/battle/battle.ts';
 import { underWay } from '../core/labour.ts';
+import { byId } from '../core/people.ts';
 import { now } from '../core/time.ts';
 import type { Approach, Change, Difficulty, GameState, KitId, News, Reply } from '../core/types.ts';
 
@@ -63,11 +64,19 @@ export const onBefore = (f: (typeof askers)[number]): void => { askers.push(f); 
 let refused: () => void = () => {}; export const onRefuse = (f: () => void): void => { refused = f; };
 /** Told after every command that went through. */
 export const onAct = (f: (typeof listeners)[number]): void => { listeners.push(f); };
+/** What can be taken back in a battle, and how the button names it. */
+const KEPT: Partial<Record<BattleAct['a'], (name: string, load: string) => string>> = { move: n => `${n} walked`, lift: (n, load) => `${n} picked up ${load}`, drop: (n, load) => `${n} put ${load} down`, duck: n => `${n} took cover`, watch: n => `${n} kept watch` };
+const battlePast: { before: string; name: string; who: string }[] = [];
+function deedName(s: GameState, a: BattleAct): string {
+  const b = s.field?.clash?.battle, say = KEPT[a.a]; if (!b || !say || !('who' in a)) return '';
+  const load = a.a === 'lift' ? a.whom : b.who.find(q => q.id === a.who)?.carries;
+  return say(byId(s, a.who)?.short ?? '', (load && byId(s, load)?.short) || '');
+}
 /** Carry out a command. A refusal is shown to the player in the rules' own words. */
 export function act(c: Command): Done {
-  const s = game(), before = UNDOABLE.has(c.do) ? JSON.stringify(s) : ''; let r: Done;
+  const s = game(), deed = c.do === 'battle' && c.act.a in KEPT ? c.act as Extract<BattleAct, { who: string }> : null, before = UNDOABLE.has(c.do) || deed ? JSON.stringify(s) : '', rng = s.rng, name = deed ? deedName(s, deed) : ''; let r: Done;
   try { for (const f of askers) f(c); r = run(s, c); } catch (e) { console.error(e); toast('Something went wrong, and nothing was changed. The last save is safe.', 'bad', 6000); if (before) state = JSON.parse(before) as GameState; redraw(); return { ok: false, why: String(e) }; }
-  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (before) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
+  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (UNDOABLE.has(c.do)) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; if (deed && s.rng === rng && s.field?.clash?.battle && !s.field.clash.over) battlePast.push({ before, name, who: deed.who }); else battlePast.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
 }
 /** Anything without dice can be taken back for this long, in seconds of the clock. */
 const REGRET = 40;
@@ -79,6 +88,20 @@ export function undo(): boolean {
   toast(`Took back ${p.name}`); keep(); redraw(); return true;
 }
 
+let tookBack: () => void = () => {};
+/** Told when a move in a battle has been taken back: the picture is behind. */
+export const onTakeBack = (f: () => void): void => { tookBack = f; };
+export const takeBackName = (): string => battlePast.at(-1)?.name ?? '';
+/** Put back the state from before the last walk, load, cover or watch of a battle. */
+export function takeBack(): boolean {
+  const battle = state?.field?.clash?.battle, last = battle && battlePast.pop(); if (!battle || !last) return false;
+  const kept = JSON.parse(last.before) as GameState, clash = kept.field!.clash!;
+  // the battle and its field stay the same objects: the picture holds on to them
+  clash.battle = Object.assign(battle, clash.battle, { field: Object.assign(battle.field, clash.battle!.field) }); state = kept;
+  ui.battle = { chosen: last.who, doing: '', at: '' };
+  tookBack(); toast(`Took back: ${last.name}`); keep(); redraw(); return true;
+}
+
 // ---- time ------------------------------------------------------------------------------------------------------------
 let news = 0, saved = 0;
 /** Put it where the player sees it, for a while. */
@@ -87,7 +110,7 @@ export function tellNews(lines: News[]): void { if (lines.length) ui.feed = [...
 export function elapse(seconds: number, gone = false): { passed: number; lines: News[] } {
   const s = game(); let r: ReturnType<typeof run>; try { r = run(s, gone ? { do: 'away', seconds } : { do: 'pass', seconds }); } catch (e) { console.error(e); ui.speed = 0; toast('Something went wrong with the clock, so it has been stopped. The last save is safe.', 'bad', 6000); return { passed: 0, lines: [] }; }
   if (!r.ok) return { passed: 0, lines: [] }; const lines = (r.lines ?? []) as News[], t = Date.now();
-  while (past.length && now(s) - past[0].at > REGRET) past.shift(); if (s.queue.length || (gone && r.passed)) past.length = 0; // what was done in our absence is not undone
+  while (past.length && now(s) - past[0].at > REGRET) past.shift(); if (s.queue.length || (gone && r.passed)) past.length = battlePast.length = 0; // what was done in our absence is not undone
   if (lines.length || t - saved > 10000) { saved = t; keep(); } return { passed: r.passed ?? 0, lines };
 }
 /** Back after so many real seconds: the labs have worked on, and nothing else has moved. */
@@ -97,13 +120,13 @@ export function comeBack(seconds: number): void {
   if (ui.back) ui.back = { seconds: ui.back.seconds + seconds, lines: [...ui.back.lines, ...r.lines], worked: worked || ui.back.worked };
   else if (seconds >= 60 && !state.field && !state.queue.length) ui.back = { seconds, lines: r.lines, worked }; else tellNews(r.lines); redraw();
 }
-export function begin(difficulty: Difficulty, veteran: boolean, seed = (Math.random() * 2 ** 31) | 0): GameState { state = newGame(seed, difficulty, veteran, settings.drawn); past.length = 0; clean(); mine = Date.now(); redraw(); return state; }
+export function begin(difficulty: Difficulty, veteran: boolean, seed = (Math.random() * 2 ** 31) | 0): GameState { state = newGame(seed, difficulty, veteran, settings.drawn); past.length = battlePast.length = 0; clean(); mine = Date.now(); redraw(); return state; }
 function clean(): void { tried = false; Object.assign(ui, { panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, fresh: {}, slot: null, person: '', power: '', topic: '', battle: { chosen: '', doing: '', at: '' }, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); }
 let tried = false;
 /** Is this a game that is only being tried? Nothing of it is ever saved. */
 export const trying = (): boolean => tried;
-export function tryOut(s: GameState): void { clearTimeout(timer); state = s; past.length = 0; clean(); tried = true; Object.assign(ui, { stage: 'game', busy: false }); redraw(); }
-export function leave(): void { state = null; tried = false; past.length = 0; redraw(); }
+export function tryOut(s: GameState): void { clearTimeout(timer); state = s; past.length = battlePast.length = 0; clean(); tried = true; Object.assign(ui, { stage: 'game', busy: false }); redraw(); }
+export function leave(): void { state = null; tried = false; past.length = battlePast.length = 0; redraw(); }
 
 // ---- settings and saves ----------------------------------------------------------------------------------------------
 export interface Settings { sound: number; music: number; /** How loud the voices are. */ voice: number; /** Read the story aloud by itself. */ aloud: boolean; muted: boolean; calm: boolean; quality: 'auto' | 'high' | 'low'; text: 'normal' | 'large'; /** Stop the clock once a mission plan has been changed. */ wait: boolean; drawn: Record<string, number>; finished: string[] }
@@ -136,7 +159,7 @@ export const saveText = (): string => wrap();
 /** What the page keeps for itself when a new version of it arrives. */
 export const snapshot = (): { save?: string; speed?: Ui['speed'] } => (playing() && !trying() ? { save: saveText(), speed: ui.speed } : {});
 /** Take in a save from anywhere. Says what is wrong with it, if anything. */
-export function loadText(text: string, resume = false): string { const v = parse<Save>(text); if (!v?.state?.worlds || !v.state.crew) return 'That is not a save of this game.'; if (!upgrade(v.state)) return 'That save is from another version of the game.'; state = v.state; tried = false; past.length = 0; Object.assign(ui, { stage: 'game', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, busy: false, battle: { chosen: '', doing: '', at: '' }, speed: 0, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); if (resume) comeBack((Date.now() - (v.when || Date.now())) / 1000); redraw(); return ''; }
+export function loadText(text: string, resume = false): string { const v = parse<Save>(text); if (!v?.state?.worlds || !v.state.crew) return 'That is not a save of this game.'; if (!upgrade(v.state)) return 'That save is from another version of the game.'; state = v.state; tried = false; past.length = battlePast.length = 0; Object.assign(ui, { stage: 'game', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, busy: false, battle: { chosen: '', doing: '', at: '' }, speed: 0, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); if (resume) comeBack((Date.now() - (v.when || Date.now())) / 1000); redraw(); return ''; }
 export function loadFrom(slot: SlotName): string { const t = box.get(`save:${slot}`); return t ? loadText(t, slot === 'auto') : 'There is nothing in that slot.'; }
 export const importSave = (slot: SlotName, text: string): void => { const have = parse<Save>(box.get(`save:${slot}`)), v = parse<Save>(text); if (v?.state && v.when > (have?.when ?? 0)) box.put(`save:${slot}`, text); redraw(); };
 export function saves(): SaveInfo[] { return (['auto', 'one', 'two', 'three'] as SlotName[]).flatMap(slot => { const v = parse<Save>(box.get(`save:${slot}`)); if (!v?.state?.worlds || v.version < 4 || (slot === 'auto' && v.state.ending)) return []; const s = v.state; return [{ slot, week: s.week, season: s.season, when: v.when, crew: s.crew.filter(c => c.state !== 'dead').length, worlds: s.worlds.filter(w => w.know === 3).length, difficulty: s.difficulty }]; }); }

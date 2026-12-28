@@ -22,7 +22,7 @@ import type { Ground, Plot } from '../view/landing.ts';
 import { Theatre } from '../view/theatre.ts';
 import { BLADES } from '../view/gate-shape.ts';
 import { forgetField, onField, showEvents, showingField, setField } from './battle-stage.ts';
-import { game, onAct, onRefuse, playing, redraw, set, settings, ui } from './session.ts';
+import { game, onAct, onRefuse, onTakeBack, playing, redraw, set, settings, ui } from './session.ts';
 
 export let theatre: Theatre;
 /** The title screen needs only these. */
@@ -189,6 +189,7 @@ export const homeward = (found: number[]): Promise<void> => act1(async () => {
 
 const tone = (list: Change[], id: string, s: GameState): 'down' | null => { const c = byId(s, id); void list; return c && c.hp <= 0 ? 'down' : null; };
 onRefuse(() => sound.refuse());
+onTakeBack(() => { if (theatre?.film) setField(game()); });
 onAct((c, r) => {
   if (!theatre?.film) return; const s = game(), f = s.field;
   if (c.do === 'lead' || c.do === 'battle') { void showEvents(s, r.events ?? []).catch(e => console.error(e)); return; }

@@ -7,7 +7,7 @@ import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import type { Battle, GameState } from '../src/core/types.ts';
 import { mark, onField, seen, setField, showEvents } from '../src/ui/battle-stage.ts';
-import { act, begin, game, loadText, saveText, settings, ui } from '../src/ui/session.ts';
+import { act, begin, game, loadText, saveText, settings, takeBack, ui } from '../src/ui/session.ts';
 import { forget, loadRest, openTheatre, skip, sync } from '../src/ui/stage.ts';
 import { BLADES } from '../src/view/gate-shape.ts';
 
@@ -550,5 +550,16 @@ describe('the grid', () => {
       expect(red).toEqual([to, ...next(to).filter(i => i >= 0)].sort((x, y) => x - y));
       expect(marks.length).toBe(HEXES.length);
     }
+  });
+});
+
+describe('a move that is taken back', () => {
+  it('is taken back in the picture and in what the screen reads, too', () => {
+    const { s, b } = led(); setField(s);
+    const p = b.who[0], was = p.at, to = next(was).find(i => i >= 0 && !b.field.kind[i] && !b.who.some(q => q.at === i))!;
+    expect(act({ do: 'battle', act: { a: 'move', who: p.id, to } }).ok).toBe(true); heard.list.length = 0;
+    expect(takeBack()).toBe(true);
+    expect(last('battle.squad.place')[0].find((q: any) => q.id === p.id).hex).toBe(was);
+    expect(seen(game()).who[p.id].actions).toBe(2); expect(onField(game())).toBe(true);
   });
 });

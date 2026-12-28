@@ -168,6 +168,30 @@ All numbers come from the rules (`src/ui/battle-aim.tsx`).
 - **On a narrow screen:** that panel shows its first line only; **why** opens the rest, and it stays open for the battle. Opened, it is at most 180 px high and scrolls.
 - **On a touch screen:** the first touch shows, the second touch does it.
 
+## Keys, and taking back
+
+Every button shows its key. In a battle the keys below do only this. A key that is held down counts once. Only Tab, Escape, the pointer keys and the arrows repeat.
+
+| key | what |
+|---|---|
+| Tab, Shift+Tab | the next one of ours who can still do something, or the one before |
+| 1 to 5 | choose this person |
+| Q W E, A S D | move the pointer one hexagon, in the direction as it lies on the screen: W is always away from the player |
+| Enter | go there, or shoot |
+| F | aim at the best target; again, or the arrows, the next one |
+| C, X | take cover, keep watch |
+| R | what the role adds |
+| G | pick up, or put down |
+| L | leave |
+| Space | end the turn |
+| Z | take back |
+| Escape | stop aiming |
+
+**Taking back:** Z takes back a walk, picking up, putting down, taking cover or keeping watch, the last one first, whoever did it.
+Every other action ends the way back, and so does a roll of the dice, for example a shot from a watch.
+The game is then exactly as it was before that action.
+It is not part of a save.
+
 ## How they think
 
 For every hexagon within reach of one action a warden works out what it is worth (`BAL.battle.think`):

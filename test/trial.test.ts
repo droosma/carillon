@@ -69,6 +69,18 @@ describe('what was chosen in a trial', () => {
   });
 });
 
+describe('taking back', () => {
+  it('does not reach into the trial before this one, or into the game after it', async () => {
+    const { session, trial } = await page('?battle');
+    const cower = () => { session.act({ do: 'lead' }); const p = session.game().field!.clash!.battle!.who[0]; expect(session.act({ do: 'battle', act: { a: 'duck', who: p.id } }).ok).toBe(true); expect(session.takeBackName()).toMatch(/took cover/); };
+    session.begin('standard', false, 11); const save = session.saveText();
+    trial.tryBattle(); cower(); trial.tryBattle(); expect(session.takeBackName()).toBe(''); expect(session.takeBack()).toBe(false);
+    cower(); trial.toTitle(); expect(session.takeBackName()).toBe('');
+    trial.tryBattle(); cower(); session.begin('standard', false, 12); expect(session.takeBackName()).toBe('');
+    trial.tryBattle(); cower(); expect(session.loadText(save)).toBe(''); expect(session.takeBackName()).toBe('');
+  });
+});
+
 describe('the door on the first screen', () => {
   it.each(['', '?other=1'])('is not there with the address %j', async search => { expect((await page(search)).door()).toBeUndefined(); });
   it('starts a battle at once, and after the report offers another one or the first screen', async () => {

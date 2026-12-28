@@ -17,6 +17,8 @@
 .game .btn.deed{flex-direction:column;justify-content:flex-start;gap:2px;width:100px;padding:7px 4px;line-height:1.15;overflow:hidden}
 .game .btn.deed b{font-size:14.8px}.game .btn.deed small{font-size:12px;font-weight:400}.game .btn.deed i{font-size:11.5px;font-weight:400;line-height:1.15}
 .game .btn.deed.on{box-shadow:inset 0 0 0 2px var(--gold)}.game .btn.deed.end{width:112px;margin-left:8px}
+.card-mate,.game .btn.deed{position:relative}.card-mate kbd,.game .btn.deed kbd{position:absolute;top:2px;right:2px}
+.game .battle-back{position:absolute;right:12px;bottom:var(--bottom);background:#070d13e6;box-shadow:0 0 0 1px var(--line2)}
 .battle>.battle-aim{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .aim-panel,.aim-tag{position:absolute;left:0;top:0;visibility:hidden}.aim-panel.on,.aim-tag.on{visibility:visible}
 .aim-panel{width:262px;padding:8px 11px;border-radius:4px 12px;background:#070d13f2;box-shadow:0 0 0 1px var(--line2);font-size:14px;line-height:1.3}
@@ -37,6 +39,7 @@
   .battle-score{margin:0 92px 0 0;min-height:40px;align-content:center;gap:0 8px;padding:2px 6px;font-size:12px}.battle-score .turn{font-size:14px}.battle-score .bar{width:36px}
   .battle-hint{font-size:13px;line-height:1.15}
   .game .battle-auto{right:4px;top:4px;width:90px;padding:4px 2px;white-space:normal;line-height:1.2;font-size:12px}
+  .game .battle-back{right:4px;bottom:var(--bottom-narrow)}.game .btn.deed.end kbd{font-size:9px;padding:1px 3px}
   .battle-cards{left:0;right:0;bottom:auto;top:100px;justify-content:center;gap:4px;max-height:calc(var(--top-narrow) - 100px)}
   .card-mate{width:70px;padding:2px;font-size:12px;gap:1px}
   .card-mate .face{width:36px!important;height:40px!important}
@@ -58,6 +61,7 @@
 
 @media (min-width:761px) and (max-width:999px) and (min-height:501px){
   .battle-head{padding:8px 190px 0 12px;overflow:hidden}
+  .game .battle-back{bottom:var(--bottom-mid)}
   .battle-score{min-height:36px;align-content:center;gap:0 10px;padding:3px 8px;font-size:13.8px}.battle-score .turn{font-size:16px}.battle-score .bar{width:56px}
   .battle-hint{justify-self:stretch;max-width:none;margin-right:-178px;font-size:13px}
   .battle-cards{left:0;right:0;bottom:auto;top:var(--top);justify-content:center;max-height:calc(var(--top-mid) - var(--top))}
@@ -68,6 +72,7 @@
   .battle-score{margin:0;min-height:0;gap:0 10px;padding:2px 8px;font-size:13.8px}.battle-score .turn{font-size:16px}.battle-score .bar{width:56px}
   .battle-hint{font-size:12px;line-height:1.2}
   .game .battle-auto{right:4px;top:4px;width:90px;padding:4px 2px;white-space:normal;line-height:1.2;font-size:12px}
+  .game .battle-back{right:4px;bottom:var(--bottom-short)}
   .battle-cards{left:0;right:0;bottom:auto;top:64px;justify-content:center;gap:4px;max-height:calc(var(--top-short) - 64px)}
   .card-mate{width:70px;padding:2px;font-size:12px;gap:1px}
   .card-mate .face{display:none}
