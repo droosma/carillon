@@ -6,7 +6,7 @@ import { newClash } from '../src/core/clash.ts';
 import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import type { Battle, GameState } from '../src/core/types.ts';
-import { mark, onField, seen, setField, showEvents } from '../src/ui/battle-stage.ts';
+import { inBattle, mark, seen, setField, showEvents } from '../src/ui/battle-stage.ts';
 import { act, begin, game, loadText, saveText, settings, takeBack, ui } from '../src/ui/session.ts';
 import { forget, loadRest, openTheatre, skip, sync } from '../src/ui/stage.ts';
 import { BLADES } from '../src/view/gate-shape.ts';
@@ -62,7 +62,7 @@ beforeEach(() => { vi.useFakeTimers(); heard.broken.clear(); heard.wrong.length 
 describe('a battle begins', () => {
   it('puts the field on the screen with everybody in place, and nothing moves', () => {
     forget(); heard.list.length = 0; const { s, b } = led(); heard.list.length = 0; setField(s);
-    expect(onField(s)).toBe(true);
+    expect(inBattle(s)).toBe(true);
     expect(last('battle.squad.place')[0].map((p: any) => [p.id, p.hex])).toEqual(b.who.map(p => [p.id, p.at]));
     expect(told().filter(w => /walk|shoot|fall|run/.test(w))).toEqual([]);
   });
@@ -515,7 +515,7 @@ describe('the end of a battle', () => {
     expect(calls('land.show')).toEqual([]);
     expect(calls('endBattle')).toEqual([]);
     expect(act({ do: 'field_next' }).ok).toBe(true); sync();
-    expect(onField(s)).toBe(false);
+    expect(inBattle(s)).toBe(false);
     expect(calls('endBattle').length).toBe(1);
     expect(last('land.show')[0].field).toBeUndefined();
     expect(last('company.enter')[0].map((c: any) => c.id)).toEqual(s.field!.team);
@@ -572,6 +572,6 @@ describe('a move that is taken back', () => {
     expect(act({ do: 'battle', act: { a: 'move', who: p.id, to } }).ok).toBe(true); heard.list.length = 0;
     expect(takeBack()).toBe(true);
     expect(last('battle.squad.place')[0].find((q: any) => q.id === p.id).hex).toBe(was);
-    expect(seen(game()).who[p.id].actions).toBe(2); expect(onField(game())).toBe(true);
+    expect(seen(game()).who[p.id].actions).toBe(2); expect(inBattle(game())).toBe(true);
   });
 });

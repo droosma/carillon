@@ -42,7 +42,7 @@ function asRules(s: GameState): Seen {
   })) };
 }
 export const seen = (s: GameState): Seen => (told && toldOf === s.field?.clash?.battle ? told : asRules(s));
-onBefore(c => { if (c.do === 'battle' && onField(game())) held = asRules(game()); });
+onBefore(c => { if (c.do === 'battle' && inBattle(game())) held = asRules(game()); });
 
 function tell(s: GameState, b: Battle, e: BattleEvent): void {
   const t = told!, of = (id: string) => t.who[id], rules = (id: string): Fighter => b.who.find(p => p.id === id)!;
@@ -76,7 +76,7 @@ function tell(s: GameState, b: Battle, e: BattleEvent): void {
 }
 
 /** Is a battle on the screen? */
-export const onField = (s: GameState): boolean => !!s.field?.clash?.battle;
+export const inBattle = (s: GameState): boolean => !!s.field?.clash?.battle;
 export const showingField = (s: GameState): boolean => !!theatre.battle && shown === s.field?.clash?.battle;
 /** The battle is not to be shown any longer. Says whether there was one. */
 export function forgetField(): boolean { const had = !!shown; shown = null; told = held = null; where.clear(); return had; }
@@ -94,7 +94,7 @@ function stances(b: Battle): void {
 
 /** Show the battle as it is now, without anything happening: after loading, and when it begins. */
 export function setField(s: GameState): void {
-  if (!onField(s)) return;
+  if (!inBattle(s)) return;
   const b = s.field!.clash!.battle!;
   if (!showingField(s)) {
     const p = standing(s);
@@ -203,7 +203,7 @@ async function perform(s: GameState, b: Battle, list: BattleEvent[]): Promise<vo
 
 /** Show what happened, one after the other. The screen waits (`ui.busy`) until it is over; a click or a key makes the rest go by at once. */
 export async function showEvents(s: GameState, list: BattleEvent[]): Promise<void> {
-  if (!onField(s)) return;
+  if (!inBattle(s)) return;
   const b = s.field!.clash!.battle!;
   if (!showingField(s)) { setField(s); return; }
   if (toldOf !== b) told = null;
