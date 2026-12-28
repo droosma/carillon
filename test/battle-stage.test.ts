@@ -248,6 +248,30 @@ describe('the screen and the picture', () => {
     expect(card(s, a.id)).toEqual([0, 1, 0, 'down']);
   });
 
+  it('does not count a shot that lands after somebody hurried and something new is being shown', async () => {
+    const { s, a, list, apply } = hitTwice();
+    const done = showEvents(s, list); apply();
+    await vi.advanceTimersByTimeAsync(0);
+    const late = last('battle.squad.shoot')[3];
+    skip(); await vi.advanceTimersByTimeAsync(0); await done;
+    const next = showEvents(s, [{ e: 'move', who: a.id, path: [a.at, a.at + 1, a.at + 2] }]);
+    await vi.advanceTimersByTimeAsync(0);
+    const then = card(s, a.id);
+    late();
+    expect(card(s, a.id)).toEqual(then);
+    await ended(next);
+  });
+
+  it('has what the rules of another battle have, when the state is replaced while something is shown', async () => {
+    const { s, a, list, apply } = hitTwice();
+    const done = showEvents(s, list); apply();
+    const other = structuredClone(s), who = other.field!.clash!.battle!.who;
+    who.push({ ...who.find(p => p.side === 'theirs')!, id: 'newcomer' });
+    expect(seen(other).who.newcomer).toBeDefined();
+    expect(seen(other).who[a.id].out).toBe('down');
+    await ended(done);
+  });
+
   it('keeps what was there before a command until its picture has been seen', async () => {
     const { s, b } = led(), [a] = b.who;
     expect(act({ do: 'battle', act: { a: 'duck', who: a.id } }).ok).toBe(true);

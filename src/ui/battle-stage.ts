@@ -18,7 +18,7 @@ import { act1, groundOf, pause, skyOf, theatre } from './stage.ts';
 
 /** In milliseconds. */
 const PACE = { hex: 160, shot: 700, down: 900, run: 1400, leave: 1600, lift: 900, drop: 300, talk: 2200, patch: 2000, blade: 700, broken: 1100, charge: 1900, pulse: 1600, between: 250, calm: 200 };
-/** A whole turn of theirs is over in this time, a little under 8 seconds. */
+/** LONGEST is the most that is scheduled for a turn of theirs. On top of that, each event waits for its picture, at most PATIENCE. */
 const LONGEST = 7600;
 const PATIENCE = 3000;
 
@@ -32,7 +32,7 @@ let leaving = 0;
 
 export interface Seen { turn: number; side: 'ours' | 'theirs'; resolve: number; blade: number | null; who: Record<string, { hp: number; strain: number; actions: number; out?: Fighter['out'] }> }
 
-let told: Seen | null = null, held: Seen | null = null;
+let told: Seen | null = null, toldOf: Battle | null = null, held: Seen | null = null;
 
 function asRules(s: GameState): Seen {
   const b = s.field!.clash!.battle!;
@@ -41,7 +41,7 @@ function asRules(s: GameState): Seen {
     return [p.id, { hp: c ? c.hp : p.hp!, strain: c?.strain ?? 0, actions: p.actions, ...(p.out ? { out: p.out } : {}) }];
   })) };
 }
-export const seen = (s: GameState): Seen => told ?? asRules(s);
+export const seen = (s: GameState): Seen => (told && toldOf === s.field?.clash?.battle ? told : asRules(s));
 onBefore(c => { if (c.do === 'battle' && onField(game())) held = asRules(game()); });
 
 function tell(s: GameState, b: Battle, e: BattleEvent): void {
@@ -181,7 +181,8 @@ async function perform(s: GameState, b: Battle, list: BattleEvent[]): Promise<vo
       if (wait && (cut = await pause(wait))) break;
       if (gone()) return;
       let landed = false, over = false;
-      const lands = (): void => { if (!landed && !gone() && told) { landed = true; tell(s, b, e); redraw(); } };
+      const now = told;
+      const lands = (): void => { if (!landed && !gone() && told && told === now) { landed = true; tell(s, b, e); redraw(); } };
       const picture = play(b, e, long, lands);
       void picture?.then(() => { over = true; });
       if (long && (cut = await pause(long))) break;
@@ -204,7 +205,8 @@ export async function showEvents(s: GameState, list: BattleEvent[]): Promise<voi
   if (!onField(s)) return;
   const b = s.field!.clash!.battle!;
   if (!showingField(s)) { setField(s); return; }
-  told ??= held ?? asRules(s); held = null;
+  if (toldOf !== b) told = null;
+  told ??= held ?? asRules(s); toldOf = b; held = null;
   await act1(() => {
     const asked = dropped; waiting++;
     const done = queue.then(() => (asked === dropped ? perform(s, b, list) : undefined)).finally(() => { if (!--waiting) told = null; });

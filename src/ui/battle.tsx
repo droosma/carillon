@@ -28,7 +28,7 @@ let pointed = -1, theirs = false, looked = (): void => {}, turned = 0;
 /** A wheel or a pad sends many steps for one movement of the hand. */
 const WHEEL = 160;
 const before = new Map<string, Action[]>();
-let odds = 0;
+let odds: { of: Battle; win: number } | null = null;
 
 const battleOf = (s: GameState): Battle => s.field!.clash!.battle!;
 const ourOwn = (b: Battle): Fighter[] => b.who.filter(p => p.side === 'ours');
@@ -48,7 +48,7 @@ const choose = (part: Partial<typeof ui.battle>): void => set({ battle: { ...ui.
 
 function order(s: GameState, a: BattleAct): void {
   theirs = a.a === 'end';
-  before.clear(); for (const p of ourOwn(battleOf(s))) if (!p.out) before.set(p.id, actionsOf(s, p));
+  before.clear(); for (const p of ourOwn(battleOf(s))) if (!p.out) before.set(p.id, actionsOf(s, p).map(a => ({ ...a, on: false })));
   if (!act({ do: 'battle', act: a }).ok) { theirs = false; return; }
   choose({ chosen: !('who' in a) ? '' : battleOf(s).who.find(p => p.id === a.who)!.out === 'down' ? a.who : after(battleOf(s), a.who) });
 }
@@ -206,7 +206,7 @@ export function BattleScreen({ s }: { s: GameState }) {
   const c = s.field!.clash!, b = c.battle!;
   if (!ui.busy) theirs = false;
   const win = useMemo(() => (c.over || ui.busy ? 0 : autoChance(s)), [ui.busy || chanceKey(s)]);
-  if (!ui.busy) { odds = win; before.clear(); }
+  if (!ui.busy) { odds = { of: b, win }; before.clear(); }
   useEffect(() => {
     if (!theatre) return;
     theatre.onHex = (hex, how) => onHex(s, hex, how);
@@ -226,7 +226,7 @@ export function BattleScreen({ s }: { s: GameState }) {
         {now.blade !== null && <span class="blade">{now.blade ? `Call blade takes ${now.blade} more` : 'Call blade broken'}</span>}
       </p>
       <p class="battle-hint">{theirs ? <>Click anywhere to hurry. <Button kind="quiet" class="small" onClick={() => { skip(); }}>Skip</Button></> : hint(s, p)}</p>
-      {(!c.over || ui.busy) && <Button kind="quiet" class="small battle-auto" no={locked || undefined} onClick={() => { if (!locked && !ui.hurried) act({ do: 'auto' }); }}>Auto resolve, {odds}% to win</Button>}
+      {(!c.over || ui.busy) && <Button kind="quiet" class="small battle-auto" no={locked || undefined} onClick={() => { if (!locked && !ui.hurried) act({ do: 'auto' }); }}>Auto resolve{odds?.of === b ? `, ${odds.win}% to win` : ''}</Button>}
     </header>
     {p && !locked && !c.over && <AimLayer s={s} p={p} over={() => pointed} hex={over} listen={f => { looked = f; }} foe={t => atFoe(s, p, t)} next={way => nextTarget(s, way)} />}
     <Cards s={s} chosen={p?.id ?? ''} now={now} />

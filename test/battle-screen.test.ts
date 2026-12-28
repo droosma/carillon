@@ -9,7 +9,8 @@ import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import { byId } from '../src/core/people.ts';
 import type { Battle, Fighter, GameState } from '../src/core/types.ts';
-import { mark } from '../src/ui/battle-stage.ts';
+import { autoChance } from '../src/core/battle/auto.ts';
+import { forgetField, mark, setField, showEvents } from '../src/ui/battle-stage.ts';
 import { theatre } from '../src/ui/stage.ts';
 import { actionsOf, BattleScreen, chanceKey, chosenOf, onHex, person } from '../src/ui/battle.tsx';
 import { FieldFight } from '../src/ui/fight.tsx';
@@ -21,7 +22,7 @@ import type { Ground } from '../src/view/landing.ts';
 import { loadPack } from '../src/view/models.ts';
 import { Theatre } from '../src/view/theatre.ts';
 
-vi.mock('../src/ui/stage.ts', async original => ({ ...await original<object>(), theatre: {} }));
+vi.mock('../src/ui/stage.ts', async original => ({ ...await original<object>(), theatre: {}, skyOf: () => {} }));
 vi.mock('../src/audio/sound.ts', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
 vi.mock('../src/view/glow.ts', () => ({ glow: () => new THREE.Texture() }));
 vi.mock('preact/hooks', async original => ({ ...await original<object>(), useMemo: (f: () => unknown) => f(), useEffect: () => {}, useLayoutEffect: () => {}, useRef: (v: unknown) => ({ current: v }), useState: (v: unknown) => [v, () => {}] }));
@@ -318,4 +319,79 @@ describe('the room the screen takes', () => {
   it('keeps the free part of the picture the right way up, however low the screen is', () => {
     for (const [width, height] of [[667, 375], [390, 300], [1280, 200], [800, 320]]) { const { low, high } = frameOf(width, height); expect(high, `${width}x${height}`).toBeGreaterThan(low); }
   });
+});
+
+describe('while what happened is being shown', () => {
+  const card = (id: string): Node => screen().find(n => n.type === 'button' && String(n.props['aria-label'] ?? '').startsWith(`${byId(game(), id)!.short}, `))!;
+  const health = (id: string): number => all(card(id)).find(n => typeof n.type === 'function' && n.type.name === 'Health')!.props.of.hp;
+  const auto = (): string => words('battle-auto');
+  const drawn = <T>(test: () => Promise<T>): Promise<T> => {
+    const quiet: any = new Proxy({}, { get: () => () => {} });
+    Object.assign(theatre, { toBattle: () => {}, follow: () => {}, clearCover: () => {}, breakBlade: () => {}, land: quiet, battle: { squad: new Proxy({}, { get: (_, key) => () => (key === 'differs' ? [] : undefined) }), grid: quiet } });
+    vi.stubGlobal('window', globalThis); vi.useFakeTimers();
+    return test().finally(async () => { await vi.advanceTimersByTimeAsync(20000); forgetField(); vi.useRealTimers(); vi.unstubAllGlobals(); for (const key of Object.keys(theatre)) delete (theatre as unknown as Record<string, unknown>)[key]; });
+  };
+  const walk = (p: Fighter, from: number) => ({ e: 'move' as const, who: p.id, path: [from, from, from, from, from, from] });
+  const over = async (done: Promise<void>): Promise<void> => { await vi.advanceTimersByTimeAsync(20000); await done; };
+
+  it('has the card, the buttons and the auto resolve chance of before the command until it has been seen', () => drawn(async () => {
+    const { s, us } = led(), [p, q] = us; setField(s);
+    const actions = (): string[] => ['shoot', 'duck', 'watch'].map(id => text(button(id)));
+    ui.battle.chosen = q.id; const theirButtons = actions(); ui.battle.chosen = p.id;
+    const then = { health: health(p.id), label: card(p.id).props['aria-label'], auto: auto() };
+    const from = p.at; press('duck');
+    const done = showEvents(s, [walk(p, from)]);
+    for (const k of us) byId(s, k.id)!.hp = 1;
+    q.actions = 0;
+    expect(ui.busy).toBe(true);
+    expect({ health: health(p.id), label: card(p.id).props['aria-label'], auto: auto() }).toEqual(then);
+    expect(actions()).toEqual(theirButtons);
+    await over(done);
+    expect(ui.busy).toBe(false);
+    expect(health(p.id)).toBe(1); expect(card(p.id).props['aria-label']).toContain('0 actions left');
+    ui.battle.chosen = q.id; expect(actions()).not.toEqual(theirButtons);
+    expect(auto()).toBe(`Auto resolve, ${autoChance(s)}% to win`); expect(auto()).not.toBe(then.auto);
+  }));
+
+  it('has no button still aimed once the shot has been given', () => drawn(async () => {
+    const { s, b, us, them } = led(); clear(b); setField(s);
+    press('shoot'); expect(button('shoot')!.props['aria-pressed']).toBe(true);
+    press('shoot');
+    const done = showEvents(s, [walk(us[0], us[0].at), { e: 'duck', who: them[0].id }]);
+    expect([ui.busy, button('shoot')!.props['aria-pressed']]).toEqual([true, false]);
+    await over(done);
+  }));
+
+  it('keeps somebody chosen who goes down, until they are seen to fall', () => drawn(async () => {
+    for (let rng = 1; rng < 200; rng++) {
+      const { s, b, us, them } = led(); clear(b); s.rng = rng; const [p] = us, from = p.at;
+      byId(s, p.id)!.hp = 1; for (const t of them) t.watch = 2; setField(s); ui.battle.chosen = p.id;
+      const to = next(from).find(i => i >= 0 && !b.who.some(q => q.at === i))!;
+      onHex(s, to, 'click');
+      if (p.out !== 'down') { forgetField(); continue; }
+      const done = showEvents(s, [walk(p, from), { e: 'down', who: p.id }]);
+      expect([ui.busy, card(p.id).props['aria-pressed']]).toEqual([true, true]);
+      await over(done);
+      expect(card(p.id).props['aria-label']).toContain('down'); expect(card(p.id).props['aria-pressed']).toBe(false);
+      return;
+    }
+    expect.unreachable('nobody went down');
+  }));
+
+  it('keeps the auto resolve button, and no end, until the last of the fight has been seen', () => drawn(async () => {
+    const { s, us } = led(), [p] = us, ending = () => screen().some(n => typeof n.type === 'function' && n.type.name === 'End'); setField(s);
+    screen(); press('duck');
+    const done = showEvents(s, [walk(p, p.at)]); s.field!.clash!.over = 'won';
+    expect([ending(), auto().startsWith('Auto resolve')]).toEqual([false, true]);
+    await over(done);
+    expect([ending(), auto()]).toEqual([true, '']);
+  }));
+
+  it('tells no chance to win that has not been worked out for this battle', () => drawn(async () => {
+    led(); screen();
+    const { s } = led(); setField(s); ui.busy = true;
+    expect(auto()).toBe('Auto resolve');
+    ui.busy = false;
+    expect(auto()).toBe(`Auto resolve, ${autoChance(s)}% to win`);
+  }));
 });
