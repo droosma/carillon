@@ -17,9 +17,9 @@ export type Word = 'talk' | 'patch';
 
 const TACTIC = { talk: 'parley', patch: 'patch' } as const;
 const NOT_THEIRS: Record<Word, string> = { talk: 'Only an envoy can open a channel.', patch: 'Only a medic can do surgery.' };
-const TALK: Record<Band, number> = { triumph: 4, success: 2, setback: 1, failure: 0 };
+export const TALK: Record<Band, number> = { triumph: 4, success: 2, setback: 1, failure: 0 };
 const NERVES: Record<Band, number> = { triumph: 0, success: 0, setback: 1, failure: 1 };
-const HEALS: Record<Band, number> = { triumph: 2, success: 1, setback: 1, failure: 0 };
+export const HEALS: Record<Band, number> = { triumph: 2, success: 1, setback: 1, failure: 0 };
 
 const no = (why: string): Reply => ({ ok: false, why });
 

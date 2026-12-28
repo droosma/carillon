@@ -4,7 +4,7 @@ import { sound } from '../audio/sound.ts';
 import { moves, type BattleEvent } from '../core/battle/battle.ts';
 import { next, onField as stillThere, wayOf } from '../core/battle/field.ts';
 import { targets, theirChance } from '../core/battle/shots.ts';
-import { sees } from '../core/battle/sight.ts';
+import { coveredBy, sees } from '../core/battle/sight.ts';
 import { standing } from '../core/field.ts';
 import { byId } from '../core/people.ts';
 import type { Battle, Fighter, GameState } from '../core/types.ts';
@@ -162,8 +162,8 @@ export async function showEvents(s: GameState, list: BattleEvent[]): Promise<voi
 /** Low or tall on each side of a hexagon, in the order of the directions. */
 const around = (b: Battle, hex: number): (0 | 1 | 2)[] => next(hex).map(n => (n < 0 ? 0 : b.field.kind[n]));
 
-/** What the grid says now: the reach of who is chosen, who can be shot at, the way there, the shields where the pointer is. */
-export function mark(s: GameState, chosen: string, hover: number, aiming: string | null, blown = -1): void {
+/** What the grid says now: the reach of who is chosen, who can be shot at, the way there, the shields where the pointer is or in the way of the shot. */
+export function mark(s: GameState, chosen: string, hover: number, aiming: string | null, blown = -1, shot = false): void {
   const view = theatre.battle, c = s.field?.clash, b = c?.battle; if (!view || !b) return;
   const p = c.over ? undefined : b.who.find(q => q.id === chosen && q.side === 'ours' && !q.out), marks: Mark[] = b.field.kind.map(() => 'none');
   const reach = p ? moves(s, p.id) : new Map<number, number>(), open = hover >= 0 && b.field.kind[hover] === 0;
@@ -173,8 +173,9 @@ export function mark(s: GameState, chosen: string, hover: number, aiming: string
   if (p && reach.has(hover) && b.who.some(q => q.side === 'theirs' && !q.out && hit(q))) marks[hover] = 'danger';
   if (blown >= 0) for (const hex of [blown, ...next(blown)]) if (hex >= 0) marks[hex] = 'danger';
   view.grid.show(marks, hover, p ? p.at : -1);
-  view.grid.shields(open ? hover : -1, open ? around(b, hover) : []);
   view.grid.way(p && reach.has(hover) ? wayOf(b, p, hover) : []);
   const target = p && b.who.find(q => q.id === aiming && !q.out);
+  if (shot && target && !reach.has(hover)) view.grid.shields(target.at, around(b, target.at), coveredBy(b.field, target.at, p.at));
+  else view.grid.shields(open ? hover : -1, open ? around(b, hover) : []);
   view.grid.line(target ? p.at : -1, target ? target.at : -1, !!target && sees(b.field, p.at, target.at));
 }

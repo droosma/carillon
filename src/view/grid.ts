@@ -12,6 +12,9 @@ const LIFT = 0.006, CHEST = 0.04;
 const SHIELD = { 1: { high: 0.018, thick: 0.008 }, 2: { high: 0.055, thick: 0.013 } } as const;
 const TEAL = new THREE.Color('#5fe0d2'), AMBER = new THREE.Color('#f2b552'), RED = new THREE.Color('#ff5a48'), PALE = new THREE.Color('#eaf3f6'), DARK = new THREE.Color('#05090e');
 
+/** What the colours of a shield are multiplied by: as they are, or lit because it is in the way of a shot. */
+const PLAIN = new THREE.Color(1, 1, 1), GLOW = new THREE.Color(4, 0.65, 0.12);
+
 const HEX_VERTEX = /* glsl */ `
 attribute vec3 aLook; varying vec2 vP; varying vec3 vLook; uniform float uRadius;
 void main() { vP = position.xz / uRadius; vLook = aLook; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.); }`;
@@ -126,6 +129,7 @@ export class Grid {
     this.bars = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ vertexColors: true }), 6);
     this.bars.count = 0;
     this.bars.visible = false;
+    for (let i = 0; i < 6; i++) this.bars.setColorAt(i, PLAIN);
 
     const stroke = (depthTest: boolean): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> => {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
@@ -166,7 +170,8 @@ export class Grid {
     if (changed) this.looks.needsUpdate = this.hexes.instanceMatrix.needsUpdate = true;
   }
 
-  shields(hex: number, sides: (0 | 1 | 2)[]): void {
+  /** The shields of a hexagon. Those towards a hexagon in `glow` light up: they are in the way of a shot. */
+  shields(hex: number, sides: (0 | 1 | 2)[], glow: number[] = []): void {
     let count = 0;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     if (hex >= 0) next(hex).forEach((n, d) => {
@@ -175,11 +180,13 @@ export class Grid {
       const a = this.at[hex], b = this.at[n], dx = b.x - a.x, dz = b.z - a.z, { high, thick } = SHIELD[cover];
       const where = new THREE.Vector3(a.x + dx * 0.46, a.y + (b.y - a.y) * 0.46 + LIFT, a.z + dz * 0.46);
       q.setFromAxisAngle(up, Math.atan2(dx, dz));
-      this.bars.setMatrixAt(count++, m.compose(where, q, new THREE.Vector3(this.wide * 0.4, high, thick)));
+      m.compose(where, q, new THREE.Vector3(this.wide * 0.4, high, thick));
+      this.bars.setColorAt(count, glow.includes(n) ? GLOW : PLAIN);
+      this.bars.setMatrixAt(count++, m);
     });
     this.bars.count = count;
     this.bars.visible = count > 0;
-    this.bars.instanceMatrix.needsUpdate = true;
+    this.bars.instanceMatrix.needsUpdate = this.bars.instanceColor!.needsUpdate = true;
   }
 
   way(path: number[]): void {
