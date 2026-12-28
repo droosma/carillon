@@ -139,6 +139,9 @@ function turnTo(s: GameState, way: 1 | -1): void {
   if (found) { pointed = -1; choose({ chosen: found.id }); }
 }
 
+/** A key that gives an order or chooses. Holding it down counts once. */
+export const countsOnce = (key: string): boolean => /^([1-5cxrglfz]|Enter|Space)$/i.test(key);
+
 /** A key in a battle. True when it belongs to the battle, so that nothing else happens with it. `press` clicks the button that carries a key. */
 export function battleKey(s: GameState, key: string, shift: boolean, press: (hot: string) => void): boolean {
   const k = key.length === 1 ? key.toLowerCase() : key, p = chosenOf(s), aiming = ui.battle.doing === 'shoot';
@@ -220,7 +223,7 @@ function hint(s: GameState, p: Fighter | undefined): string {
     const { hurt, gone } = blast(s, Number(at)), hit = b.who.filter(k => hurt.includes(k.id));
     return `Hits ${hit.length ? list(hit.map(k => name(s, k))) : 'nobody'}. Clears ${gone.length} ${gone.length === 1 ? 'hexagon' : 'hexagons'} of cover. Click again to throw. Enter throws too.`;
   }
-  if (doing === 'lift') return 'Click who to pick up.';
+  if (doing === 'lift') return 'Click who to pick up, or press their number.';
   if (!doing && at) return 'Touch it again to walk there.';
   return p.actions ? `${name(s, p)}: click a hexagon to walk, a warden to aim.` : `${name(s, p)} has no actions left.`;
 }

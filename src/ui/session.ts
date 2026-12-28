@@ -83,7 +83,7 @@ function without(i: number): { state: GameState; later: typeof battlePast } | nu
   }
   return { state: s, later };
 }
-function closeWayBack(): void { const i = lastNamed(); if (i >= 0 && !without(i)) battlePast.splice(0, i + 1); }
+function closeWayBack(): void { for (let i = lastNamed(); i >= 0 && !without(i); i = lastNamed()) battlePast[i].name = ''; }
 /** Carry out a command. A refusal is shown to the player in the rules' own words. */
 export function act(c: Command): Done {
   const s = game(), deed = c.do === 'battle' && c.act.a in KEPT ? c.act as Extract<BattleAct, { who: string }> : null, before = UNDOABLE.has(c.do) || deed ? JSON.stringify(s) : '', rng = s.rng, name = deed ? deedName(s, deed) : ''; let r: Done;

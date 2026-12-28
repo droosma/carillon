@@ -40,9 +40,9 @@ const button = (act: string): Node | undefined => screen().find(n => n.props['da
 let elsewhere = 0;
 const DECOY = { dataset: { hot: 'Space Enter f c x r g l z 1 2 3' }, offsetParent: {}, click: () => { elsewhere++; } };
 const heard = new Map<string, (e: object) => void>();
-function key(k: string, shift = false): boolean {
+function key(k: string, shift = false, repeat = false): boolean {
   let taken = false;
-  heard.get('keydown')!({ key: k === 'Space' ? ' ' : k, code: /^\d$/.test(k) ? `Digit${k}` : k, shiftKey: shift, preventDefault: () => { taken = true; } });
+  heard.get('keydown')!({ key: k === 'Space' ? ' ' : k, code: /^\d$/.test(k) ? `Digit${k}` : k, shiftKey: shift, repeat, preventDefault: () => { taken = true; } });
   return taken;
 }
 
@@ -148,6 +148,26 @@ describe('the keys of a battle', () => {
     key('g'); expect(a.carries).toBe(c.id); key('g'); expect(a.carries).toBeUndefined();
     a.at = WAY_OUT[0]; key('l'); expect(a.out).toBe('left');
   });
+  it('counts a key that is held down once, also while the picture moves', () => {
+    const { b, us } = led(); key('Space'); expect(b.turn).toBe(2);
+    expect(key('Space', false, true)).toBe(true); expect(b.turn).toBe(2);
+    ui.busy = true; expect(key('Space', false, true)).toBe(true); ui.busy = false;
+    key('c', false, true); expect(us[0].ducked).toBeFalsy(); expect(elsewhere).toBe(0);
+  });
+  it('does not confirm with a held Enter', () => {
+    const { s } = led(['engineer', 'medic', 'vanguard']); key('r'); key('w'); key('Enter'); key('Enter', false, true);
+    expect(s.field!.clash!.used).not.toContain('charge'); expect(ui.battle.doing).toBe('charge');
+  });
+  it('lets the pointer and the arrows repeat', () => {
+    const { b, us } = led(), p = us[0], to = free(b, p.at);
+    for (const k of route(p.at, to)) key(k, false, true); key('Enter'); expect(game().field!.clash!.battle!.who[0].at).toBe(to);
+    key('ArrowLeft', false, true); expect(pan.times).toBeGreaterThan(0);
+  });
+  it('names the number where more than one can be picked up', () => {
+    const { b, us } = led(), [a, c, d] = us;
+    c.at = free(b, a.at); c.out = 'down'; d.at = next(a.at).find(i => i >= 0 && !b.who.some(q => q.at === i))!; d.out = 'down'; key('g');
+    expect(text(screen().find(n => n.props.class === 'battle-hint'))).toContain('press their number');
+  });
   it('says why a key cannot do its thing', () => {
     led(); expect(key('l')).toBe(true); expect(ui.toasts.map(t => t.text)).toEqual(['They are not on the way out.']);
   });
@@ -227,6 +247,14 @@ describe('taking back', () => {
     walk(b, us[0]); key('2'); key('r'); expect(takeBackName()).toContain('walked'); key('z');
     expect(now().who[0].at).toBe(was); expect(now().who[1].actions).toBe(1);
     expect(game().field!.clash!.used).toEqual(['tone']);
+  });
+  it.each([['leaves', 'l', ['vanguard', 'engineer', 'medic']], ['sends a pulse', 'r', ['vanguard', 'signals', 'medic']]] as [string, string, Roles][])('takes back a walk from before somebody else walked and then %s, which both stay', (_, act, roles) => {
+    const { b, us } = led(roles), was = us[0].at;
+    us[1].at = next(WAY_OUT[0]).find(i => i >= 0 && !WAY_OUT.includes(i) && !b.who.some(q => q.at === i))!;
+    walk(b, us[0]); key('2'); for (const k of route(us[1].at, WAY_OUT[0])) key(k); key('Enter'); key(act);
+    const then = structuredClone(now().who[1]); expect(then.at).toBe(WAY_OUT[0]); expect(then.actions).toBeLessThan(2);
+    expect(takeBackName()).toBe(`${game().crew[0].short} walked`); key('z');
+    expect(now().who[0]).toMatchObject({ at: was, actions: 2 }); expect(now().who[1]).toEqual(then); expect(takeBackName()).toBe('');
   });
   it('is over after a charge that would have hit whoever walked, had they stayed', () => {
     const { b, us } = led(['vanguard', 'engineer', 'medic']), was = us[0].at;

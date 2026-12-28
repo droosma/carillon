@@ -3,7 +3,7 @@ import { front } from '../core/game.ts';
 import { sound } from '../audio/sound.ts';
 import { shown } from '../core/adviser.ts';
 import { shift } from './beat.ts';
-import { battleKey } from './battle.tsx';
+import { battleKey, countsOnce } from './battle.tsx';
 import { back, nextWorld, openPanel } from './map.tsx';
 import { hideTip } from './parts.tsx';
 import { game, playing, ui } from './session.ts';
@@ -19,9 +19,11 @@ export function listen(): void {
     if (e.detail > 0 && b && b === document.activeElement && !b.matches('[data-roam]')) b.blur();
   });
   addEventListener('keydown', e => {
-    sound.wake(); ui.hurried = false; if (e.ctrlKey || e.metaKey || e.altKey || typing()) return; if (ui.busy) { if (skip()) e.preventDefault(); return; }
-    const k = e.key === ' ' ? 'Space' : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key; if ((k === 'Enter' || (k === 'Space' && !document.activeElement?.matches('[data-roam]'))) && document.activeElement instanceof HTMLButtonElement && document.activeElement.matches(':focus-visible')) return;
-    const fight = playing() && ui.stage === 'game' ? game().field?.clash : undefined;
+    sound.wake(); ui.hurried = false; if (e.ctrlKey || e.metaKey || e.altKey || typing()) return;
+    const k = e.key === ' ' ? 'Space' : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key, fight = playing() && ui.stage === 'game' ? game().field?.clash : undefined;
+    if (e.repeat && fight?.battle && countsOnce(k)) { e.preventDefault(); return; }
+    if (ui.busy) { if (skip()) e.preventDefault(); return; }
+    if ((k === 'Enter' || (k === 'Space' && !document.activeElement?.matches('[data-roam]'))) && document.activeElement instanceof HTMLButtonElement && document.activeElement.matches(':focus-visible')) return;
     if (fight?.battle && !fight.over && battleKey(game(), k, e.shiftKey, press)) {
       // a button that keeps the focus would take the next Enter or Space for itself
       if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();

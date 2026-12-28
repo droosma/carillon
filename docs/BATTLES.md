@@ -166,7 +166,7 @@ All numbers come from the rules (`src/ui/battle-aim.tsx`).
 
 ## Keys, and taking back
 
-Every button shows its key. In a battle the keys below do only this.
+Every button shows its key. In a battle the keys below do only this. A key that is held down counts once. Only Tab, Escape, the pointer keys and the arrows repeat.
 
 | key | what |
 |---|---|
@@ -184,8 +184,9 @@ Every button shows its key. In a battle the keys below do only this.
 | Escape | stop aiming |
 
 **Taking back:** a walk, picking up and putting down, as long as no dice have been rolled since. What somebody else did afterwards without dice stays: cover, watch,
-leaving, a charge, a pulse. The way back closes when that would then turn out differently, for example a charge that would hit whoever walked. Cover and watch of the
-one who is taken back go with their walk; their own charge, pulse or leaving closes the way back. So do the end of the turn and every roll. It is not part of a save.
+leaving, a charge, a pulse. A move cannot be taken back when what came after it would then turn out differently, for example a charge that would hit whoever walked.
+Cover and watch of the one who is taken back go with their walk. Their own charge, pulse or leaving makes their earlier moves final. Such a final move stays like the
+rest, and an earlier move of somebody else can still be taken back. The end of the turn and every roll close the way back. It is not part of a save.
 
 ## How they think
 
