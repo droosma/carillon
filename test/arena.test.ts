@@ -6,6 +6,7 @@ import { HEXES, hexAt, makeField, next } from '../src/core/battle/field.ts';
 import { arena, hexUnder, WIDE, type Arena } from '../src/view/arena.ts';
 import { compose, EDGE, hexDist, lightsOf, type Diorama, type Placed } from '../src/view/diorama.ts';
 import { Landing, type Ground } from '../src/view/landing.ts';
+import { ON_WORLD, SHOULDER } from '../src/view/figures.ts';
 import { geometry, groundAt, loadPack } from '../src/view/models.ts';
 import { recipeFor } from '../src/view/recipes/index.ts';
 
@@ -25,7 +26,36 @@ const ground = (art: Diorama, x: number, z: number): number => {
   const c = Math.cos(art.tile.ry), n = Math.sin(art.tile.ry);
   return groundAt(art.tile.model, x * c - z * n, x * n + z * c);
 };
+const UP = new THREE.Vector3(0, 1, 0);
 const isGate = (i: number): boolean => HEXES[i][1] === 0 && Math.abs(HEXES[i][0]) <= 2;
+
+/**
+ * How much of a person, as high and as wide as one is, is hidden by these things when they are looked at level, the person right behind them: the mean over eight sides.
+ * A person is about as wide from shoulder to shoulder as SHOULDER says for half of the room that they take.
+ */
+function hidden(things: Placed[], at: { x: number; y: number; z: number }): number {
+  const high = ON_WORLD, wide = SHOULDER * ON_WORLD, COLS = 7, ROWS = 20;
+  const meshes = things.map(p => ({ points: corners(p), index: geometry(p.model).index! }));
+  let total = 0;
+  for (let side = 0; side < 8; side++) {
+    const c = Math.cos((side * Math.PI) / 4), n = Math.sin((side * Math.PI) / 4), hit = new Set<number>();
+    for (const { points, index } of meshes) {
+      const flat = points.map(v => [(v.x - at.x) * c - (v.z - at.z) * n, v.y - at.y]);
+      for (let t = 0; t < index.count; t += 3) {
+        const [[ax, ay], [bx, by], [cx, cy]] = [0, 1, 2].map(k => flat[index.getX(t + k)]);
+        const first = Math.max(0, Math.ceil(((Math.min(ax, bx, cx) + wide / 2) / wide) * COLS - 0.5)), last = Math.min(COLS - 1, Math.floor(((Math.max(ax, bx, cx) + wide / 2) / wide) * COLS - 0.5));
+        const foot = Math.max(0, Math.ceil((Math.min(ay, by, cy) / high) * ROWS - 0.5)), head = Math.min(ROWS - 1, Math.floor((Math.max(ay, by, cy) / high) * ROWS - 0.5));
+        for (let i = first; i <= last; i++) for (let j = foot; j <= head; j++) {
+          const u = -wide / 2 + (wide * (i + 0.5)) / COLS, v = (high * (j + 0.5)) / ROWS;
+          const d = [(u - bx) * (ay - by) - (ax - bx) * (v - by), (u - cx) * (by - cy) - (bx - cx) * (v - cy), (u - ax) * (cy - ay) - (cx - ax) * (v - ay)];
+          if (!(d.some(x => x < 0) && d.some(x => x > 0))) hit.add(i * ROWS + j);
+        }
+      }
+    }
+    total += hit.size / (COLS * ROWS);
+  }
+  return total / 8;
+}
 
 /** The steps that the ground of a kind of planet has of itself, under the field: ice has ridges, salt has basins, the dry city has streets below the street. */
 const STEP = { meadow: 0.06, lantern: 0.06, rime: 0.11, salt: 0.09, drowned: 0.19, reef: 0.06 };
@@ -52,12 +82,13 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)
     for (const { a, field, seed } of all) {
       const by = onField(a);
       HEXES.forEach((_, i) => {
-        const want = field.kind[i] && !isGate(i) && i !== field.blade ? 1 : 0, here = by.get(i) ?? [];
-        expect(here.length, `seed ${seed}, hexagon ${HEXES[i]}`).toBe(want);
-        for (const p of here) {
-          const mid = new THREE.Box3().setFromPoints(corners(p)).getCenter(new THREE.Vector3());
-          expect(Math.hypot(mid.x - a.at[i].x, mid.z - a.at[i].z), p.model).toBeLessThan(0.02);
-        }
+        const want = !!field.kind[i] && !isGate(i) && i !== field.blade, here = by.get(i) ?? [], where = `seed ${seed}, hexagon ${HEXES[i]}`;
+        // several pieces that stand close together are one thing
+        expect(here.length, where).toBeGreaterThanOrEqual(want ? 1 : 0);
+        expect(here.length, where).toBeLessThanOrEqual(want ? (biome === 'reef' || biome === 'lantern' ? 4 : 1) : 0);
+        if (!want) return;
+        const mid = new THREE.Box3().setFromPoints(here.flatMap(corners)).getCenter(new THREE.Vector3());
+        expect(Math.hypot(mid.x - a.at[i].x, mid.z - a.at[i].z), where).toBeLessThan(0.02);
       });
     }
   });
@@ -70,10 +101,11 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)
 
   it('has things of the right size that stay on their own hexagon', () => {
     for (const { a, field, seed } of all) {
-      for (const [i, [p]] of onField(a)) {
-        const points = corners(p), box = new THREE.Box3().setFromPoints(points), where = `seed ${seed}, ${p.model}`;
+      for (const [i, here] of onField(a)) {
+        const points = here.flatMap(corners), box = new THREE.Box3().setFromPoints(points), where = `seed ${seed}, ${here.map(p => p.model).join(' and ')}`;
         const high = box.max.y - a.at[i].y;
-        const local = points.map(v => v.clone().sub(new THREE.Vector3(p.x, 0, p.z)).applyAxisAngle(new THREE.Vector3(0, 1, 0), -p.ry));
+        // as wide as it is along its own axes, whichever way it is turned
+        const local = points.map(v => v.clone().sub(a.at[i] as THREE.Vector3Like).applyAxisAngle(UP, -here[0].ry));
         const own = new THREE.Box3().setFromPoints(local), across = Math.max(own.max.x - own.min.x, own.max.z - own.min.z);
         expect(high, where).toBeGreaterThanOrEqual(field.kind[i] === 1 ? 0.05 : 0.15);
         expect(high, where).toBeLessThanOrEqual(field.kind[i] === 1 ? 0.07 : 0.24);
@@ -86,6 +118,18 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)
         }
       }
     }
+  });
+
+  it('hides somebody who stands right behind it, from eight sides', () => {
+    const shares = [new Map<string, number>(), new Map<string, number>()];
+    for (const { a, field } of all.slice(0, 8)) {
+      for (const [i, here] of onField(a)) {
+        const name = here.map(p => `${p.model} ${p.s}`).join(), kind = field.kind[i] - 1;
+        if (!shares[kind].has(name)) shares[kind].set(name, hidden(here, a.at[i]));
+      }
+    }
+    for (const [name, share] of shares[0]) expect(share, name).toBeGreaterThanOrEqual(0.25);
+    for (const [name, share] of shares[1]) expect(share, name).toBeGreaterThanOrEqual(0.5);
   });
 
   it('leaves room for a person on every open hexagon', () => {
@@ -130,10 +174,10 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)
   });
 
   it('has cover of its own, two kinds of low and two of tall', () => {
-    const used = [1, 2].map(k => new Set(all.flatMap(({ a, field }) => [...onField(a)].filter(([i]) => field.kind[i] === k).map(([, [p]]) => p.model))));
+    const used = [1, 2].map(k => new Set(all.flatMap(({ a, field }) => [...onField(a)].filter(([i]) => field.kind[i] === k).map(([, here]) => here.map(p => p.model).join()))));
     for (const models of used) {
       expect(models.size).toBeGreaterThanOrEqual(2);
-      if (biome !== 'meadow') for (const model of models) expect(model.startsWith(`${biome}_`), model).toBe(true);
+      if (biome !== 'meadow') for (const model of models) for (const one of model.split(',')) expect(one.startsWith(`${biome}_`), one).toBe(true);
     }
   });
 

@@ -11,8 +11,11 @@ const HEAD = 0.2;
 export interface Arena { /** The middle of every hexagon, on the ground of the tile. */ at: { x: number; y: number; z: number }[]; /** Shown as in a mirror. */ mirror: boolean; props: Placed[]; /** Those of the props that the rules count: none of them may go. */ cover: Set<Placed>; blade: Placed; lights: Diorama['lights'] }
 
 type Kind = Extract<BiomeId, 'meadow' | 'lantern' | 'rime' | 'salt' | 'drowned' | 'reef'>;
-/** A model, the size that brings it to the right height, and how far it is raised off the ground. */
-type Cover = [model: string, size: number, lift?: number];
+/** A model, the size that brings it to the right height, how far it is raised off the ground, and, as one of several: where it stands from their middle and how it is turned. */
+type Piece = [model: string, size: number, lift?: number, x?: number, z?: number, turn?: number];
+/** What stands on one hexagon: one piece, or several close together as one thing. */
+type Cover = Piece | Piece[];
+const pieces = (c: Cover): Piece[] => (typeof c[0] === 'string' ? [c as Piece] : (c as Piece[]));
 const COVER: Record<Kind, { low: Cover[]; tall: Cover[] }> = {
   meadow: {
     low: [['rock_1', 0.5], ['rock_2', 0.49], ['rock_3', 0.51], ['meadow_crag_2', 0.49]],
@@ -20,7 +23,8 @@ const COVER: Record<Kind, { low: Cover[]; tall: Cover[] }> = {
   },
   lantern: {
     low: [['lantern_stone_1', 0.45, 0.003], ['lantern_stone_2', 0.53]],
-    tall: [['lantern_spire_2', 0.48], ['lantern_husk_2', 0.41]],
+    // the husk alone is too thin to hide somebody: a smaller spire stands in it
+    tall: [['lantern_spire_2', 0.48], [['lantern_husk_2', 0.39, 0, 0, 0.003], ['lantern_spire_2', 0.37, 0, 0, -0.005, 1.57]]],
   },
   rime: {
     low: [['rime_slab_1', 0.235], ['rime_slab_2', 0.255, 0.012]],
@@ -34,9 +38,13 @@ const COVER: Record<Kind, { low: Cover[]; tall: Cover[] }> = {
     low: [['drowned_low_1', 0.26, -0.025], ['drowned_low_2', 0.3, -0.045]],
     tall: [['drowned_shard_1', 0.3], ['drowned_shard_2', 0.35]],
   },
+  // no single bone of the reef is closed enough from the side to be tall cover: several stand close together as one
   reef: {
-    low: [['reef_fan_2', 0.28], ['reef_fan_1', 0.25, -0.018]],
-    tall: [['reef_rib_1', 0.27], ['reef_rib_2', 0.45]],
+    low: [['reef_stump_1', 0.42, -0.005], ['reef_stump_2', 0.51]],
+    tall: [
+      [['reef_rib_2', 0.407, -0.007, -0.003, -0.003, 2.86], ['reef_rib_2', 0.41, -0.001, 0.007, -0.002, 3.81], ['reef_rib_2', 0.36, -0.002, 0.01, 0.009, 2.16]],
+      [['reef_rib_2', 0.37, -0.007, -0.001, -0.012, 5.61], ['reef_rib_3', 0.352, -0.005, -0.002, -0.004, 1.33], ['reef_rib_2', 0.415, -0.001, 0, 0.003, 0.35]],
+    ],
   },
 };
 const covered = (b: BiomeId): b is Kind => Object.hasOwn(COVER, b);
@@ -101,12 +109,14 @@ export function arena(art: Diorama, field: Field, seed: number, biome: BiomeId):
   HEXES.forEach(([q, r], i) => {
     // the five hexagons of the gate are filled by the gate itself
     if (!field.kind[i] || i === field.blade || (r === 0 && Math.abs(q) <= 2)) return;
-    const random = dice(i), table = COVER[kind][field.kind[i] === 1 ? 'low' : 'tall'], [model, s, lift = 0] = table[Math.floor(random() * table.length)], ry = random() * 6.283;
-    const [dx, dz] = has(model) ? middle(model, s, ry) : [0, 0];
-    const p: Placed = { model, x: at[i].x - dx, y: at[i].y + lift, z: at[i].z - dz, ry, s };
-    a.props.push(p);
-    a.cover.add(p);
-    a.lights.push(...lightsOf(recipeFor(kind), p));
+    const random = dice(i), table = COVER[kind][field.kind[i] === 1 ? 'low' : 'tall'], thing = pieces(table[Math.floor(random() * table.length)]), ry = random() * 6.283, c = Math.cos(ry), n = Math.sin(ry);
+    for (const [model, s, lift = 0, x = 0, z = 0, turn = 0] of thing) {
+      const [dx, dz] = has(model) ? middle(model, s, ry + turn) : [0, 0];
+      const p: Placed = { model, x: at[i].x + x * c + z * n - dx, y: at[i].y + lift, z: at[i].z - x * n + z * c - dz, ry: ry + turn, s };
+      a.props.push(p);
+      a.cover.add(p);
+      a.lights.push(...lightsOf(recipeFor(kind), p));
+    }
   });
   return a;
 }
