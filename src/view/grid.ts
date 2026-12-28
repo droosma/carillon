@@ -8,7 +8,8 @@ import { shared } from './surface.ts';
 export type Mark = 'none' | 'near' | 'far' | 'aim' | 'danger' | 'way';
 
 const MARKS: Mark[] = ['none', 'near', 'far', 'aim', 'danger', 'way'];
-const LIFT = 0.006, CHEST = 0.04;
+export const LIFT = 0.007;
+const CHEST = 0.04;
 const SHIELD = { 1: { high: 0.018, thick: 0.008 }, 2: { high: 0.055, thick: 0.013 } } as const;
 const TEAL = new THREE.Color('#5fe0d2'), AMBER = new THREE.Color('#f2b552'), RED = new THREE.Color('#ff5a48'), PALE = new THREE.Color('#eaf3f6'), DARK = new THREE.Color('#05090e');
 

@@ -99,7 +99,7 @@ export class LandFloor implements Floor {
   readonly ours: readonly Spot[] = [[-0.085, 0.215], [-0.175, 0.165], [-0.165, 0.295], [-0.26, 0.235], [-0.245, 0.35]];
   readonly theirs: readonly Spot[] = [[0.12, 0.235], [0.205, 0.175], [0.2, 0.31], [0.29, 0.235], [0.285, 0.355]];
   private readonly land: Landing;
-  private relief: { key: string; map: Relief } | null = null;
+  private relief: { site: Site; key: string; map: Relief } | null = null;
 
   constructor(land: Landing) { this.land = land; }
   get scene(): THREE.Scene { return this.land.scene; }
@@ -108,18 +108,21 @@ export class LandFloor implements Floor {
   private get site(): Site { return this.land.site!; }
 
   spot(side: number, out: number): THREE.Vector3 {
-    const { at, art: { gate, tile } } = this.site, c = Math.cos(gate.ry), n = Math.sin(gate.ry), x = gate.x + side * c + out * n, z = gate.z - side * n + out * c;
-    const tc = Math.cos(tile.ry), tn = Math.sin(tile.ry), ground = groundAt(tile.model, x * tc - z * tn, x * tn + z * tc);
+    const { at, art: { gate, tile }, arena } = this.site, c = Math.cos(gate.ry), n = Math.sin(gate.ry), x = gate.x + side * c + out * n, z = gate.z - side * n + out * c;
+    const tc = Math.cos(tile.ry), tn = Math.sin(tile.ry), ground = arena ? arena.level.at(x, z) : groundAt(tile.model, x * tc - z * tn, x * tn + z * tc);
     return new THREE.Vector3(at.x + x, at.y + ground - 0.002, at.z + z);
   }
   /** The map for walking is coarse: where the real surface lies a little higher, as on a ripple of sand, that is where feet belong. */
   height(x: number, z: number): number {
+    // on a field of battle the ground is level, and the map for walking is all there is to know
+    const { arena, at } = this.site, level = arena?.level;
+    if (level && level.weight(x - at.x, z - at.z) === 1) return at.y + level.at(x - at.x, z - at.z);
     const h = this.land.height(x, z) - 0.002, top = this.tops()(x, z);
     return top > h && top - h < 0.026 ? top : h;
   }
   tops(): (x: number, z: number) => number {
     const { ground, clear } = this.site, key = `${ground.look}${ground.biome}${clear.length}`;
-    if (this.relief?.key !== key) this.relief = { key, map: this.survey() };
+    if (this.relief?.key !== key || this.relief.site !== this.site) this.relief = { site: this.site, key, map: this.survey() };
     const { map } = this.relief;
     return (x, z) => map.top(x, z);
   }
