@@ -1,5 +1,5 @@
 // What the tests of auto resolve share. The files auto*.test.ts use it.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { autoChance, sensibleTactic } from '../src/core/battle/auto.ts';
 import { newClash } from '../src/core/clash.ts';
 import { stageOf, teamOf } from '../src/core/field.ts';
@@ -41,20 +41,27 @@ export function reallyWon(from: GameState): number {
   return n / 3;
 }
 
-/** A quarter of the 40 fights. Every quarter has one that can be lost, so all four have more than 3. */
-export function chanceOnFights(quarter: number): void {
-  const first = quarter * 10;
+/** Ten of the 40 fights, in two tests of five. `lost`: how many fights of each five can be lost at the least; over all files that is 4, so more than 3 of the 40. */
+export function chanceOnFights(quarter: number, lost: [number, number]): void {
   describe('the chance shown before auto resolve', () => {
-    it(`is within 8 of what is really won, for fights ${first + 1} to ${first + 10} of 40 of a campaign`, () => {
-      const all = campaignFights(8), fights = Array.from({ length: 40 }, (_, i) => all[Math.floor((i * all.length) / 40)]);
+    let fights: GameState[] = [];
+    beforeAll(() => {
+      const all = campaignFights(8);
       expect(all.length).toBeGreaterThanOrEqual(40);
-      let doubtful = 0;
-      for (const [i, from] of fights.slice(first, first + 10).entries()) {
-        const really = reallyWon(from);
-        expect(Math.abs(autoChance(from) - really), `fight ${first + i}: shown ${autoChance(from)}, won ${really}`).toBeLessThanOrEqual(8);
-        if (really < 90) doubtful++;
-      }
-      expect(doubtful).toBeGreaterThan(0);
+      fights = Array.from({ length: 40 }, (_, i) => all[Math.floor((i * all.length) / 40)]);
     }, CAMPAIGN_LIMIT);
+
+    for (const [half, atLeast] of lost.entries()) {
+      const first = quarter * 10 + half * 5;
+      it(`is within 8 of what is really won, for fights ${first + 1} to ${first + 5} of 40 of a campaign`, () => {
+        let doubtful = 0;
+        for (const [i, from] of fights.slice(first, first + 5).entries()) {
+          const really = reallyWon(from), shown = autoChance(from);
+          expect(Math.abs(shown - really), `fight ${first + i}: shown ${shown}, won ${really}`).toBeLessThanOrEqual(8);
+          if (really < 90) doubtful++;
+        }
+        expect(doubtful).toBeGreaterThanOrEqual(atLeast);
+      }, CAMPAIGN_LIMIT);
+    }
   });
 }
