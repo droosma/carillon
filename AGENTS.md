@@ -30,7 +30,8 @@ progress. Science fiction, never "farmery". An address is made of **symbols**, n
 - The version is 0.13.0, with the skills that belong to it: `apm install`, once after cloning. `apm.yml` names the revision: change it together with the program (`factory version`).
 - The loop: `factory start`, `factory status`, `factory pause`, `factory stop`; one ticket by hand: `factory dispatch <number>`; what happened: `factory log`. A worker calls `factory` by its name and gets the first one in the
   PATH of the loop. When the computer has more than one version, start the loop with the folder of the right one first: `PATH=<folder>:$PATH factory start --detach`.
-- The instructions of the workers, the reviewer and the auditor are a part of the factory. Our own rules are only here.
+- The instructions of the workers, the reviewer and the auditor are a part of the factory. Workers read our own rules here. **The reviewer does not:** it starts in an empty folder and sees only the ticket and the
+  change. So whoever merges checks the rules at the top of this file. A rule for the reviewer goes into its command in `factory.toml`, with `--append-system-prompt "<rule>"`; try it from an empty folder first.
 
 ## Around the code
 Rules in `src/core` (plain data in, plain data out, no drawing), content in `src/content`, screens in `src/ui`, pictures in `src/view`, sound in `src/audio`, models in
