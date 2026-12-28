@@ -164,6 +164,28 @@ All numbers come from the rules (`src/ui/battle-aim.tsx`).
 - **A charge:** who it hits, our own people in red, and the cover that it takes away.
 - **On a touch screen:** the first touch shows, the second touch does it.
 
+## Keys, and taking back
+
+Every button shows its key. In a battle the keys below do only this.
+
+| key | what |
+|---|---|
+| Tab, Shift+Tab | the next one of ours who can still do something, or the one before |
+| 1 to 5 | choose this person |
+| Q W E, A S D | move the pointer one hexagon, in the direction as it lies on the screen: W is always away from the player |
+| Enter | go there, or shoot |
+| F | aim at the best target; again, or the arrows, the next one |
+| C, X | take cover, keep watch |
+| R | what the role adds |
+| G | pick up, or put down |
+| L | leave |
+| Space | end the turn |
+| Z | take back |
+| Escape | stop aiming |
+
+**Taking back:** a walk, picking up and putting down, as long as no dice have been rolled since. Cover and watch that somebody else took afterwards stay; those of the one
+who is taken back go with their walk. A charge, a pulse, leaving, the end of the turn and every roll throw the way back away. It is not part of a save.
+
 ## How they think
 
 For every hexagon within reach of one action a warden works out what it is worth (`BAL.battle.think`):

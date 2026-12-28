@@ -4,7 +4,7 @@ import { BAL } from '../content/balance.ts';
 import { FOES, TACTICS } from '../content/foes.ts';
 import { autoChance } from '../core/battle/auto.ts';
 import { moves, why, type BattleAct } from '../core/battle/battle.ts';
-import { HEXES, onField, steps } from '../core/battle/field.ts';
+import { HEXES, hexAt, next, onField, steps } from '../core/battle/field.ts';
 import { blast } from '../core/battle/loud.ts';
 import { aim, targets } from '../core/battle/shots.ts';
 import { check } from '../core/battle/words.ts';
@@ -17,9 +17,9 @@ import { AimLayer, name } from './battle-aim.tsx';
 import { mark } from './battle-stage.ts';
 import { OVER, Round } from './fight.tsx';
 import { Icon } from './icons.tsx';
-import { Bar, Button, cx, Dots, Face, Health, hideTip, Strain, tip } from './parts.tsx';
+import { Bar, Button, cx, Dots, Face, Health, hideTip, Key, Strain, tip } from './parts.tsx';
 import { Haul } from './scene.tsx';
-import { act, set, toast, ui } from './session.ts';
+import { act, set, takeBack, takeBackName, toast, ui } from './session.ts';
 import { skip, theatre } from './stage.ts';
 import './battle.css';
 
@@ -45,7 +45,7 @@ function after(b: Battle, who: string): string {
 const choose = (part: Partial<typeof ui.battle>): void => set({ battle: { ...ui.battle, doing: '', at: '', ...part } });
 
 function order(s: GameState, a: BattleAct): void {
-  theirs = a.a === 'end';
+  theirs = a.a === 'end'; pointed = -1;
   if (!act({ do: 'battle', act: a }).ok) { theirs = false; return; }
   choose({ chosen: 'who' in a ? after(battleOf(s), a.who) : '' });
 }
@@ -105,13 +105,68 @@ export function onHex(s: GameState, hex: number, how: 'hover' | 'click' | 'touch
   choose({ chosen: p.id });
 }
 
+/** The six keys and where each points on the screen, in degrees: 90 is away from the player. */
+const SIX: Record<string, number> = { e: 30, w: 90, q: 150, a: 210, s: 270, d: 330 };
+/** The neighbour that lies the way of this key, seen by a camera that is turned by `yaw`. Stays put at the edge of the field. */
+export function stepOn(at: { x: number; z: number }[], yaw: number, from: number, key: string): number {
+  const middle = hexAt(0, 0), around = next(middle), angle = (i: number): number => { const x = at[around[i]].x - at[middle].x, z = at[around[i]].z - at[middle].z; return Math.atan2(-x * Math.sin(yaw) - z * Math.cos(yaw), x * Math.cos(yaw) - z * Math.sin(yaw)); };
+  // whole sixths from the first direction, so that six keys are always six different ways; the little extra settles a tie the same way for all
+  const first = angle(0), way = Math.sign(Math.sin(angle(1) - first)), sixths = Math.round(((SIX[key] * Math.PI) / 180 - first) / (Math.PI / 3) + 1e-6);
+  const to = next(from)[(((way * sixths) % 6) + 6) % 6];
+  return to < 0 ? from : to;
+}
+
+function movePointer(s: GameState, p: Fighter, key: string): void {
+  const view = theatre?.battle; if (!view) return;
+  pointed = stepOn(view.arena.at, theatre.close.goal.yaw, pointed >= 0 ? pointed : p.at, key);
+  theatre.follow(pointed);
+  const { doing } = ui.battle, side = doing === 'patch' ? 'ours' : doing === 'shoot' || doing === 'talk' ? 'theirs' : '';
+  const there = battleOf(s).who.find(q => q.side === side && q.at === pointed && !q.out && q !== p);
+  choose({ chosen: p.id, doing, at: there?.id ?? '' });
+}
+
+/** Enter: what is aimed at, or else the hexagon under the pointer. */
+function enter(s: GameState): void {
+  const { doing, at } = ui.battle;
+  const hex = !at ? pointed : !doing || doing === 'charge' ? Number(at) : battleOf(s).who.find(q => q.id === at)!.at;
+  onHex(s, hex, 'click');
+}
+
+/** The next or the one before of ours who can still do something. */
+function turnTo(s: GameState, way: 1 | -1): void {
+  const ours = ourOwn(battleOf(s)), from = ours.findIndex(p => p.id === chosenOf(s)?.id), n = ours.length;
+  const found = ours.map((_, i) => ours[(((from + way * (i + 1)) % n) + n) % n]).find(canAct);
+  if (found) { pointed = -1; choose({ chosen: found.id }); }
+}
+
+/** A key in a battle. True when it belongs to the battle, so that nothing else happens with it. `press` clicks the button that carries a key. */
+export function battleKey(s: GameState, key: string, shift: boolean, press: (hot: string) => void): boolean {
+  const k = key.length === 1 ? key.toLowerCase() : key, p = chosenOf(s), aiming = ui.battle.doing === 'shoot';
+  if (k === 'Tab') turnTo(s, shift ? -1 : 1);
+  else if (k === 'Escape' || k === 'Backspace') {
+    if (!ui.battle.doing && !ui.battle.at && pointed < 0) return false;
+    hideTip(); pointed = -1; choose({ chosen: p?.id ?? '' });
+  }
+  else if (p && k in SIX) movePointer(s, p, k);
+  else if (k === 'Enter') enter(s);
+  else if (aiming && k.startsWith('Arrow')) nextTarget(s, k === 'ArrowLeft' || k === 'ArrowDown' ? -1 : 1);
+  else if (aiming && k === 'f') nextTarget(s, 1);
+  else if (/^([1-5cxrglfz]|Space)$/.test(k)) {
+    const no = p && actionsOf(s, p).find(a => a.hot === k)?.no;
+    if (/^[1-5]$/.test(k)) pointed = -1;
+    if (no) toast(no, 'bad'); else press(k);
+  }
+  else return false;
+  return true;
+}
+
 function paint(s: GameState): void {
   if (ui.busy || !theatre?.battle) return;
   const { doing, at } = ui.battle;
   mark(s, chosenOf(s)?.id ?? '', over(), doing === 'shoot' || doing === 'talk' ? at : null, doing === 'charge' ? (at ? Number(at) : pointed) : -1, doing === 'shoot');
 }
 
-interface Action { id: string; label: string; icon: string; cost: string; no: string; on?: boolean; press: () => void }
+interface Action { id: string; hot: string; label: string; icon: string; cost: string; no: string; on?: boolean; press: () => void }
 
 const nearest = (p: Fighter, group: Fighter[]): Fighter[] => [...group].sort((x, y) => steps(p.at, x.at) - steps(p.at, y.at));
 
@@ -119,44 +174,44 @@ function shootAction(s: GameState, p: Fighter): Action {
   const who = p.id, open = targets(s, who), foe = nearest(p, battleOf(s).who.filter(q => q.side === 'theirs' && !q.out))[0];
   const no = open.length ? '' : why(s, { a: 'duck', who }) || why(s, { a: 'shoot', who, at: foe?.id ?? '' });
   const on = ui.battle.doing === 'shoot';
-  return { id: 'shoot', label: 'Shoot', icon: 'assault', cost: '1, ends their turn', no, on, press: () => (on && ui.battle.at ? order(s, { a: 'shoot', who, at: ui.battle.at }) : choose({ chosen: who, doing: 'shoot', at: open[0].at })) };
+  return { id: 'shoot', hot: 'f', label: 'Shoot', icon: 'assault', cost: '1, ends their turn', no, on, press: () => (on && ui.battle.at ? order(s, { a: 'shoot', who, at: ui.battle.at }) : choose({ chosen: who, doing: 'shoot', at: open[0].at })) };
 }
 
 function roleAction(s: GameState, p: Fighter): Action | null {
   const who = p.id, role = byId(s, who)!.role, b = battleOf(s), doing = ui.battle.doing;
   const toggle = (d: Doing, at = '') => () => choose({ chosen: who, doing: doing === d ? '' : d, at: doing === d ? '' : at });
-  if (role === TACTICS.charge.role) return { id: 'charge', label: 'Charge', icon: 'charge', cost: '1, once, loud', no: why(s, { a: 'charge', who, to: p.at }), on: doing === 'charge', press: toggle('charge') };
-  if (role === TACTICS.tone.role) return { id: 'pulse', label: 'Pulse', icon: 'tone', cost: '1, once, loud', no: why(s, { a: 'pulse', who }), press: () => order(s, { a: 'pulse', who }) };
+  if (role === TACTICS.charge.role) return { id: 'charge', hot: 'r', label: 'Charge', icon: 'charge', cost: '1, once, loud', no: why(s, { a: 'charge', who, to: p.at }), on: doing === 'charge', press: toggle('charge') };
+  if (role === TACTICS.tone.role) return { id: 'pulse', hot: 'r', label: 'Pulse', icon: 'tone', cost: '1, once, loud', no: why(s, { a: 'pulse', who }), press: () => order(s, { a: 'pulse', who }) };
   if (role === TACTICS.patch.role) {
     const o = check(s, 'patch', who), hurt = ourOwn(b).filter(q => q !== p && !q.out && !why(s, { a: 'patch', who, whom: q.id }));
-    return { id: 'patch', label: 'Surgery', icon: 'patch', cost: '1, once', no: 'why' in o ? o.why : '', on: doing === 'patch', press: toggle('patch', hurt[0]?.id) };
+    return { id: 'patch', hot: 'r', label: 'Surgery', icon: 'patch', cost: '1, once', no: 'why' in o ? o.why : '', on: doing === 'patch', press: toggle('patch', hurt[0]?.id) };
   }
   if (role === TACTICS.parley.role) {
     const o = check(s, 'talk', who), hears = nearest(p, b.who.filter(q => q.side === 'theirs' && !q.out && !why(s, { a: 'talk', who, at: q.id })));
-    return { id: 'talk', label: 'Open a channel', icon: 'parley', cost: '1', no: 'why' in o ? o.why : '', on: doing === 'talk', press: toggle('talk', hears[0]?.id) };
+    return { id: 'talk', hot: 'r', label: 'Open a channel', icon: 'parley', cost: '1', no: 'why' in o ? o.why : '', on: doing === 'talk', press: toggle('talk', hears[0]?.id) };
   }
   return null;
 }
 
 function liftAction(s: GameState, p: Fighter): Action {
   const who = p.id;
-  if (p.carries) return { id: 'drop', label: 'Put down', icon: 'down', cost: 'free', no: why(s, { a: 'drop', who }), press: () => order(s, { a: 'drop', who }) };
+  if (p.carries) return { id: 'drop', hot: 'g', label: 'Put down', icon: 'down', cost: 'free', no: why(s, { a: 'drop', who }), press: () => order(s, { a: 'drop', who }) };
   const down = nearest(p, ourOwn(battleOf(s)).filter(q => q.out === 'down')), refusals = down.map(q => why(s, { a: 'lift', who, whom: q.id })), can = down.filter((_, i) => !refusals[i]);
   const no = can.length ? '' : refusals[0] ?? why(s, { a: 'lift', who, whom: '' });
-  return { id: 'lift', label: 'Pick up', icon: 'hand', cost: '1', no, on: ui.battle.doing === 'lift', press: () => (can.length === 1 ? order(s, { a: 'lift', who, whom: can[0].id }) : choose({ chosen: who, doing: 'lift' })) };
+  return { id: 'lift', hot: 'g', label: 'Pick up', icon: 'hand', cost: '1', no, on: ui.battle.doing === 'lift', press: () => (can.length === 1 ? order(s, { a: 'lift', who, whom: can[0].id }) : choose({ chosen: who, doing: 'lift' })) };
 }
 
 export function actionsOf(s: GameState, p: Fighter): Action[] {
-  const who = p.id, plain = (a: 'duck' | 'watch' | 'leave', label: string, icon: string, cost: string): Action => ({ id: a, label, icon, cost, no: why(s, { a, who }), press: () => order(s, { a, who }) });
+  const who = p.id, plain = (a: 'duck' | 'watch' | 'leave', hot: string, label: string, icon: string, cost: string): Action => ({ id: a, hot, label, icon, cost, no: why(s, { a, who }), press: () => order(s, { a, who }) });
   const role = roleAction(s, p);
-  return [shootAction(s, p), plain('duck', 'Take cover', 'hold', 'the rest'), plain('watch', 'Keep watch', 'scout', byId(s, who)!.role === 'vanguard' ? 'the rest, two shots' : 'the rest'),
-    ...(role ? [role] : []), liftAction(s, p), plain('leave', 'Leave', 'way', 'free')];
+  return [shootAction(s, p), plain('duck', 'c', 'Take cover', 'hold', 'the rest'), plain('watch', 'x', 'Keep watch', 'scout', byId(s, who)!.role === 'vanguard' ? 'the rest, two shots' : 'the rest'),
+    ...(role ? [role] : []), liftAction(s, p), plain('leave', 'l', 'Leave', 'way', 'free')];
 }
 
 function hint(s: GameState, p: Fighter | undefined): string {
   const { doing, at } = ui.battle, b = battleOf(s), q = b.who.find(k => k.id === at);
   if (!p) return 'Nobody of ours can stand.';
-  if (doing === 'shoot' && q) { const a = aim(s, p.id, q.id); if (!('why' in a)) return `${name(s, q)}: ${a.odds.chance}% to hit. Click again to shoot.`; }
+  if (doing === 'shoot' && q) { const a = aim(s, p.id, q.id); if (!('why' in a)) return `${name(s, q)}: ${a.odds.chance}% to hit. Click again or press Enter to shoot.`; }
   if (doing === 'talk') { const o = check(s, 'talk', p.id); return q && !('why' in o) ? `${name(s, q)}: ${o.chance}% to be heard. Click them again to speak.` : 'Click the warden to speak to.'; }
   if (doing === 'patch') { const o = check(s, 'patch', p.id); return q && !('why' in o) ? `${name(s, q)}: ${o.chance}% to mend a wound. Click them again to operate.` : 'Click who to treat.'; }
   if (doing === 'charge') {
@@ -172,19 +227,19 @@ function hint(s: GameState, p: Fighter | undefined): string {
 const OUT = { down: 'down', carried: 'carried', left: 'through the gate', ran: 'gone' } as const;
 
 function Cards({ s, chosen }: { s: GameState; chosen: string }) {
-  return <div class="battle-cards" role="group" aria-label="The team">{ourOwn(battleOf(s)).map(p => { const who = byId(s, p.id)!; return <button type="button" key={p.id} class={cx('card-mate', p.id === chosen && 'on', p.out, !p.actions && 'spent')} aria-pressed={p.id === chosen} aria-label={`${who.short}, ${p.out ? OUT[p.out] : `${p.actions} actions left`}`} onClick={() => person(s, p.id)}>
-    <Face of={who} size={42} /><b>{who.short}</b><span class="row"><Icon name={who.role} size={13} /><Health of={who} /><Strain of={who} /></span>{p.out ? <em>{OUT[p.out]}</em> : <Dots n={p.actions} of={2} class="acts" />}
+  return <div class="battle-cards" role="group" aria-label="The team">{ourOwn(battleOf(s)).map((p, i) => { const who = byId(s, p.id)!; return <button type="button" key={p.id} class={cx('card-mate', p.id === chosen && 'on', p.out, !p.actions && 'spent')} aria-pressed={p.id === chosen} data-hot={`${i + 1}`} aria-label={`${who.short}, ${p.out ? OUT[p.out] : `${p.actions} actions left`}`} onClick={() => person(s, p.id)}>
+    <Face of={who} size={42} /><b>{who.short}</b><span class="row"><Icon name={who.role} size={13} /><Health of={who} /><Strain of={who} /></span>{p.out ? <em>{OUT[p.out]}</em> : <Dots n={p.actions} of={2} class="acts" />}<Key k={`${i + 1}`} />
   </button>; })}</div>;
 }
 
 function Actions({ s, p, locked }: { s: GameState; p: Fighter | undefined; locked: string }) {
   const b = battleOf(s), left = ourOwn(b).filter(canAct).length;
   return <div class="battle-acts" role="toolbar" aria-label={p ? `What ${name(s, p)} can do` : 'What can be done'}>
-    {p && actionsOf(s, p).map(a => { const no = locked || a.no; return <button type="button" key={a.id} class={cx('btn', 'plain', 'deed', a.on && 'on')} data-act={a.id} aria-disabled={no ? 'true' : undefined} aria-pressed={a.on} onClick={() => { hideTip(); if (!no && !ui.hurried) a.press(); }} {...(no ? tip(() => <p class="why">{no}</p>) : {})}>
-      <Icon name={a.icon} size={20} /><b>{a.label}</b><small>{a.cost}</small>{a.no && <i>{a.no}</i>}
+    {p && actionsOf(s, p).map(a => { const no = locked || a.no; return <button type="button" key={a.id} class={cx('btn', 'plain', 'deed', a.on && 'on')} data-act={a.id} data-hot={a.hot} aria-disabled={no ? 'true' : undefined} aria-pressed={a.on} onClick={() => { hideTip(); if (!no && !ui.hurried) a.press(); }} {...(no ? tip(() => <p class="why">{no}</p>) : {})}>
+      <Icon name={a.icon} size={20} /><b>{a.label}</b><small>{a.cost}</small>{a.no && <i>{a.no}</i>}<Key k={a.hot} />
     </button>; })}
-    <button type="button" class={cx('btn', left ? 'plain' : 'gold', 'deed', 'end')} data-act="end" aria-disabled={locked ? 'true' : undefined} onClick={() => { hideTip(); if (!locked && !ui.hurried) order(s, { a: 'end' }); }}>
-      <Icon name="end" size={20} /><b>End turn</b><small>{left ? `${left} can still do something` : 'Nobody has an action left'}</small>
+    <button type="button" class={cx('btn', left ? 'plain' : 'gold', 'deed', 'end')} data-act="end" data-hot="Space" aria-disabled={locked ? 'true' : undefined} onClick={() => { hideTip(); if (!locked && !ui.hurried) order(s, { a: 'end' }); }}>
+      <Icon name="end" size={20} /><b>End turn</b><small>{left ? `${left} can still do something` : 'Nobody has an action left'}</small><Key k="Space" />
     </button>
   </div>;
 }
@@ -211,6 +266,7 @@ export function BattleScreen({ s }: { s: GameState }) {
   }, [s]);
   useEffect(() => { const t = setTimeout(() => paint(s)); return () => clearTimeout(t); });
   if (c.over && !ui.busy) return <End s={s} />;
+  const taken = c.over ? '' : takeBackName(), back = (): void => { hideTip(); if (!locked && !ui.hurried && takeBack()) pointed = -1; };
   const p = chosenOf(s), turn = theirs && !c.over ? b.turn - 1 : b.turn, locked = theirs ? 'It is their turn.' : ui.busy ? 'Wait until it has happened.' : '';
   const size = Object.fromEntries(Object.entries(BARS).flatMap(([k, v]) => { const end = k === 'wide' ? '' : `-${k}`; return [[`--top${end}`, `${v.top}px`], [`--bottom${end}`, `${v.bottom}px`]]; })) as CSSProperties;
   return <div class="battle" style={size} role="region" aria-label={`A battle with ${FOES[c.foe].name}`}>
@@ -227,5 +283,6 @@ export function BattleScreen({ s }: { s: GameState }) {
     {p && !locked && !c.over && <AimLayer s={s} p={p} over={() => pointed} hex={over} listen={f => { looked = f; }} foe={t => atFoe(s, p, t)} next={way => nextTarget(s, way)} />}
     <Cards s={s} chosen={p?.id ?? ''} />
     <Actions s={s} p={p} locked={locked} />
+    {taken && <button type="button" class="btn plain small battle-back" data-act="back" data-hot="z" aria-disabled={locked ? 'true' : undefined} onClick={back}><Icon name="undo" size={16} /><span>Take back: {taken}</span><Key k="z" /></button>}
   </div>;
 }
