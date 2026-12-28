@@ -7,7 +7,7 @@ import { front } from '../core/game.ts';
 import { game, playing, settings, ui } from '../ui/session.ts';
 import * as calls from './calls.ts';
 import { Desk } from './desk.ts';
-import { go, heard, PLACES } from './places.ts';
+import { go, heard, PLACES, clang } from './places.ts';
 import { voice } from './voice.ts';
 
 let desk: Desk | null = null, live: AudioContext | null = null, broken = false, where = '', timer = 0, queue: ((d: Desk) => void)[] = [], tolls: number[] = [], lastToll = -9, fadeOut = 0;
@@ -62,7 +62,7 @@ export const sound = {
   /** New addresses light up. */ found(addresses: number[][]): void { once('found', 150, d => calls.found(d, addresses)); },
   /** How a roll came out. */ outcome(band: Band | null): void { once('outcome', 80, d => calls.outcome(d, band)); },
   step(): void { once('step', 120, calls.step); }, build(): void { once('build', 120, calls.build); }, night(): void { once('night', 400, calls.night); }, page(): void { once('page', 70, calls.page); }, click(): void { once('click', 45, calls.click); }, refuse(): void { once('refuse', 120, calls.refuse); },
-  /** In a fight: a shot, a charge going off, a pulse of sound. */ fight(what: 'shot' | 'theirs' | 'blast' | 'pulse'): void { once(what, 45, d => (what === 'blast' ? calls.blast(d) : what === 'pulse' ? calls.pulse(d) : calls.shot(d, what === 'theirs'))); },
+  /** In a fight: a shot, a charge going off, a pulse of sound, a hit that a suit takes. */ fight(what: 'shot' | 'theirs' | 'blast' | 'pulse' | 'suit'): void { once(what, 45, d => (what === 'suit' ? clang(d) : what === 'blast' ? calls.blast(d) : what === 'pulse' ? calls.pulse(d) : calls.shot(d, what === 'theirs'))); },
   /** Somebody is at the door. */ alarm(): void { once('alarm', 1500, calls.alarm); },
   /** One bell for each name. Names called together wait for each other. */ toll(n: number): void { if (!desk || away() || loud()[0] <= 0) return; if (tolls.length < 8) tolls.push(n); if (desk.now >= lastToll + 1) { lastToll = desk.now; const next = tolls.shift()!; hear(d => calls.toll(d, next)); } },
 };

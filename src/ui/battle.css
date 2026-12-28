@@ -11,6 +11,7 @@
 .battle-cards{position:absolute;left:12px;bottom:10px;display:flex;gap:5px;max-height:calc(var(--bottom) - 14px)}
 .card-mate{width:74px;display:grid;justify-items:center;align-content:start;gap:2px;padding:5px 2px 4px;border-radius:10px;background:#070d13e6;box-shadow:0 0 0 1px var(--line);font-size:13.8px;line-height:1.1}
 .card-mate b{max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card-mate .row{display:flex;gap:3px;align-items:center;height:13px;color:var(--dim)}
+.card-mate .suit{display:flex;padding:1px 3px;border-radius:8px;border:1.5px solid var(--gold)}.card-mate .suit.broken{border-style:dashed;border-color:var(--dim)}
 .card-mate em{font-size:12px;color:var(--amber)}.card-mate.on{background:#d3985f40;box-shadow:0 0 0 2px var(--gold)}.card-mate.spent:not(.on){opacity:.65}
 .card-mate.down{box-shadow:0 0 0 1.5px var(--red)}.card-mate .dots.acts i{width:9px;height:9px}
 .battle-acts{position:absolute;right:12px;bottom:10px;display:flex;gap:5px;align-items:stretch;height:calc(var(--bottom) - 18px)}

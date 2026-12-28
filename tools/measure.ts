@@ -12,26 +12,28 @@ import { play } from './bot.ts';
 
 export const WEEKS = [3, 10, 18, 28];
 
-export interface Fought { how: Clash['over']; turns: number; wounds: number; down: number; blade: boolean; shots: number; hits: number; theirShots: number; theirHits: number; used: RoleId[] }
+export interface Fought { how: Clash['over']; turns: number; wounds: number; down: number; blade: boolean; shots: number; hits: number; theirShots: number; theirHits: number; suits: number; used: RoleId[] }
 export interface Row { danger: number; roles: RoleId[]; led: Fought; quick: Fought }
 
 const outcome = (s: GameState, turns: number): Fought => {
   const c = s.field!.clash!, team = teamOf(s);
-  return { how: c.over, turns, wounds: team.reduce((n, p) => n + p.maxHp - p.hp, 0), down: team.filter(p => p.hp <= 0).length, blade: c.blade === 0, shots: 0, hits: 0, theirShots: 0, theirHits: 0, used: [] };
+  return { how: c.over, turns, wounds: team.reduce((n, p) => n + p.maxHp - p.hp, 0), down: team.filter(p => p.hp <= 0).length, blade: c.blade === 0, shots: 0, hits: 0, theirShots: 0, theirHits: 0, suits: 0, used: [] };
 };
 
 function led(from: GameState): Fought {
   const s = structuredClone(from), r = run(s, { do: 'lead' }); if (!r.ok) throw new Error(r.why);
-  const role = (id: string) => s.crew.find(c => c.id === id)?.role, used = new Set<RoleId>(); let shots = 0, hits = 0, theirShots = 0, theirHits = 0;
+  const role = (id: string) => s.crew.find(c => c.id === id)?.role, used = new Set<RoleId>(); let shots = 0, hits = 0, theirShots = 0, theirHits = 0, suits = 0;
   playOut(s, (_, events) => {
     for (const e of events) {
       if (e.e === 'shot') { const hit = e.band === 'success' || e.band === 'triumph'; if (role(e.who)) { shots++; if (hit) hits++; } else { theirShots++; if (hit) theirHits++; } }
+      if (e.e === 'shot' && e.suit) suits++;
+      if (e.e === 'charge') suits += e.suits.length;
       if (e.e === 'watch' && role(e.who) === 'vanguard') used.add('vanguard');
       if (e.e === 'move' && role(e.who) === 'pathfinder' && e.path.length - 1 > BAL.battle.move) used.add('pathfinder');
       if (e.e === 'charge' || e.e === 'pulse' || e.e === 'patch' || e.e === 'talk') used.add(role(e.who)!);
     }
   });
-  return { ...outcome(s, s.field!.clash!.battle!.turn), shots, hits, theirShots, theirHits, used: [...used] };
+  return { ...outcome(s, s.field!.clash!.battle!.turn), shots, hits, theirShots, theirHits, suits, used: [...used] };
 }
 
 function quick(from: GameState): Fought {

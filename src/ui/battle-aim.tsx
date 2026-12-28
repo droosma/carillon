@@ -118,6 +118,7 @@ function Stand({ s, p, hex }: { s: GameState; p: Fighter; hex: number }) {
   const beside = [...(d.tall ? [`${d.tall} tall`] : []), ...(d.low ? [`${d.low} low`] : [])];
   return <Panel hex={hex} kind="stand" label="What it is to stand there">
     <p class={d.from.length ? 'bad' : 'good'}><b>{d.from.length ? `${d.from.length} can hit you there, at most ${d.most}%` : 'Nobody can hit you there'}</b></p>
+    {!!p.suit && <p>Your suit still takes one hit</p>}
     {d.from.map(f => <p key={f.foe.id} class="aim-line"><span>{name(s, f.foe)}, {COVER[f.cover]}</span><i>{f.chance}%</i></p>)}
     <p>{beside.length ? `Beside it: ${list(beside)} cover` : 'No cover beside it'}</p>
     <p>{typeof d.best === 'string' ? d.best : <><b>Best shot {d.best.chance}%</b>, {name(s, d.best.foe)}{d.later && ', next turn'}</>}</p>

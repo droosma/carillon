@@ -38,6 +38,7 @@ function field(places: Record<string, [number, number]>, blade = 2): GameState {
   for (const p of b.who) {
     const to = places[names[p.id] ?? p.id];
     if (to) p.at = hexAt(...to); else { p.out = 'ran'; p.actions = 0; }
+    delete p.suit;
   }
   return s;
 }

@@ -395,3 +395,21 @@ describe('the marks that say whose somebody is', () => {
     expect([mesh.material.depthTest, mesh.material.depthWrite, mesh.renderOrder < 2]).toEqual([true, false, true]);
   });
 });
+
+describe('a hit on the suit', () => {
+  beforeAll(() => loadMoves(new Blob([readFileSync('public/art/moves.bin')])));
+
+  it('is a step back with sparks and the sound of metal, not the flinch of a wound, and they stay on their hexagon', async () => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('t', hexAt(0, 0))]), body = piece(s, 'a').root.children[0], heard: string[] = [];
+    s.onNoise = what => { heard.push(what); };
+    const flinch = vi.spyOn(piece(s, 'a'), 'nudge'), done = kept(s.shoot('t', 'a', true, () => {}, true));
+    let far = 0;
+    await run(s, 3, () => { far = Math.max(far, Math.hypot(body.position.x, body.position.z)); });
+    expect(far).toBeGreaterThan(SIZE * 0.1);
+    expect(Math.hypot(body.position.x, body.position.z)).toBe(0);
+    expect(off(s, 'a', hexAt(0, 3))).toBeLessThan(1e-6);
+    expect(heard).toContain('suit');
+    expect(flinch).not.toHaveBeenCalled();
+    expect(done()).toBe(true);
+  });
+});

@@ -77,6 +77,13 @@ function beside(s: GameState, p: Fighter, whom: readonly Fighter[]): number {
   return to ? to.h : -1;
 }
 
+/** A hexagon that is not exposed, one action away, nearer on foot to this one. */
+function nearer(s: GameState, p: Fighter, whom: Fighter): number {
+  const walk = reach(s.field!.clash!.battle!.field, whom.at, HEXES.length), far = (h: number): number => walk.get(h)!;
+  const [to] = options(s, p).spots.filter(k => k.cost === 1 && !k.exposed && far(k.h) < far(p.at)).sort((x, y) => far(x.h) - far(y.h) || y.value - x.value || x.h - y.h);
+  return to ? to.h : -1;
+}
+
 /** Whether a warden who is out of sight can walk into it with one move. */
 function comesRound(s: GameState, p: Fighter): boolean {
   const b = s.field!.clash!.battle!;
@@ -90,8 +97,10 @@ function ability(s: GameState, p: Fighter): BattleAct | null {
     const hurt = standing(b).filter(q => q !== p && wounded(s, q.id)).sort((x, y) => byId(s, x.id)!.hp - byId(s, y.id)!.hp);
     const near = hurt.find(q => steps(p.at, q.at) <= 1);
     if (near && (poor || byId(s, near.id)!.hp === 1) && !('why' in check(s, 'patch', p.id))) return { a: 'patch', who: p.id, whom: near.id };
-    const to = !near && poor && p.actions > 1 ? beside(s, p, hurt) : -1;
-    if (to >= 0) return { a: 'move', who: p.id, to };
+    if (!near && poor && hurt.length) {
+      const by = p.actions > 1 ? beside(s, p, hurt) : -1, to = by >= 0 ? by : nearer(s, p, hurt[0]);
+      if (to >= 0) return { a: 'move', who: p.id, to };
+    }
   }
   if (who.role === 'vanguard' && !p.carries && poor && comesRound(s, p)) return { a: 'watch', who: p.id };
   if (who.role === TACTICS.charge.role && !c.used.includes('charge') && !p.carries) {

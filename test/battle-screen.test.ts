@@ -395,3 +395,15 @@ describe('while what happened is being shown', () => {
     expect(auto()).toBe(`Auto resolve, ${autoChance(s)}% to win`);
   }));
 });
+
+describe('the suit', () => {
+  const card = (short: string): Node => screen().find(n => String(n.props['aria-label'] ?? '').startsWith(`${short},`))!;
+  const ring = (short: string): string => String(all(card(short)).find(n => String(n.props.class ?? '').split(' ').includes('suit'))!.props.class);
+
+  it('is a whole ring round the health on the card, and broken once it has taken its hit, also in words', () => {
+    const { s, us } = led(), short = byId(s, us[0].id)!.short;
+    expect(card(short).props['aria-label']).toContain('suit whole'); expect(ring(short)).toBe('suit');
+    us[0].suit = 0;
+    expect(card(short).props['aria-label']).toContain('suit broken'); expect(ring(short)).toBe('suit broken');
+  });
+});

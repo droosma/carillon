@@ -54,9 +54,12 @@ The last two were proposals in ticket 13. The owner was asked, and said "don't s
 # The first battle, in full
 
 One battle, against Reign wardens, on a planet, near the gate. This is what the code follows. Where it differs from the plan above, this counts: it is smaller on purpose.
-The numbers were set on 2026-12-28 with `node tools/battles.ts 300`, the computer on both sides, for each of the four dangers: 94 to 98 in 100 won (talked included), six turns
-in the middle and at least four in 9 of 10 battles, we hit with 45 to 53 in 100 of our shots, 0.7 to 1.1 wounds (the quick fight: 0.1 to 0.2), the call blade broken in 10 to 30 of 100.
-They live in `BAL.battle` and are there to be changed. A warden seldom hits: cover takes their chance down to the least there is, so cover and heads down count for little more than that.
+The numbers were set on 2026-12-28 with `node tools/battles.ts 300`, the computer on both sides, for each of the four dangers: 93 in 100 or more won (talked included), six or
+seven turns in the middle, we hit with 44 to 53 in 100 of our shots, their hits 2.2 to 3.5 a battle of which the suit takes 1.4 to 2.1, 0.8 to 1.2 wounds (the quick fight:
+0.1 to 0.2), the call blade broken in 10 to 35 of 100. They live in `BAL.battle` and are there to be changed.
+
+**One target is not met:** at danger 2 the call blade is broken in 35 of 100 (the target: 10 to 30; it was 30 before the suit). Wardens who hit slow our people down, so the one
+at the blade has more time. A stronger blade (7 for 6) brings danger 2 to 30 and takes danger 3 from 10 to 6, under the target.
 
 ## The field
 
@@ -103,8 +106,22 @@ Everybody has **two actions**. Ours first, in any order the player likes. Then t
 
 Better than hoped: 2 damage. It works: 1. At a price: no damage, but they lose one action in their next turn. Gone wrong: nothing.
 
-**They shoot** with one number: 2, and 1 for each step of danger, with the same lines for cover, the open, distance and heads down; at least 5, at most 85. A hit is one wound (`wound` in
-`src/core/people.ts`, so armour may take it). Within 20 above it: a near miss, 1 Strain, once a battle for each person.
+**They shoot** with one number: 14, and 2 for each step of danger, with the same lines for cover, the open, distance and heads down; at least 5, at most 85. A hit is one wound (`wound` in
+`src/core/people.ts`, so armour may take it), but see "The suit". Within 20 above it: a near miss, 1 Strain, once a battle for each person.
+
+In the open and near, their chance is at least twice what it is behind half cover, and twice what it is with the head down. Behind half cover it is the least there is at every danger.
+
+## The suit
+
+Chosen for the owner on 2026-12-28, who can still change it.
+
+Everybody of ours who begins a battle on their feet has a whole suit. **The first hit in a battle costs no health: the suit takes it**, whoever it is from: a warden, a warden on
+watch, our own charge. They are thrown off balance: one action less in their next turn. After that a hit is a wound. The suit is not health: surgery does not mend it, and it does
+not outlast the battle. Auto resolve halfway does not know it. The vanguard has no second one. `BAL.battle.suit` says how many hits a suit takes. A battle that was saved
+without it goes on as if every suit were used.
+
+On the card a whole ring stands round the health, broken (a dashed line) once the suit has taken its hit. The panel about a hexagon says "Your suit still takes one hit". In the picture a
+hit on the suit is sparks, a step back and the sound of iron.
 
 **Resolve.** A warden can take 3. Together they have resolve: what `newClash` gives, and 5 for each of them. It falls by the damage, by 1 more when the target stood in the open, by 1 when somebody goes
 down and by 2 when that is their leader. **At nothing they all run.** They do not have to die.
@@ -199,7 +216,7 @@ For every hexagon within reach of one action a warden works out what it is worth
 ```
 the best chance to hit somebody from there (nothing under `shoot` 5, the least chance there is, or without an action left)
 - fear x the sum, over ours who see it, of `seen` 45 and the lines for cover, the open and distance there
-- `step` 3 for each hexagon to walk to one with a shot worth taking (`want` 13), when there is none here
+- `step` 3 for each hexagon to walk to one with a shot worth taking (`want` 20), when there is none here
 ```
 
 Go there when it is more than `better` 2 above staying, otherwise shoot the one who is easiest to hit, otherwise keep watch or take cover. When equal: the lower number.
@@ -216,7 +233,7 @@ The danger of a fight is the tier of the world. They never look at a die that is
 take only 1 more, 12 more when they stand in the open, nothing without an action left), less 0.55 times the chances of the wardens to hit there, and less 2 for each hexagon to the nearest
 warden when nobody can be seen. Go when that is more than 3 better, shoot from 20 in 100, otherwise keep watch. A charge is for two wardens or more, a pulse for three, a word when their
 resolve is 4 or less. Surgery is for a neighbour with 1 health, and for any wounded neighbour when the best shot from here is under 50 in 100; with no wounded neighbour and no such shot, the medic first walks
-to a hexagon that is not exposed beside somebody who is wounded. With no such shot the vanguard keeps watch when a warden who is out of its sight can walk into it with one move. Carry and leave when only one is left standing, or when the call blade can take 1 more and it goes badly.
+to a hexagon that is not exposed beside somebody who is wounded, or, when that is more than one action away, one action nearer to whoever has least health. With no such shot the vanguard keeps watch when a warden who is out of its sight can walk into it with one move. Carry and leave when only one is left standing, or when the call blade can take 1 more and it goes badly.
 When more people lie there than those who stand can carry, nobody can go, because the last one does not leave anybody behind. Then whoever carries somebody puts them down and fights on.
 
 ## Where the player finds it

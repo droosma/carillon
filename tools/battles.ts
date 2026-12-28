@@ -22,6 +22,7 @@ function print(rows: Row[], danger: number): void {
   line('people down a battle', f => one(avg(f, k => k.down)));
   line('our shots / hits', f => (f.some(k => k.shots) ? `${one(avg(f, k => k.shots))} / ${one(avg(f, k => k.hits))}` : '-'));
   line('their shots / hits', f => (f.some(k => k.theirShots) ? `${one(avg(f, k => k.theirShots))} / ${one(avg(f, k => k.theirHits))}` : '-'));
+  line('suits that took a hit', f => (f.some(k => k.theirShots) ? one(avg(f, k => k.suits)) : '-'));
   line('the blade broken', f => pct(f.filter(k => k.blade).length, n));
   for (const [role, what] of ROLES) {
     const there = r.filter(k => k.roles.includes(role));

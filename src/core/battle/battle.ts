@@ -20,9 +20,9 @@ export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; w
   | { a: 'duck'; who: string } | { a: 'watch'; who: string } | { a: 'leave'; who: string } | { a: 'lift'; who: string; whom: string } | { a: 'drop'; who: string } | { a: 'end' };
 /** What happened, in order, for the picture. */
 export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number }
-  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true } | { e: 'down'; who: string }
+  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true; /** The suit took it. */ suit?: true } | { e: 'down'; who: string }
   | { e: 'talk'; who: string; at: string; band: Band } | { e: 'patch'; who: string; whom: string; band: Band }
-  | { e: 'charge'; who: string; to: number; gone: number[]; hurt: string[] } | { e: 'pulse'; who: string; hit: string[] }
+  | { e: 'charge'; who: string; to: number; gone: number[]; hurt: string[]; /** Whose suit took it. */ suits: string[] } | { e: 'pulse'; who: string; hit: string[] }
   | { e: 'blade'; who: string; left: number } | { e: 'leave'; who: string; with?: string } | { e: 'lift' | 'drop'; who: string; whom: string } | { e: 'duck' | 'watch'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
 export type Played = Reply & { events?: BattleEvent[] };
 
@@ -43,7 +43,7 @@ export const canLead = (s: GameState): boolean => !barred(s);
 export function lead(s: GameState): Reply {
   const why = barred(s); if (why) return no(why);
   const f = s.field!, c = f.clash!, team = thereOf(s).filter(p => p.state !== 'dead' && p.state !== 'missing'), up = able(team), look = s.worlds[f.world].planets[f.planet].look, field = makeField(look), wardens = up.length + BAL.battle.more;
-  const ours = team.map((p, i): Fighter => ({ id: p.id, side: 'ours', at: OUR_START[i], ...(up.includes(p) ? { actions: ACTIONS } : { actions: 0, out: 'down' }) }));
+  const ours = team.map((p, i): Fighter => ({ id: p.id, side: 'ours', at: OUR_START[i], ...(up.includes(p) ? { actions: ACTIONS, suit: BAL.battle.suit } : { actions: 0, out: 'down' }) }));
   const theirs = theirStart(field, look, wardens).map((at, i): Fighter => ({ id: `foe${i + 1}`, side: 'theirs', at, actions: ACTIONS, hp: BAL.battle.health, ...(i === 0 ? { head: true } : {}) }));
   const resolve = c.full + BAL.battle.perFoe * wardens;
   c.battle = { field, who: [...ours, ...theirs], turn: 1, blade: c.blade ? BAL.battle.blade : c.blade ?? null, resolve, full: resolve };
