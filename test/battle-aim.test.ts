@@ -1,27 +1,33 @@
+import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
 import { moves } from '../src/core/battle/battle.ts';
-import { HEXES, hexAt, next, steps } from '../src/core/battle/field.ts';
+import { HEXES, hexAt, makeField, next, steps } from '../src/core/battle/field.ts';
 import { coveredBy } from '../src/core/battle/sight.ts';
 import { aim, shoot, targets, theirChance, toll } from '../src/core/battle/shots.ts';
 import { check } from '../src/core/battle/words.ts';
 import { newClash } from '../src/core/clash.ts';
 import { run } from '../src/core/game.ts';
+import { CELLS } from '../src/core/hex.ts';
 import { survey } from '../src/core/map.ts';
 import { byId } from '../src/core/people.ts';
 import type { Battle, Fighter, GameState } from '../src/core/types.ts';
-import { beside, clearOf, dangerAt, name } from '../src/ui/battle-aim.tsx';
+import { beside, clearOf, dangerAt, figure, hides, name, shotKeep, stack, under, type Box, type Keep } from '../src/ui/battle-aim.tsx';
 import { BattleScreen, onHex, wheel } from '../src/ui/battle.tsx';
 import { begin, game, ui } from '../src/ui/session.ts';
+import { BARS, layoutOf } from '../src/view/battle-view.ts';
 import { Grid } from '../src/view/grid.ts';
+import type { Ground } from '../src/view/landing.ts';
+import { loadPack } from '../src/view/models.ts';
+import { Theatre } from '../src/view/theatre.ts';
 
 vi.mock('../src/audio/sound.ts', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
 vi.mock('../src/view/glow.ts', () => ({ glow: () => new THREE.Texture() }));
 vi.mock('preact/hooks', async original => ({ ...await original<object>(), useMemo: (f: () => unknown) => f(), useEffect: () => {}, useLayoutEffect: () => {}, useRef: (v: unknown) => ({ current: v }), useState: (v: unknown) => [v, () => {}] }));
 
 type Node = VNode<Record<string, any>>;
-const OPENED = ['AimLayer', 'Shot', 'Word', 'Surgery', 'Charge', 'Stand', 'Panel', 'OddsSum'];
+const OPENED = ['AimLayer', 'Shot', 'Word', 'Surgery', 'Charge', 'Stand', 'Panel', 'Why', 'OddsSum'];
 const unfold = (n: unknown): unknown => {
   if (Array.isArray(n)) return n.map(unfold);
   if (!n || typeof n !== 'object') return n;
@@ -230,5 +236,182 @@ describe('the shield in the way', () => {
     const lit = (): boolean[] => Array.from({ length: bars.count }, (_, i) => { bars.getColorAt(i, colour); return colour.r > 1; });
     g.shields(at, next(at).map(n => field.kind[n]), [behind]); expect(lit().filter(Boolean)).toHaveLength(1); expect(lit()).toHaveLength(2);
     g.shields(at, next(at).map(n => field.kind[n])); expect(lit()).toEqual([false, false]);
+  });
+});
+
+const shared = (a: Box, b: Box): number => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+
+describe('a panel about a shot, seen with the camera of the first look', () => {
+  beforeAll(async () => {
+    vi.stubGlobal('window', { clearTimeout, setTimeout });
+    vi.stubGlobal('addEventListener', () => {});
+    for (const file of readdirSync('tools/art/models').filter(f => f.endsWith('.ts'))) await loadPack(new Blob([readFileSync(`public/art/${file.replace(/ts$/, 'bin')}`)]));
+  });
+  afterAll(() => { vi.unstubAllGlobals(); });
+
+  const ground = (seed: number): Ground => ({
+    home: false, biome: 'meadow', look: seed, silent: false, marks: [], sky: [], field: makeField(seed),
+    plots: CELLS.slice(0, 19).map(([q, r], i) => ({ q, r, look: seed + i * 131, land: i ? 'open' : 'gate', seen: true, core: '' })),
+  });
+
+  function looking(width: number, height: number, seed: number) {
+    const canvas = { clientWidth: width, clientHeight: height, style: { cursor: '' } };
+    const t = new Theatre(canvas as unknown as HTMLCanvasElement);
+    t.film = { use: () => {} } as unknown as Theatre['film'];
+    Object.assign(t, { w: width, h: height });
+    const g = ground(seed); t.toBattle(g); t.close.tick(100);
+    expect(t.screenOf(hexAt(0, 0))!.x).toBeGreaterThan(width / 4);
+    const bars = BARS[layoutOf(width, height)];
+    return { t, field: g.field!, room: { left: 6, top: bars.top, right: width - 6, bottom: height - bars.bottom }, screenOf: (hex: number, high: number) => t.screenOf(hex, high) };
+  }
+
+  function shots(kind: (0 | 1 | 2)[], seed: number): [number, number][] {
+    let n = seed * 7919 + 1; const roll = (): number => (n = (n * 48271) % 2147483647);
+    const open = kind.flatMap((k, i) => (k ? [] : [i])), list: [number, number][] = [];
+    while (list.length < 10) { const a = open[roll() % open.length], b = open[roll() % open.length]; if (steps(a, b) >= 2 && steps(a, b) <= 7) list.push([a, b]); }
+    return list;
+  }
+
+  const tagOf = (at: { x: number; y: number }): Box => ({ left: at.x - 21, top: at.y - 22, right: at.x + 21, bottom: at.y });
+  type Look = ReturnType<typeof looking>;
+  const keepOf = (l: Look, a: number, b: number): Keep => shotKeep(l.screenOf, a, b, tagOf(l.screenOf(b, 0.14)!))!;
+  const put = (l: Look, to: number, size: { w: number; h: number }, keep: Keep, was?: number) => {
+    const p = beside(l.screenOf(to, 0)!, size, l.room, keep, was);
+    return { side: p.side!, box: { left: p.x, top: p.y, right: p.x + size.w, bottom: p.y + size.h } };
+  };
+
+  it.each([
+    ['1280x720', 1280, 720, { w: 262, h: 285 }],
+    ['390x844, closed', 390, 844, { w: 216, h: 55 }],
+    ['390x844, open', 390, 844, { w: 310, h: 180 }],
+  ] as const)('leaves who is aimed at free, and nearly always the shooter and the line (%s)', (_, width, height, size) => {
+    let total = 0, covered = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const l = looking(width, height, seed);
+      for (const [from, to] of shots(l.field.kind, seed)) {
+        const keep = keepOf(l, from, to), { box } = put(l, to, size, keep);
+        for (const k of keep.target) expect(shared(box, k), `seed ${seed}, ${from} at ${to}`).toBe(0);
+        expect(box.left >= l.room.left && box.right <= l.room.right && box.top >= l.room.top && box.bottom <= l.room.bottom).toBe(true);
+        total++; if (shared(box, keep.shooter) > 0 || under(keep.line, box) > 0) covered++;
+      }
+      l.t.endBattle();
+    }
+    expect(total).toBe(200);
+    if (size.h < 100 || width > 1000) expect(covered, 'the shooter or the line').toBeLessThanOrEqual(10);
+  });
+
+  it('stays where it is while the camera moves a little', () => {
+    let clean = 0, total = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const l = looking(1280, 720, seed), size = { w: 262, h: 285 }, aimed = shots(l.field.kind, seed).map(([from, to]) => ({ from, to, side: put(l, to, size, keepOf(l, from, to)).side }));
+      const { goal } = l.t.close; l.t.close.to({ x: goal.x + 0.03, yaw: goal.yaw + 0.03 }, true); l.t.close.tick(100);
+      for (const { from, to, side } of aimed) {
+        const keep = keepOf(l, from, to), now = put(l, to, size, keep, side);
+        total++; if (now.side === side) clean++; else expect(hides(now.box, keep)).toBe(0);
+      }
+      l.t.endBattle();
+    }
+    expect(clean / total).toBeGreaterThan(0.9);
+  });
+
+  it('keeps the chances of five wardens side by side readable', () => {
+    for (const [width, height] of [[1280, 720], [390, 844]]) for (let seed = 1; seed <= 20; seed++) {
+      const l = looking(width, height, seed);
+      for (const row of [-3, 0, 2]) for (let picked = 0; picked < 5; picked++) {
+        const tags = Array.from({ length: 5 }, (_, i) => ({ ...l.screenOf(hexAt(i - 2, row), 0.14)!, w: 42, h: 22, picked: i === picked }));
+        const lifts = stack(tags), boxes = tags.map((t, i) => ({ left: t.x - 21, right: t.x + 21, top: t.y - 22 - lifts[i], bottom: t.y - lifts[i] }));
+        expect(lifts[picked]).toBe(0);
+        lifts.forEach(up => expect(up).toBeLessThanOrEqual(44));
+        boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => expect(shared(a, b), `${width}, seed ${seed}, row ${row}`).toBeLessThanOrEqual((42 * 22) / 3)));
+      }
+      l.t.endBattle();
+    }
+  });
+});
+
+describe('what has to be seen', () => {
+  it('measures the part of a line under a box', () => {
+    const box = { left: 10, top: 0, right: 20, bottom: 10 };
+    expect(under([{ x: 0, y: 5 }, { x: 40, y: 5 }], box)).toBeCloseTo(10);
+    expect(under([{ x: 0, y: 20 }, { x: 40, y: 20 }], box)).toBe(0);
+    expect(under([{ x: 15, y: 5 }, { x: 15, y: 30 }], box)).toBeCloseTo(5);
+  });
+  it('moves a panel off the shooter who stands right of the one aimed at', () => {
+    const shooter = figure({ x: 700, y: 330 }, { x: 700, y: 290 }), target = figure({ x: 400, y: 330 }, { x: 400, y: 290 });
+    const keep: Keep = { shooter, target: [target], line: [{ x: 700, y: 310 }, { x: 400, y: 310 }], others: [] };
+    const room = { left: 6, top: 96, right: 1274, bottom: 570 }, size = { w: 260, h: 240 }, to = beside({ x: 400, y: 330 }, size, room, keep);
+    expect(to.x).toBe(400 - 34 - 260);
+  });
+
+  const room = { left: 6, top: 96, right: 1274, bottom: 570 }, size = { w: 260, h: 240 }, at = { x: 400, y: 330 };
+  const aimed = (shooterAt: number, others: Box[] = []): Keep => {
+    const shooter = figure({ x: shooterAt, y: 330 }, { x: shooterAt, y: 290 }), target = figure(at, { x: 400, y: 290 });
+    return { shooter, target: [target], line: [{ x: shooterAt, y: 310 }, { x: 400, y: 310 }], others };
+  };
+  const boxed = (p: { x: number; y: number }): Box => ({ left: p.x, top: p.y, right: p.x + size.w, bottom: p.y + size.h });
+
+  it('leaves the chances above other wardens free when there is a free place', () => {
+    const open = beside(at, size, room, aimed(150));
+    const tags = [0, 1, 2].map(i => ({ left: 450 + i * 60, top: 200, right: 492 + i * 60, bottom: 222 }));
+    const to = beside(at, size, room, aimed(150, tags));
+    expect(tags.some(t => shared(boxed(open), t) > 0)).toBe(true);
+    for (const t of tags) expect(shared(boxed(to), t)).toBe(0);
+    expect(hides(boxed(to), aimed(150, tags))).toBe(0);
+  });
+
+  it('leaves its place when that hides the shooter and another hides only a little of other chances', () => {
+    const strip = [{ left: room.left, top: 333, right: room.right, bottom: 335 }];
+    const had = beside(at, size, room, aimed(150, strip));
+    expect(had.side).toBe(0);
+    const keep = aimed(500, strip), now = beside(at, size, room, keep, had.side);
+    expect(now.side).not.toBe(had.side);
+    expect(shared(boxed(now), keep.shooter)).toBe(0);
+    expect(under(keep.line, boxed(now))).toBe(0);
+  });
+
+  it('keeps its place when only other chances are under it and every place hides some', () => {
+    const strip = [{ left: room.left, top: 333, right: room.right, bottom: 335 }];
+    expect(beside(at, size, room, aimed(700, strip), 1).side).toBe(1);
+  });
+
+  const small = { w: 200, h: 120 }, corner = { left: 1000, top: 96, right: 1260, bottom: 336 };
+  const second = (p: { x: number; y: number }): Box => ({ left: p.x, top: p.y, right: p.x + small.w, bottom: p.y + small.h });
+
+  it('puts a second panel where the shooter and the line stay free', () => {
+    const keep = aimed(500), plain = clearOf(at, small, room, corner)!, to = clearOf(at, small, room, corner, keep)!;
+    expect(shared(second(plain), keep.shooter)).toBeGreaterThan(0);
+    expect(shared(second(to), keep.shooter)).toBe(0);
+    expect(under(keep.line, second(to))).toBe(0);
+    expect(shared(second(to), corner)).toBe(0);
+  });
+
+  it('leaves the second panel out when every free place hides the shooter or the line', () => {
+    expect(clearOf(at, small, room, corner, { ...aimed(500), shooter: { ...room } })).toBeNull();
+    const across: [{ x: number; y: number }, { x: number; y: number }][] = [[{ x: room.left, y: room.top }, { x: room.right, y: room.bottom }]];
+    const tall = { w: 260, h: 460 }, left = { left: 6, top: 96, right: 266, bottom: 556 };
+    expect(clearOf(at, tall, room, left)).not.toBeNull();
+    expect(clearOf(at, tall, room, left, { ...aimed(500), line: across[0] })).toBeNull();
+  });
+});
+
+describe('chances above wardens who stand behind one another', () => {
+  it('lifts a farther one at most two heights, and leaves at least half of each to read', () => {
+    const tags = [100, 96, 92, 88].map((y, i) => ({ x: 200, y, w: 42, h: 22, picked: i === 0 }));
+    const lifts = stack(tags), boxes = tags.map((t, i) => ({ left: 179, right: 221, top: t.y - 22 - lifts[i], bottom: t.y - lifts[i] }));
+    expect(lifts[0]).toBe(0);
+    lifts.forEach(up => expect(up).toBeLessThanOrEqual(44));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => expect(shared(a, b)).toBeLessThanOrEqual((42 * 22) / 2)));
+  });
+});
+
+describe('the why of a shot', () => {
+  it('is closed at first, opens with a touch and stays open for the next warden', () => {
+    const { s, b, us, them } = led(); clear(b);
+    onHex(s, them[0].at, 'click');
+    const why = (): Node => all(panel('shot')).find(n => String(n.props.class ?? '').includes('aim-why'))!;
+    const shut = (): boolean => String(panel('shot')!.props.class).split(' ').includes('shut');
+    expect(shut()).toBe(true); expect(us[0].actions).toBe(2);
+    why().props.onClick(); expect(shut()).toBe(false);
+    screen().find(n => n.props['aria-label'] === 'The next warden')!.props.onClick(); expect(shut()).toBe(false);
   });
 });

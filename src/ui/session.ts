@@ -26,7 +26,7 @@ export interface Ui {
   toasts: Toast[]; /** Rule number of advice that was waved away, and in which week. */ quiet: Record<number, number>;
   /** Seen for the first time this session, to make new things light up. */ fresh: Partial<Record<System, boolean>>;
   hover: number; error: string;
-  battle: { chosen: string; doing: '' | 'shoot' | 'charge' | 'talk' | 'patch' | 'lift'; at: string };
+  battle: { chosen: string; doing: '' | 'shoot' | 'charge' | 'talk' | 'patch' | 'lift'; at: string; why?: boolean };
   hurried: boolean;
   /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number } | null;
   /** Worlds that lit up on the last trip, to be shown when the team is home, and the gate it came home from. */ found: number[]; from: number;
