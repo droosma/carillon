@@ -1,7 +1,9 @@
-// Baking takes every core it can get. This keeps it polite: a low priority, and only a few bakes at a time on the whole machine.
+// Baking takes every core it can get. This keeps it polite: it gives way to other programs, unless it was started with a priority of its own,
+// and only a few bakes run at a time on the whole machine.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { setPriority } from 'node:os';
+import { getPriority } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
+import { giveWay } from '../give-way.ts';
 
 const DIR = '.cache/bake';
 
@@ -18,7 +20,7 @@ function clearIfLeft(place: string): void {
 
 /** Waits until fewer than `most` other bakes are running. The place is free again when this script ends. */
 export async function myTurn(most = 2): Promise<void> {
-  setPriority(0, 10);
+  if (getPriority() === 0) giveWay();
   mkdirSync(DIR, { recursive: true });
   for (;;) {
     for (let i = 0; i < most; i++) {
