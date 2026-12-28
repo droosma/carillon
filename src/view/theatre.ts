@@ -3,7 +3,7 @@
 // The screens call the methods here; this file knows nothing about the rules.
 import * as THREE from 'three';
 import type { BiomeId } from '../core/ids.ts';
-import { BattleView, bring, firstLook, lookFrom, type Look } from './battle-view.ts';
+import { BARS, BattleView, bring, firstLook, frameOf, layoutOf, lookFrom, type Frame, type Layout, type Look } from './battle-view.ts';
 import { Rig, type Aim, type Limits } from './camera.ts';
 import { Company } from './company.ts';
 import { ChamberFloor, LandFloor } from './floor.ts';
@@ -23,8 +23,6 @@ import { loadFaces, loadSurfaces, shared } from './surface.ts';
 export type Place = 'map' | 'world' | 'station';
 export type Quality = 'auto' | 'high' | 'low';
 const MAP: Limits = { dist: [1.5, 17], pitch: [0.55, 1.35], reach: 7.5 }, CLOSE: Limits = { dist: [0.3, 3.6], pitch: [0.03, 1.1], reach: 2 }, WIDE: Limits = { dist: [2, 13], pitch: [0.42, 1.25], reach: 2.8 }, CHAMBER: Limits = { dist: [1.6, 5], pitch: [0.3, 1.2], reach: 1 }, BASE: Limits = { dist: [4, 13], pitch: [0.6, 1.3], reach: 3.6 };
-/** A screen this narrow has its panel below the picture, over the lower third. */
-const NARROW = 760, PANEL = 1 / 6;
 export interface Label { el: HTMLElement; at: THREE.Vector3; /** Hidden beyond this camera distance. */ far: number }
 
 /** How much light the camera lets in on bright planets, and how bright something has to be there before it glows. */
@@ -35,7 +33,7 @@ export class Theatre {
   /** A system and perhaps one of its planets; in the station a slot number as `i`. */ onPick: (hit: Hit | null, how: 'hover' | 'click' | 'open') => void = () => {}; onBack: () => void = () => {}; /** Somebody keeps zooming where the camera can go no further: into a planet, or back out to the stars. */ onPast: (way: 'in' | 'out') => void = () => {}; private push = 0; /** Every frame, after the cameras have moved. */ onFrame: (dt: number) => void = () => {};
   /** A battle is being fought on the planet, and this is how it is looked at. */ fighting = false; battle: BattleView | null = null;
   /** The hexagon of a battle under the pointer, -1 when it is over none. */ onHex: (hex: number, how: 'hover' | 'click') => void = () => {}; private over = -1; private dragging = false;
-  private peace: { goal: Aim; now: Aim; limits: Limits; wide: boolean; shift: { x: number; y: number }; set: number; ground: Ground; look: Look; tall: boolean } | null = null;
+  private peace: { goal: Aim; now: Aim; limits: Limits; wide: boolean; shift: { x: number; y: number }; set: number; ground: Ground; look: Look; tall: boolean; layout: Layout } | null = null;
   /** Time of day: 0 dawn, 0.5 noon, 1 dusk, 1.4 deep night. */ day = 0.72; private dayTo = 0.72; private dayRate = 0.6;
   private w = 1; private h = 1; private fadeAt = 0; private fadeTo = 1; private hover: Hit | null = null; private held: Hit | null = null; private readonly ray = new THREE.Raycaster(); private ready = false; private fast = 0; private still = false; private readonly v = new THREE.Vector3();
 
@@ -104,11 +102,11 @@ export class Theatre {
     const rig = this.close, was = this.place, before = { goal: { ...(leant ?? rig.goal) }, now: { ...rig.now }, limits: rig.limits, wide: this.wide, shift: { ...rig.shift } };
     const drawn = { ...ground, field: { ...ground.field!, kind: [...ground.field!.kind] } };
     this.land.show(drawn);
-    const site = this.land.site!, { narrow, tall, up } = this.screen();
+    const site = this.land.site!, { layout, tall, up, frame } = this.screen();
     this.shift(0, up);
-    const look = firstLook(rig, site, narrow);
+    const look = firstLook(rig, site, frame);
     this.land.makeRoom(look.room);
-    this.peace = { ...before, set: up, ground: drawn, look, tall }; this.fighting = true; this.wide = false;
+    this.peace = { ...before, set: up, ground: drawn, look, tall, layout }; this.fighting = true; this.wide = false;
     const battle = (this.battle = new BattleView(new LandFloor(this.land), site.arena!, ground.field!));
     battle.squad.onNoise = what => this.company.onNoise(what);
     this.go('world'); this.hang(look.aim.yaw); rig.limits = look.limits; rig.haste = this.calm ? 14 : 2.6;
@@ -125,18 +123,19 @@ export class Theatre {
     const p = this.peace, field = p?.ground.field; if (!p || !field || !this.battle || !hexes.some(i => field.kind[i])) return;
     p.ground = { ...p.ground, field: { ...field, kind: field.kind.map((k, i) => (hexes.includes(i) ? 0 : k)) } }; this.land.show(p.ground);
   }
-  private screen(): { narrow: boolean; tall: boolean; up: number } {
-    const width = this.canvas.clientWidth || this.w, height = this.canvas.clientHeight || this.h, narrow = width <= NARROW;
+  private screen(): { layout: Layout; tall: boolean; up: number; frame: Frame } {
+    const width = this.canvas.clientWidth || this.w, height = this.canvas.clientHeight || this.h, layout = layoutOf(width, height);
     this.close.size(width, height);
-    return { narrow, tall: height > width, up: narrow ? PANEL : 0 };
+    const bars = BARS[layout];
+    return { layout, tall: height > width, up: (bars.bottom - bars.top) / (2 * height), frame: frameOf(width, height) };
   }
   /** The window has another size in the middle of a battle. */
   private refit(): void {
     const p = this.peace; if (!p || !this.battle) return;
-    const rig = this.close, { narrow, tall, up } = this.screen(), turned = tall !== p.tall || (up !== 0) !== (p.set !== 0);
+    const rig = this.close, { layout, tall, up, frame } = this.screen(), turned = tall !== p.tall || layout !== p.layout;
     if (rig.shift.x === 0 && rig.shift.y === p.set) { this.shift(0, up); p.set = up; }
-    const look = lookFrom(rig, this.battle.arena, p.look.aim, narrow);
-    rig.limits = look.limits; p.tall = tall;
+    const look = lookFrom(rig, this.battle.arena, p.look.aim, frame);
+    rig.limits = look.limits; p.tall = tall; p.layout = layout;
     // a phone that is turned gets to see the whole field again; otherwise the player's own view stays
     if (!turned) return rig.to({});
     if (this.land.site!.clear === p.look.room) { this.land.makeRoom(look.room); p.look = look; }
@@ -156,7 +155,7 @@ export class Theatre {
   /** Bring this into view when it is not, a little, and only then. */
   follow(hex: number): void {
     const at = this.battle?.arena.at[hex]; if (!at || this.dragging) return;
-    const to = bring(this.close, at, (this.canvas.clientWidth || this.w) <= NARROW); if (!to) return;
+    const to = bring(this.close, at, this.screen().frame); if (!to) return;
     this.close.haste = this.calm ? 14 : 2.6; this.close.to(to, this.calm);
   }
   private hexAt(e: { clientX: number; clientY: number }): number { this.aim(e); return this.battle!.pick(this.ray.ray); }

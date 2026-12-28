@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { HEXES, hexAt, makeField } from '../src/core/battle/field.ts';
 import { CELLS } from '../src/core/hex.ts';
 import { hexUnder, WIDE } from '../src/view/arena.ts';
-import type { BattleView } from '../src/view/battle-view.ts';
+import { BARS, frameOf, layoutOf, type BattleView, type Frame } from '../src/view/battle-view.ts';
 import type { Ground } from '../src/view/landing.ts';
 import { loadPack } from '../src/view/models.ts';
 import { Theatre } from '../src/view/theatre.ts';
@@ -22,6 +22,7 @@ beforeAll(async () => {
 afterAll(() => { vi.unstubAllGlobals(); });
 
 type Biome = 'meadow' | 'lantern';
+const up = (width: number, height: number): number => { const bars = BARS[layoutOf(width, height)]; return (bars.bottom - bars.top) / (2 * height); };
 const ground = (biome: Biome, seed: number): Ground => ({
   home: false, biome, look: seed, silent: false, marks: [], sky: [], field: makeField(seed),
   plots: CELLS.slice(0, 19).map(([q, r], i) => ({ q, r, look: seed + i * 131, land: i ? 'open' : 'gate', seen: true, core: '' })),
@@ -70,14 +71,15 @@ describe.each(['meadow', 'lantern'] as const)('a battle on a %s planet', biome =
   });
 
   it('has all of the field in the picture, also above the panel of a narrow screen', () => {
-    for (const [width, height, low] of [[1280, 720, -1], [390, 844, -1 / 3]]) for (const seed of seeds) {
+    for (const [width, height] of [[1280, 720], [390, 844]]) for (const seed of seeds) {
+      const { low, high } = frameOf(width, height);
       const { t, arrive, screen } = theatre(width, height), view = t.toBattle(ground(biome, seed));
       arrive();
       for (const h of view.arena.at) {
         const p = screen(h);
         expect(Math.abs(p.x), `${width}, seed ${seed}`).toBeLessThan(0.96);
         expect(p.y, `${width}, seed ${seed}`).toBeGreaterThan(low);
-        expect(p.y, `${width}, seed ${seed}`).toBeLessThan(0.9);
+        expect(p.y, `${width}, seed ${seed}`).toBeLessThan(Math.min(0.9, high));
       }
       const yaw = t.close.now.yaw - t.land.site!.art.gate.ry;
       expect(Math.abs(yaw)).toBeLessThan(1);
@@ -157,10 +159,11 @@ describe('the camera of a battle', () => {
   });
 
   it('follows only what is near the edge, a little, and never while somebody drags', () => {
-    for (const [width, height, middle] of [[1280, 720, 0], [390, 844, 1 / 3]]) {
+    for (const [width, height] of [[1280, 720], [390, 844]]) {
+      const free = frameOf(width, height), middle = (free.high + free.low) / 2;
       const { t, arrive, screen, hand } = theatre(width, height), view = t.toBattle(ground('meadow', 7));
       arrive();
-      t.close.to({ dist: t.close.goal.dist * 0.45 }); arrive();
+      t.close.to({ dist: t.close.goal.dist * 0.3 }); arrive();
       let from = still(t);
       t.follow(hexAt(0, 0));
       expect(t.close.goal).toEqual(from);
@@ -180,7 +183,7 @@ describe('the camera of a battle', () => {
       arrive();
       const p = screen(edge);
       expect(Math.abs(p.x)).toBeLessThanOrEqual(2 / 3 + 0.01);
-      expect(Math.abs(p.y - middle)).toBeLessThanOrEqual((1 - middle) * (2 / 3) + 0.01);
+      expect(Math.abs(p.y - middle)).toBeLessThanOrEqual((free.high - free.low) / 3 + 0.01);
     }
   });
 
@@ -196,11 +199,11 @@ describe('the camera of a battle', () => {
 
   it('fits the field again when the screen is turned in a battle', () => {
     const { t, arrive, screen, resize } = theatre(844, 390), view = t.toBattle(ground('meadow', 7));
-    const inPicture = (low: number) => view.arena.at.every(h => { const p = screen(h); return Math.abs(p.x) < 0.96 && p.y > low && p.y < 0.9; });
-    for (const [width, height, low] of [[390, 844, -1 / 3], [844, 390, -1]]) {
+    const inPicture = ({ low, high }: Frame) => view.arena.at.every(h => { const p = screen(h); return Math.abs(p.x) < 0.96 && p.y > low && p.y < Math.min(0.9, high); });
+    for (const [width, height] of [[390, 844], [844, 390]]) {
       resize(width, height); arrive();
-      expect(t.close.shift.y).toBeCloseTo(width < height ? 1 / 6 : 0);
-      expect(inPicture(low), `${width}`).toBe(true);
+      expect(t.close.shift.y).toBeCloseTo(up(width, height));
+      expect(inPicture(frameOf(width, height)), `${width}`).toBe(true);
     }
     t.close.to({ dist: 1 }, true);
     resize(850, 390);
@@ -275,7 +278,7 @@ describe('the camera of a battle', () => {
       expect([t.place, t.fighting, t.battle]).toEqual(['world', true, view]);
       expect(t.land.scene.children).toContain(view.grid.root);
       expect(t.close.limits).not.toBe(limits);
-      expect(t.close.shift.y).toBeCloseTo(1 / 6);
+      expect(t.close.shift.y).toBeCloseTo(up(390, 844));
       leave(t);
       expect([t.fighting, t.battle]).toEqual([false, null]);
       expect(t.land.scene.children).not.toContain(view.grid.root);

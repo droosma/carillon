@@ -112,6 +112,10 @@ const ring: Act<'pulse'> = (_, act, s) => pulse(s, act.who);
 
 const ACTS: { [A in BattleAct['a']]: Act<A> } = { move, shoot: shot, talk: speak, patch: mend, charge: blow, pulse: ring, duck: cower, watch: guard, leave: through, lift: pickUp, drop: putDown, end };
 
+export function why(s: GameState, act: BattleAct): string {
+  const r = playBattle(structuredClone(s), act); return r.ok ? '' : r.why;
+}
+
 /** A battle that is over says what happened last, and then everything follows as after a quick fight. */
 export function endBattle(s: GameState, who = ''): void {
   const c = s.field?.clash; if (!c || !c.over) return;
