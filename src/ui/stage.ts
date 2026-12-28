@@ -45,7 +45,7 @@ export const loadRest = (step: (part: number) => void): Promise<void> => fetchRe
 // ---- waiting, and not waiting --------------------------------------------------------------------------------------
 let hurry: (() => void) | null = null;
 /** A pause that any key or click cuts short. Says whether one did. */
-export const pause = (ms: number): Promise<boolean> => new Promise(done => { const t = setTimeout(() => end(false), settings.calm ? Math.min(ms, 220) : ms), cut = (): void => end(true); function end(short: boolean) { clearTimeout(t); if (hurry === cut) hurry = null; done(short); } hurry = cut; });
+export const pause = (ms: number, until?: Promise<unknown>): Promise<boolean> => new Promise(done => { const t = setTimeout(() => end(false), settings.calm && !until ? Math.min(ms, 220) : ms), cut = (): void => end(true); function end(short: boolean) { clearTimeout(t); if (hurry === cut) hurry = null; done(short); } hurry = cut; void until?.then(() => end(false)); });
 export const skip = (): boolean => { if (!hurry) return false; hurry(); return true; };
 
 let timers: number[] = [];

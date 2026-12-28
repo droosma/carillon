@@ -57,6 +57,8 @@ export const playing = (): boolean => !!state;
 const NAMES: Partial<Record<Command['do'], string>> = { build: 'building', move_room: 'moving a room', clear_room: 'clearing a room', repair: 'the repairs', study: 'the choice of project', relic: 'the decision about a relic', craft: 'making kit', recruit: 'hiring', dismiss: 'sending somebody home', perk: 'a promotion', way_station: 'the outpost', work: 'construction', clear_work: 'dismantling', compute: 'the address computer', compute_first: 'the address computer', compute_share: 'the share of Research', treaty: 'a treaty', break_treaty: 'breaking a treaty', gift: 'a gift' };
 type Done = Reply & { lines?: Change[]; events?: BattleEvent[] };
 const listeners: ((c: Command, r: Done) => void)[] = [];
+const askers: ((c: Command) => void)[] = [];
+export const onBefore = (f: (typeof askers)[number]): void => { askers.push(f); };
 /** Told when the rules say no. */
 let refused: () => void = () => {}; export const onRefuse = (f: () => void): void => { refused = f; };
 /** Told after every command that went through. */
@@ -64,7 +66,7 @@ export const onAct = (f: (typeof listeners)[number]): void => { listeners.push(f
 /** Carry out a command. A refusal is shown to the player in the rules' own words. */
 export function act(c: Command): Done {
   const s = game(), before = UNDOABLE.has(c.do) ? JSON.stringify(s) : ''; let r: Done;
-  try { r = run(s, c); } catch (e) { console.error(e); toast('Something went wrong, and nothing was changed. The last save is safe.', 'bad', 6000); if (before) state = JSON.parse(before) as GameState; redraw(); return { ok: false, why: String(e) }; }
+  try { for (const f of askers) f(c); r = run(s, c); } catch (e) { console.error(e); toast('Something went wrong, and nothing was changed. The last save is safe.', 'bad', 6000); if (before) state = JSON.parse(before) as GameState; redraw(); return { ok: false, why: String(e) }; }
   if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (before) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
 }
 /** Anything without dice can be taken back for this long, in seconds of the clock. */
