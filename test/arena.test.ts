@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { HEXES, hexAt, makeField, next } from '../src/core/battle/field.ts';
 import { arena, hexUnder, WIDE, type Arena } from '../src/view/arena.ts';
 import { compose, EDGE, hexDist, lightsOf, type Diorama, type Placed } from '../src/view/diorama.ts';
+import { LIFT, slopeOf } from '../src/view/grid.ts';
 import { Landing, type Ground } from '../src/view/landing.ts';
 import { ON_WORLD, SHOULDER } from '../src/view/figures.ts';
 import { geometry, groundAt, loadPack } from '../src/view/models.ts';
@@ -26,6 +27,27 @@ const ground = (art: Diorama, x: number, z: number): number => {
   const c = Math.cos(art.tile.ry), n = Math.sin(art.tile.ry);
   return groundAt(art.tile.model, x * c - z * n, x * n + z * c);
 };
+/** The height of the picture of the ground from straight above, at the points of a map `CELL` apart. */
+const CELL = 0.004, HALF = 0.85, SIDE = Math.round((2 * HALF) / CELL) + 1;
+function surface(g: THREE.BufferGeometry, ry: number): (x: number, z: number) => number {
+  const map = new Float32Array(SIDE * SIDE).fill(-9), at = g.getAttribute('position'), index = g.index!, c = Math.cos(ry), n = Math.sin(ry);
+  const points = Array.from({ length: at.count }, (_, i) => [at.getX(i) * c + at.getZ(i) * n, at.getY(i), -at.getX(i) * n + at.getZ(i) * c]);
+  for (let t = 0; t < index.count; t += 3) {
+    const [a, b, d] = [0, 1, 2].map(k => points[index.getX(t + k)]);
+    const area = (b[0] - a[0]) * (d[2] - a[2]) - (d[0] - a[0]) * (b[2] - a[2]);
+    if (Math.abs(area) < 1e-10) continue;
+    const cell = (v: number) => Math.max(0, Math.min(SIDE - 1, v));
+    for (let k = cell(Math.ceil((Math.min(a[2], b[2], d[2]) + HALF) / CELL)); k <= cell(Math.floor((Math.max(a[2], b[2], d[2]) + HALF) / CELL)); k++)
+      for (let i = cell(Math.ceil((Math.min(a[0], b[0], d[0]) + HALF) / CELL)); i <= cell(Math.floor((Math.max(a[0], b[0], d[0]) + HALF) / CELL)); i++) {
+        const x = i * CELL - HALF, z = k * CELL - HALF;
+        const u = ((x - a[0]) * (d[2] - a[2]) - (d[0] - a[0]) * (z - a[2])) / area, v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / area;
+        if (u < -0.001 || v < -0.001 || u + v > 1.001) continue;
+        const y = a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * v;
+        if (y > map[k * SIDE + i]) map[k * SIDE + i] = y;
+      }
+  }
+  return (x, z) => map[Math.round((z + HALF) / CELL) * SIDE + Math.round((x + HALF) / CELL)];
+}
 const UP = new THREE.Vector3(0, 1, 0);
 const isGate = (i: number): boolean => HEXES[i][1] === 0 && Math.abs(HEXES[i][0]) <= 2;
 
@@ -56,9 +78,6 @@ function hidden(things: Placed[], at: { x: number; y: number; z: number }): numb
   }
   return total / 8;
 }
-
-/** The steps that the ground of a kind of planet has of itself, under the field: ice has ridges, salt has basins, the dry city has streets below the street, the glass desert and the storm plains have crusts that stand up, the works have a split floor and a hulk has decks. */
-const STEP = { meadow: 0.06, lantern: 0.06, rime: 0.11, salt: 0.09, drowned: 0.19, reef: 0.06, glass: 0.1, storm: 0.08, works: 0.19, hulk: 0.13 };
 
 describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 'storm', 'works', 'hulk'] as const)('the field of a battle on a %s planet', biome => {
   const planets = () => Array.from({ length: 40 }, (_, i) => {
@@ -133,10 +152,10 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 
   });
 
   it('leaves room for a person on every open hexagon', () => {
-    for (const { a, art, field, seed } of all) {
+    for (const { a, field, seed } of all) {
       const points = [...a.props, a.blade, a.gate].flatMap(p => corners(p).map(v => ({ v, model: p.model })));
       // what is under the ground, as the foundation of the gate, is in nobody's way
-      const low = points.filter(({ v }) => { const up = v.y - ground(art, v.x, v.z); return up > 0.005 && up < 0.2; });
+      const low = points.filter(({ v }) => { const up = v.y - a.level.at(v.x, v.z); return up > 0.005 && up < 0.2; });
       HEXES.forEach((_, i) => {
         if (field.kind[i]) return;
         const near = low.filter(({ v }) => Math.hypot(v.x - a.at[i].x, v.z - a.at[i].z) < 0.04);
@@ -158,7 +177,7 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 
     expect(new Set(all.map(p => p.a.mirror)).size).toBe(2);
   });
 
-  it('keeps neighbours as neighbours, on the tile and at nearly the same height', () => {
+  it('keeps neighbours as neighbours, on the tile and at nearly the same height, gate or not', () => {
     for (const { a, seed } of all) {
       HEXES.forEach((_, i) => {
         const h = a.at[i], where = `seed ${seed}, hexagon ${HEXES[i]}`;
@@ -166,11 +185,53 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 
         expect(hexDist(h.x, h.z), where).toBeLessThanOrEqual(EDGE);
         for (const n of next(i).filter(n => n >= 0)) {
           expect(Math.hypot(a.at[n].x - h.x, a.at[n].z - h.z), where).toBeCloseTo(WIDE, 4);
-          expect(Math.abs(a.at[n].y - h.y), where).toBeLessThanOrEqual(STEP[biome]);
+          expect(Math.abs(a.at[n].y - h.y), where).toBeLessThanOrEqual(0.03);
         }
       });
       expect(hexUnder(a, a.at[hexAt(0, 0)].x + 2, a.at[hexAt(0, 0)].z)).toBe(-1);
     }
+  });
+
+  it('lies level under the field: the grid above the picture of the ground, and feet on it', () => {
+    for (const { a, art, field, seed } of all) {
+      const picture = surface(a.level.picture(geometry(art.tile.model)), art.tile.ry), o = a.at[hexAt(0, 0)], e = a.at[hexAt(1, 0)];
+      const radius = (WIDE / Math.sqrt(3)) * 0.95, turn = Math.atan2(-(e.z - o.z), e.x - o.x);
+      HEXES.forEach((_, i) => {
+        if (field.kind[i]) return;
+        const h = a.at[i], [gx, gz] = slopeOf(a.at, i), where = `seed ${seed}, hexagon ${HEXES[i]}`;
+        let above = 0;
+        for (let k = 0; k < 100; k++) {
+          const side = Math.floor((k / 100) * 6), t = (k / 100) * 6 - side, from = turn + (side * Math.PI) / 3, to = from + Math.PI / 3;
+          const dx = radius * (Math.cos(from) * (1 - t) + Math.cos(to) * t), dz = -radius * (Math.sin(from) * (1 - t) + Math.sin(to) * t);
+          if (picture(h.x + dx, h.z + dz) < h.y + LIFT + gx * dx + gz * dz) above++;
+        }
+        expect(above, where).toBeGreaterThanOrEqual(95);
+        // the feet of whoever stands there; where the tile has no picture at all, past its edge or in a seam, there is nothing to be in
+        for (const [dx, dz] of [[0, 0], [0.025, 0], [-0.025, 0], [0, 0.025], [0, -0.025]]) {
+          const x = h.x + dx, z = h.z + dz, y = picture(x, z);
+          if (y > -1 && hexDist(x, z) < EDGE) expect(Math.abs(y - a.level.at(x, z)), where).toBeLessThanOrEqual(0.004);
+        }
+      });
+    }
+  });
+
+  it('keeps the gate at its height, and leaves the ground outside the field and the tile itself as they were', () => {
+    for (const { a, art, seed } of all) {
+      const tile = geometry(art.tile.model), before = Float32Array.from(tile.getAttribute('position').array);
+      expect(a.level.at(art.gate.x, art.gate.z), `seed ${seed}`).toBeCloseTo(ground(art, art.gate.x, art.gate.z), 3);
+      for (const [x, z] of [[0.8, 0], [-0.8, 0.1], [0, 0.85], [0.1, -0.85]]) if (a.level.weight(x, z) === 0) expect(a.level.at(x, z), `seed ${seed}`).toBe(ground(art, x, z));
+      a.level.picture(tile);
+      expect(tile.getAttribute('position').array).toEqual(before);
+    }
+  });
+
+  it('is levelled in under 30 ms', () => {
+    const times = all.slice(0, 8).map(({ art, field, seed }) => {
+      const from = performance.now(), a = arena(art, field, seed, biome);
+      a.level.picture(geometry(art.tile.model));
+      return performance.now() - from;
+    });
+    expect(Math.min(...times), `${biome}: ${times.map(t => t.toFixed(1)).join(' ')} ms`).toBeLessThan(30);
   });
 
   it('has cover of its own, two kinds of low and two of tall', () => {
@@ -204,7 +265,10 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 
     l.lean = true;
     l.makeRoom([[0, 0, 2]]);
     expect(drawn()).toBe(3 + a.props.length);
+    const tile = () => (l as unknown as { root: THREE.Group }).root.children.map(m => (m as THREE.InstancedMesh).geometry).find(g => g.name === bare.tile.model)!.getAttribute('position').array;
+    expect(tile()).not.toEqual(geometry(bare.tile.model).getAttribute('position').array);
     l.show(planet);
     expect(l.site!.art).toEqual(bare);
+    expect(tile()).toBe(geometry(bare.tile.model).getAttribute('position').array);
   });
 });

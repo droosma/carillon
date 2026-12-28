@@ -35,6 +35,7 @@ Everybody on the field has a thin mark under their feet: ours a closed teal ring
 
 The rules say which of the 91 hexagons are open, low or tall (`src/core/battle/field.ts`). `src/view/arena.ts` turns a planet into that ground: it takes away what
 grows on the field and what hangs low over it, and puts one thing in the middle of every low and tall hexagon. The gate and the call blade fill their own.
+The ground under the field is levelled (`src/view/level.ts`): no step of more than 0.03 between hexagons and at most 0.006 of detail, so that the grid and everybody can be seen. Nothing is baked again.
 
 | | what it means | height above the ground | width |
 |---|---|---|---|
@@ -68,7 +69,7 @@ One hexagon is `WIDE` (0.12) from side to side. A model may stick out at most 0.
    raised off the ground (less than zero sinks it). A thing of several pieces is a list of entries, each with its place from the middle and its turn.
 2. Add the biome to `describe.each` in `test/arena.test.ts` and in `test/battle-view.test.ts` and run `npx vitest run test/arena.test.ts test/battle-view.test.ts`.
    They check the sizes, how much of a person each thing hides, that there is room on every open hexagon, that the cover hides no more of the field than on the meadow,
-   and the steps of the ground (`STEP`: several kinds have steps of their own under the field).
+   and that the ground is level under the field: one limit for all kinds.
 
 Where the ground falls away from the gate, its foundation stands clear of it. In a battle the gate is then let in a few millimetres, so that nobody stands in the stone.
 

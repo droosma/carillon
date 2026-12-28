@@ -10,6 +10,7 @@ import { Glints, type Glint } from './lamps.ts';
 import { Herd } from './life-herd.ts';
 import { along, Floor, stand, swing, Walker, type Job, type Way } from './life-ground.ts';
 import { dice, ease, look, outdoors, relief, rough, share, shed, shuttle, smooth, SPAN, Sparks, Steam, TAU, type Vent, type Weld } from './life.ts';
+import type { Level } from './level.ts';
 import { geometry, groundAt, has } from './models.ts';
 import { hasMoves } from './moves.ts';
 import { relief as hills, ROUND, SUNK } from './skin.ts';
@@ -25,6 +26,7 @@ export interface Patch {
 }
 export interface Scene {
   patches: Patch[];
+  /** The ground of the gate's own hexagon, when a battle has levelled it. */ level?: Level;
   biome: BiomeId;
   look: number;
   silent: boolean;
@@ -589,7 +591,8 @@ export function layFloor(s: Scene, reach = 4.3): Floor {
           z = k * f.cell - f.half;
         under(p.back, x, z, v);
         if (Math.max(Math.abs(v.x), Math.abs(v.x) * 0.5 + Math.abs(v.z) * 0.866) > 0.79) continue;
-        const y = v.setY(groundAt(t.model, v.x * c - v.z * q, v.x * q + v.z * c)).applyMatrix4(p.at).y,
+        const up = s.level && p === s.patches[0] ? s.level.at(v.x, v.z) : groundAt(t.model, v.x * c - v.z * q, v.x * q + v.z * c),
+          y = v.setY(up).applyMatrix4(p.at).y,
           at = k * n + i;
         if (y > high[at]) high[at] = y;
       }

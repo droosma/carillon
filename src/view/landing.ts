@@ -49,6 +49,7 @@ export interface Site {
   water: Water;
   /** Kept free of trees and stones while people stand there. */ clear: Circle[];
   /** The field, when a battle is fought here. */ arena?: Arena;
+  /** The picture of the gate's tile on the levelled ground of that field. */ levelled?: THREE.BufferGeometry;
 }
 interface Piece {
   plot: Plot;
@@ -394,26 +395,31 @@ export class Landing {
     const s = this.site;
     if (!s) return;
     this.stale = true;
-    for (const c of this.root.children) (c as THREE.InstancedMesh).dispose();
+    for (const c of this.root.children) {
+      const m = c as THREE.InstancedMesh;
+      if (m.geometry.userData.levelled) m.geometry.dispose();
+      m.dispose();
+    }
     this.root.clear();
     this.lamps.clear();
     const marks = new Set(s.ground.marks.map(m => m.model)),
       mute = s.ground.silent ? 1 : 0,
+      /** What the levelled tile is filed under: it is not drawn together with others of its kind. */ own0 = `${s.art.tile.model} levelled`,
       by = new Map<string, { m: THREE.Matrix4; dim: number; piece: Piece | null }[]>(),
       at = new THREE.Vector3(),
-      put = (p: Placed, base: THREE.Matrix4, dim: number, piece: Piece | null = null) => {
+      put = (p: Placed, base: THREE.Matrix4, dim: number, piece: Piece | null = null, filed = p.model) => {
         if (!has(p.model)) return;
         const o = this.o;
         o.position.set(p.x, p.y, p.z);
         o.rotation.set(p.rx ?? 0, p.ry, 0);
         o.scale.setScalar(p.s);
         o.updateMatrix();
-        by.set(p.model, [...(by.get(p.model) ?? []), { m: base.clone().multiply(o.matrix), dim, piece }]);
+        by.set(filed, [...(by.get(filed) ?? []), { m: base.clone().multiply(o.matrix), dim, piece }]);
       };
     this.pieces.forEach((piece, n) => {
       const { plot, art } = piece,
         dark = plot.seen || n === 0 ? 0 : 0.72;
-      put(art.tile, piece.at, dark, piece);
+      put(art.tile, piece.at, dark, piece, n === 0 && s.arena ? own0 : art.tile.model);
       if (n === 0) {
         put(art.gate, piece.at, 0);
         if (art.blade) put(art.blade, piece.at, 0);
@@ -443,9 +449,13 @@ export class Landing {
           this.lamps.add(at.x, at.y, at.z, l.reach, l.color);
         }
     });
-    for (const [model, list] of by) {
-      const src = geometry(model),
+    for (const [filed, list] of by) {
+      const levelled = filed === own0,
+        model = levelled ? s.art.tile.model : filed,
+        src = levelled ? (s.levelled ??= s.arena!.level.picture(geometry(model))) : geometry(model),
         g = new THREE.BufferGeometry();
+      g.userData.levelled = levelled;
+      g.name = src.name;
       g.setIndex(src.index);
       for (const k of Object.keys(src.attributes)) g.setAttribute(k, src.attributes[k]);
       const st = new Float32Array(list.length * 4);
@@ -476,8 +486,9 @@ export class Landing {
       if (hexDist(v.x, v.z) > 0.78) continue;
       const t = p.art.tile,
         c = Math.cos(t.ry),
-        n = Math.sin(t.ry);
-      best = Math.max(best, v.setY(groundAt(t.model, v.x * c - v.z * n, v.x * n + v.z * c)).applyMatrix4(p.at).y);
+        n = Math.sin(t.ry),
+        field = p === this.pieces[0] ? this.site?.arena : undefined;
+      best = Math.max(best, v.setY(field ? field.level.at(v.x, v.z) : groundAt(t.model, v.x * c - v.z * n, v.x * n + v.z * c)).applyMatrix4(p.at).y);
     }
     return best;
   }
@@ -557,7 +568,7 @@ export class Landing {
       this.stale = false;
       const g = s.ground;
       this.works.set(
-        { patches: this.pieces, biome: g.biome, look: g.look, silent: g.silent, home: g.home, stage: s.clear },
+        { patches: this.pieces, biome: g.biome, look: g.look, silent: g.silent, home: g.home, stage: s.clear, level: s.arena?.level },
         soilOf(this.pieces[0].art.tile.model),
       );
     }

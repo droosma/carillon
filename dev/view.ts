@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import { Dust, Sun, makeGiant, makeSky } from '../src/view/space.ts';
 import { Film, ambient } from '../src/view/film.ts';
-import { geometry, groundAt, loadPack, modelNames } from '../src/view/models.ts';
+import { geometry, loadPack, modelNames } from '../src/view/models.ts';
 import { loadFaces, loadSurfaces, shared, surfaceMaterial } from '../src/view/surface.ts';
 import { compose, type Placed } from '../src/view/diorama.ts';
 import { recipeFor } from '../src/view/recipes/index.ts';
@@ -38,7 +38,7 @@ const mesh = (name: string, mat: THREE.Material) => { const m = new THREE.Mesh(g
 if (q.has('battle')) {
   const mat = surfaceMaterial(), seed = num('seed', 7), field = makeField(seed), d = compose({ biome: (q.get('biome') ?? 'meadow') as BiomeId, seed }), a = arena(d, field, seed, (q.get('biome') ?? 'meadow') as BiomeId);
   const put = (p: Placed) => { const m = mesh(p.model, mat); m.position.set(p.x, p.y, p.z); m.rotation.set(p.rx ?? 0, p.ry, 0); m.scale.setScalar(p.s); scene.add(m); return m; };
-  put(d.tile); a.props.forEach(put); put(a.blade); const w = new Water(); put(a.gate).add(w.mesh); waters.push(w); for (const l of a.lights) lamps.add(l.x, l.y, l.z, l.reach, l.color);
+  const under = put(d.tile); under.geometry = a.level.picture(under.geometry); a.props.forEach(put); put(a.blade); const w = new Water(); put(a.gate).add(w.mesh); waters.push(w); for (const l of a.lights) lamps.add(l.x, l.y, l.z, l.reach, l.color);
   reach = 1.2; const p = (num('pitch', q.has('front') ? 34 : 89.9) * Math.PI) / 180, dist = 3.1 / num('zoom', 1), way = d.gate.ry + spin, mid = a.at[HEXES.findIndex(([x, y]) => x === 0 && y === 0)];
   const want = q.get('grid'); let focus = -1;
   if (want) {
@@ -65,7 +65,7 @@ if (q.has('battle')) {
   const eye = a.at[focus] ?? mid; cam.position.set(eye.x + Math.sin(way) * Math.cos(p) * dist, eye.y + Math.sin(p) * dist, eye.z + Math.cos(way) * Math.cos(p) * dist); cam.lookAt(eye.x, eye.y, eye.z);
   if (q.has('squad')) { const near = a.at[hexAt(0, 0)]; cam.position.x += near.x - eye.x; cam.position.z += near.z - eye.z; cam.lookAt(near.x, near.y, near.z); }
   if (q.has('squad')) {
-    const tc = Math.cos(d.tile.ry), tn = Math.sin(d.tile.ry), height = (x: number, z: number) => groundAt(d.tile.model, x * tc - z * tn, x * tn + z * tc), c = Math.cos(d.gate.ry), n = Math.sin(d.gate.ry);
+    const height = (x: number, z: number) => a.level.at(x, z), c = Math.cos(d.gate.ry), n = Math.sin(d.gate.ry);
     const floor: Floor = { scene, ready: true, size: ON_WORLD, facing: d.gate.ry, gain: 1, invaded: false, ours: [], theirs: [], height, spot: (side, out) => { const x = d.gate.x + side * c + out * n, z = d.gate.z - side * n + out * c; return new THREE.Vector3(x, height(x, z), z); }, tops: () => height, clear: () => {}, stir: () => {}, door: () => {} };
     const crew = (id: string, role: Someone['role'], coat: string): Someone => ({ id, role, look: { skin: '#c68a63', hair: '#2a211c', coat, trim: '#f0d9a8', style: 1, head: 0.4, extra: '' } });
     // the walk goes to &to=q,r, round whatever lies between
