@@ -15,11 +15,13 @@ const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join('') : t
 async function page(search: string) {
   vi.resetModules(); vi.stubGlobal('location', { search });
   const box = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => { box.set(k, v); }, removeItem: (k: string) => { box.delete(k); } });
-  const session = await import('../src/ui/session.ts'), trial = await import('../src/ui/trial.ts'), { Title } = await import('../src/ui/title.tsx'), { FieldFight } = await import('../src/ui/fight.tsx'), { canLead } = await import('../src/core/battle/battle.ts');
+  const { BattleScreen } = await import('../src/ui/battle.tsx'), session = await import('../src/ui/session.ts'), trial = await import('../src/ui/trial.ts'), { Title } = await import('../src/ui/title.tsx'), { FieldFight } = await import('../src/ui/fight.tsx'), { canLead } = await import('../src/core/battle/battle.ts');
   const door = () => all(Title()).find(n => text(n).includes('Try a battle') && n.props.onClick);
   /** The buttons after the report. */
   const after = () => all(FieldFight({ s: session.game() })).filter(n => n.type === 'p' || n.props.onClick);
-  return { box, session, trial, door, after, canLead };
+  /** The same, at the end of a battle that was led by hand. */
+  const afterLed = () => { const screen = BattleScreen({ s: session.game() }) as Node; return all((screen.type as (p: object) => Node)(screen.props)).filter(n => n.type === 'p' || n.props.onClick); };
+  return { box, session, trial, door, after, afterLed, canLead };
 }
 
 describe('the games that are made', () => {
@@ -50,6 +52,23 @@ describe('a saved game', () => {
   });
 });
 
+describe('a new version of the page', () => {
+  it('takes nothing of a trial with it, and all of an ordinary game', async () => {
+    vi.useFakeTimers(); const { session, trial } = await page('?battle');
+    expect(session.snapshot()).toEqual({}); trial.tryBattle(); expect(session.snapshot()).toEqual({});
+    trial.toTitle(); session.begin('standard', false, 11); session.set({ speed: 2 }); expect(session.snapshot()).toEqual({ save: session.saveText(), speed: 2 });
+  });
+});
+
+describe('what was chosen in a trial', () => {
+  it('is forgotten in the game that comes after it', async () => {
+    const { session, trial } = await page('?battle'), none = { chosen: '', doing: '', at: '' }, left = () => { trial.tryBattle(); session.set({ battle: { chosen: 'idris', doing: 'shoot', at: 'x' } }); trial.toTitle(); };
+    session.begin('standard', false, 11); const save = session.saveText();
+    left(); session.begin('standard', false, 12); expect(session.ui.battle).toEqual(none);
+    left(); expect(session.loadText(save)).toBe(''); expect(session.ui.battle).toEqual(none);
+  });
+});
+
 describe('the door on the first screen', () => {
   it.each(['', '?other=1'])('is not there with the address %j', async search => { expect((await page(search)).door()).toBeUndefined(); });
   it('starts a battle at once, and after the report offers another one or the first screen', async () => {
@@ -59,6 +78,11 @@ describe('the door on the first screen', () => {
     const button = (word: string) => end.find(n => n.props.onClick && text(n) === word)!;
     button('Another one').props.onClick(); expect(p.session.game()).not.toBe(first); expect(p.canLead(p.session.game())).toBe(true);
     button('To the first screen').props.onClick(); expect(p.session.ui.stage).toBe('title'); expect(p.session.playing()).toBe(false);
+  });
+  it('offers the same after a battle that was led by hand', async () => {
+    const p = await page('?battle'); p.door()!.props.onClick(); expect(p.session.act({ do: 'lead' }).ok).toBe(true); (await import('../src/core/battle/player.ts')).playOut(p.session.game());
+    expect(p.session.game().field!.clash).toMatchObject({ over: expect.any(String), battle: {} }); expect(p.session.game().field!.clash!.over).not.toBe(''); const words = p.afterLed().map(n => text(n));
+    expect(words).toContain('Another one'); expect(words).toContain('To the first screen'); expect(words).not.toContain('Go on');
   });
   it('leaves an ordinary game with its Go on', async () => {
     const p = await page('?battle'), { trial, session } = p; const s = trial.trialGame(1); session.begin('standard', false, 11); Object.assign(session.game(), s); session.act({ do: 'auto' });

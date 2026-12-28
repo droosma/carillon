@@ -9,7 +9,7 @@ import { listen } from './ui/keys.ts';
 import { back, openWorld } from './ui/map.tsx';
 import { chooseStop } from './ui/onward.tsx';
 import { choosePlot, leaveLand, openLand } from './ui/land.tsx';
-import { act, begin, game, loadText, playing, redraw, saveText, set, trying, ui } from './ui/session.ts';
+import { act, begin, game, loadText, redraw, set, snapshot, ui } from './ui/session.ts';
 import { forget, loadRest, openTheatre, theatre, wire } from './ui/stage.ts';
 import { setPart } from './ui/title.tsx';
 
@@ -23,6 +23,6 @@ try {
   await openTheatre(document.getElementById('view') as HTMLCanvasElement, p => { setPart(p); redraw(); });
   wire(h => (ui.leap ? chooseStop(game(), h.i, h.planet) : openWorld(h.i, h.planet)), i => set({ slot: i === ui.slot || i < -1 ? null : i }), () => (ui.leap ? undefined : ui.land ? leaveLand() : back()), i => choosePlot(i), openLand, leaveLand); set({ stage: 'title' }); setPart(0); await loadRest(p => { setPart(p); if (ui.stage !== 'title') redraw(); }); redraw();
   // when a new version arrives while somebody is playing, the page comes back exactly where it was
-  hot?.snapshot?.(() => (playing() && !trying() ? { save: saveText(), speed: ui.speed } : {})); const back2 = (d: Kept | undefined) => { if (d?.save) { forget(); loadText(d.save, true); set({ speed: d.speed ?? 0 }); } }; if (hot?.ready) void hot.ready(back2); else back2(hot?.data);
+  hot?.snapshot?.(snapshot); const back2 = (d: Kept | undefined) => { if (d?.save) { forget(); loadText(d.save, true); set({ speed: d.speed ?? 0 }); } }; if (hot?.ready) void hot.ready(back2); else back2(hot?.data);
   (window as unknown as { __ready: boolean }).__ready = true;
 } catch (e) { console.error(e); set({ error: 'The picture could not be started. This game needs WebGL 2: try another browser, or switch on hardware acceleration.' }); }
