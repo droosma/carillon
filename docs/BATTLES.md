@@ -166,9 +166,9 @@ the best chance to hit somebody from there (nothing under `shoot` 10, or without
 
 Go there when it is more than `better` 3 above staying, otherwise shoot the one who is easiest to hit, otherwise keep watch or take cover. When equal: the lower number.
 
-- **A shot worth taking.** Once a turn each warden looks for every open hexagon where their best chance is `want` or better, and counts the steps to the nearest one, over the ground and round ours. When there
-  is no such hexagon, they count to the nearest of ours.
-- **Fear wears off.** `fear` is 0.2. It is multiplied by `1 - wear x turns without a shot`, with `wear` 0.2, and never by less than `nerve` 0.4. A shot puts it back.
+- **A shot worth taking.** Once a turn each warden looks for every open hexagon where their best chance is `want` or better, and counts the steps to the nearest one, over the ground, round ours and round the other wardens. When there
+  is no such hexagon, they count to the nearest of ours. When the other wardens close every way, they count through them.
+- **Fear wears off.** `fear` is 0.2. It is multiplied by `1 - wear x turns without a shot`, with `wear` 0.2, and never by less than `nerve` 0.55, so that half cover stays worth more than the open. A shot puts it back.
 - The one who goes for the blade counts the way to the blade instead, `blade` 9 for each hexagon.
 
 The danger of a fight is the tier of the world. They never look at a die that is still to be rolled. The computer plays our side too, for `tools/battles.ts` and for the balance.

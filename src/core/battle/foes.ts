@@ -28,8 +28,9 @@ export function worth(s: GameState, h: number, actions: number, far: Map<number,
 export function toShot(s: GameState, p: Fighter): Map<number, number> {
   const b = s.field!.clash!.battle!, taken = new Set(b.who.filter(q => q !== p && onField(q)).map(q => q.at));
   const places = HEXES.map((_, h) => h).filter(h => b.field.kind[h] === 0 && !taken.has(h) && (marks(s, h, p)[0]?.chance ?? 0) >= BAL.battle.think.want);
-  const shut = new Set(b.who.filter(q => q.side !== p.side && onField(q)).map(q => q.at));
-  return reach(b.field, places.length ? places : standing(b).map(q => q.at), HEXES.length, i => !shut.has(i));
+  const goals = places.length ? places : standing(b).map(q => q.at), others = new Set(b.who.filter(q => q.side !== p.side && onField(q)).map(q => q.at));
+  const round = reach(b.field, goals, HEXES.length, i => !taken.has(i));
+  return round.has(p.at) ? round : reach(b.field, goals, HEXES.length, i => !others.has(i));
 }
 
 /** A better hexagon within one action, or -1. */

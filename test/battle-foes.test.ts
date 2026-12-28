@@ -4,6 +4,7 @@ import { BAL } from '../src/content/balance.ts';
 import type { BattleEvent } from '../src/core/battle/battle.ts';
 import { HEXES, hexAt, movesOf, reach } from '../src/core/battle/field.ts';
 import { theirTurn, toShot, worth } from '../src/core/battle/foes.ts';
+import { goer } from '../src/core/battle/gate.ts';
 import { theirChance } from '../src/core/battle/shots.ts';
 import { cover, sees } from '../src/core/battle/sight.ts';
 import { newClash } from '../src/core/clash.ts';
@@ -45,8 +46,8 @@ function watch(seed: number) {
 }
 
 describe('where they go', () => {
-  it('stands behind the low one, not in the open, with one of ours in sight', () => {
-    const us = hexAt(0, 1), s = duel(us, hexAt(2, -2)); put(s, 0, -1, 1);
+  it.each([0, 3])('stands behind the low one, not in the open, with one of ours in sight, after %i turns without a shot', idle => {
+    const us = hexAt(0, 1), s = duel(us, hexAt(2, -2)); put(s, 0, -1, 1); fighter(s, 'foe1').idle = idle;
     expect(cover(battle(s).field, fighter(s, 'foe1').at, us)).toBe(0);
     theirTurn(s);
     expect(cover(battle(s).field, fighter(s, 'foe1').at, us)).toBe(1);
@@ -235,23 +236,33 @@ describe('a battle in which ours only end their turn', () => {
     expect([...fired].sort()).toEqual(battle(s).who.filter(p => p.side === 'theirs').map(p => p.id).sort());
   });
 
+  function press(seed: number): GameState {
+    const s = led(seed), c = s.field!.clash!, waited = new Map<string, number>();
+    while (!c.over) {
+      const to = battle(s).blade ? goer(battle(s)) : undefined;
+      const before = battle(s).who.filter(p => p.side === 'theirs' && !p.out).map(p => ({ p, at: p.at, goes: p === to?.who ? to.walk : toShot(s, p) }));
+      const events = end(s);
+      for (const { p, at, goes } of before) {
+        const did = events.some(e => (e.e === 'shot' || e.e === 'blade') && e.who === p.id);
+        const n = did || goes.get(p.at)! < goes.get(at)! ? 0 : (waited.get(p.id) ?? 0) + 1;
+        waited.set(p.id, n);
+        expect(n, `seed ${seed}, turn ${battle(s).turn}, ${p.id}`).toBeLessThanOrEqual(3);
+      }
+    }
+    return s;
+  }
+
   it('has all of ours down before turn 12 in 60 of 100 battles, and no warden idle for more than three turns', () => {
     let early = 0;
     for (let seed = 1; seed <= 100; seed++) {
-      const s = led(seed), c = s.field!.clash!, waited = new Map<string, number>();
-      while (!c.over) {
-        const before = battle(s).who.filter(p => p.side === 'theirs' && !p.out).map(p => ({ p, at: p.at, far: toShot(s, p) }));
-        const events = end(s);
-        for (const { p, at, far } of before) {
-          const did = events.some(e => (e.e === 'shot' || e.e === 'blade') && e.who === p.id), goes = battle(s).blade ? reach(battle(s).field, battle(s).field.blade, HEXES.length) : far;
-          const n = did || goes.get(p.at)! < goes.get(at)! ? 0 : (waited.get(p.id) ?? 0) + 1;
-          waited.set(p.id, n);
-          expect(n, `seed ${seed}, turn ${battle(s).turn}, ${p.id}`).toBeLessThanOrEqual(3);
-        }
-      }
-      if (c.over === 'lost' && battle(s).turn < BAL.battle.turns) early++;
+      const s = press(seed);
+      if (s.field!.clash!.over === 'lost' && battle(s).turn < BAL.battle.turns) early++;
     }
     expect(early).toBeGreaterThanOrEqual(60);
+  });
+
+  it('has no warden wait behind the others in the battle of seed 296', () => {
+    press(296);
   });
 
   it('is driven after the last turn', () => {
