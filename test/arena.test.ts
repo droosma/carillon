@@ -27,10 +27,13 @@ const ground = (art: Diorama, x: number, z: number): number => {
 };
 const isGate = (i: number): boolean => HEXES[i][1] === 0 && Math.abs(HEXES[i][0]) <= 2;
 
-describe.each(['meadow', 'lantern'] as const)('the field of a battle on a %s planet', biome => {
+/** The steps that the ground of a kind of planet has of itself, under the field: ice has ridges, salt has basins, the dry city has streets below the street. */
+const STEP = { meadow: 0.06, lantern: 0.06, rime: 0.11, salt: 0.09, drowned: 0.19, reef: 0.06 };
+
+describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)('the field of a battle on a %s planet', biome => {
   const planets = () => Array.from({ length: 40 }, (_, i) => {
     const seed = i * 977 + 1, art = compose({ biome, seed, marks: i % 4 ? [] : [{ model: 'great_bell' }] }), field = makeField(seed);
-    return { seed, art, field, a: arena(art, field, seed) };
+    return { seed, art, field, a: arena(art, field, seed, biome) };
   });
   let all: ReturnType<typeof planets>;
   beforeAll(() => { all = planets(); });
@@ -119,10 +122,29 @@ describe.each(['meadow', 'lantern'] as const)('the field of a battle on a %s pla
         expect(hexDist(h.x, h.z), where).toBeLessThanOrEqual(EDGE);
         for (const n of next(i).filter(n => n >= 0)) {
           expect(Math.hypot(a.at[n].x - h.x, a.at[n].z - h.z), where).toBeCloseTo(WIDE, 4);
-          expect(Math.abs(a.at[n].y - h.y), where).toBeLessThanOrEqual(0.06);
+          expect(Math.abs(a.at[n].y - h.y), where).toBeLessThanOrEqual(STEP[biome]);
         }
       });
       expect(hexUnder(a, a.at[hexAt(0, 0)].x + 2, a.at[hexAt(0, 0)].z)).toBe(-1);
+    }
+  });
+
+  it('has cover of its own, two kinds of low and two of tall', () => {
+    const used = [1, 2].map(k => new Set(all.flatMap(({ a, field }) => [...onField(a)].filter(([i]) => field.kind[i] === k).map(([, [p]]) => p.model))));
+    for (const models of used) {
+      expect(models.size).toBeGreaterThanOrEqual(2);
+      if (biome !== 'meadow') for (const model of models) expect(model.startsWith(`${biome}_`), model).toBe(true);
+    }
+  });
+
+  it('costs no more draw calls than the landing without a battle', () => {
+    const l = new Landing(), calls = () => (l as unknown as { root: THREE.Group }).root.children.length;
+    for (const { seed, field } of all) {
+      const planet: Ground = { home: false, biome, look: seed, silent: false, marks: [], sky: [], plots: [{ q: 0, r: 0, look: seed, land: 'gate', seen: true, core: '' }] };
+      l.show(planet);
+      const bare = calls();
+      l.show({ ...planet, field });
+      expect(calls(), `seed ${seed}`).toBeLessThanOrEqual(bare);
     }
   });
 
@@ -133,7 +155,7 @@ describe.each(['meadow', 'lantern'] as const)('the field of a battle on a %s pla
     l.show(planet);
     const bare = l.site!.art;
     l.show({ ...planet, field });
-    const art = l.site!.art, a = arena(bare, field, seed);
+    const art = l.site!.art, a = arena(bare, field, seed, biome);
     expect([art.props, art.lights, art.blade, art.gate]).toEqual([a.props, a.lights, a.blade, bare.gate]);
     l.lean = true;
     l.makeRoom([[0, 0, 2]]);
