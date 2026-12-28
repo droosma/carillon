@@ -20,7 +20,7 @@ const outcome = (s: GameState, turns: number): Fought => {
   return { how: c.over, turns, wounds: team.reduce((n, p) => n + p.maxHp - p.hp, 0), down: team.filter(p => p.hp <= 0).length, blade: c.blade === 0, shots: 0, hits: 0, theirShots: 0, theirHits: 0, suits: 0, used: [] };
 };
 
-function led(from: GameState): Fought {
+export function led(from: GameState): Fought {
   const s = structuredClone(from), r = run(s, { do: 'lead' }); if (!r.ok) throw new Error(r.why);
   const role = (id: string) => s.crew.find(c => c.id === id)?.role, used = new Set<RoleId>(); let shots = 0, hits = 0, theirShots = 0, theirHits = 0, suits = 0;
   playOut(s, (_, events) => {

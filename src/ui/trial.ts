@@ -3,11 +3,11 @@ import { BAL } from '../content/balance.ts';
 import { newClash, newGame, perkChoices, run, type Command } from '../core/game.ts';
 import { survey, withheld } from '../core/map.ts';
 import { byId, gainXp } from '../core/people.ts';
-import type { GameState, TopicId, World } from '../core/types.ts';
+import type { BiomeId, GameState, TopicId, World } from '../core/types.ts';
 import { leave, set, tryOut } from './session.ts';
 import { forget } from './stage.ts';
 
-const WEEKS = 10, DANGER = 2, TOPICS_KNOWN: TopicId[] = ['field_dressing', 'fourth_seat', 'ropework'];
+const WEEKS = 10, DANGER = 3, TOPICS_KNOWN: TopicId[] = ['field_dressing', 'fourth_seat', 'ropework'];
 
 function order(s: GameState, c: Command): void { const r = run(s, c); if (!r.ok) throw new Error(`${c.do}: ${r.why}`); }
 
@@ -21,18 +21,25 @@ function live(s: GameState, weeks: number): void {
   s.queue = []; s.raid = null;
 }
 
-/** A planet of the Luminous forest, somewhere we can go. */
-function lanterns(s: GameState): { w: World; planet: number } | null {
-  for (const w of s.worlds) { const planet = w.planets.findIndex(p => p.biome === 'lantern' && p.left > 0); if (planet >= 0 && w.kind === 'world' && !w.coda && !w.silent && !withheld(s, w)) return { w, planet }; }
+/** A planet with this landscape, on a world of this danger that we can go to. */
+function landing(s: GameState, biome: BiomeId, danger: number): { w: World; planet: number } | null {
+  for (const w of s.worlds) { const planet = w.planets.findIndex(p => p.biome === biome && p.left > 0); if (planet >= 0 && w.tier === danger && w.kind === 'world' && !w.coda && !w.silent && !withheld(s, w)) return { w, planet }; }
   return null;
+}
+
+/** Ten weeks in the base, on the first map from this number that has such a planet. */
+function home(n: number, biome: BiomeId): { s: GameState; at: { w: World; planet: number } } {
+  for (let k = 0; ; k++) {
+    const s = newGame(Math.imul(n, 0x9e3779b1) + k | 0, 'standard', true); live(s, WEEKS);
+    const at = landing(s, biome, DANGER); if (at) return { s, at };
+  }
 }
 
 /** A game that stands right before a fight with wardens. `n` makes it another one each time. */
 export function trialGame(n: number): GameState {
-  const s = newGame(Math.imul(n, 0x9e3779b1) | 0, 'standard', true); live(s, WEEKS);
+  const { s, at } = home(n, n % 3 ? 'meadow' : 'lantern');
   const team = ['idris', 'pilar', ...(n % 2 ? ['teodor', 'amadou'] : ['odile', 'maud'])];
-  for (const id of team) { const c = byId(s, id)!; gainXp(s, c, BAL.levels[1]); while (c.choose.length) order(s, { do: 'perk', crew: id, perk: perkChoices(c)[0] }); }
-  const at = (n % 3 ? null : lanterns(s)) ?? { w: s.worlds[s.flags.first_world], planet: 0 };
+  for (const [i, id] of team.entries()) { const c = byId(s, id)!; gainXp(s, c, BAL.levels[i % 2 ? 2 : 1]); while (c.choose.length) order(s, { do: 'perk', crew: id, perk: perkChoices(c)[1] }); }
   survey(s, at.w, at.planet, 0); order(s, { do: 'launch', world: at.w.i, planet: at.planet, team, approach: 'quiet', kits: [] });
   s.queue = []; Object.assign(s.field!, { run: null, step: 'clash', clash: newClash(s, 'bailiffs', { danger: DANGER, blade: BAL.blade.hits }) });
   return s;
