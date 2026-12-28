@@ -13,6 +13,7 @@ import { byId } from '../core/people.ts';
 import { list } from '../core/text.ts';
 import type { Battle, Fighter, GameState } from '../core/types.ts';
 import { BARS } from '../view/battle-view.ts';
+import { AimLayer, name } from './battle-aim.tsx';
 import { mark } from './battle-stage.ts';
 import { OVER, Round } from './fight.tsx';
 import { Icon } from './icons.tsx';
@@ -23,7 +24,9 @@ import { skip, theatre } from './stage.ts';
 import './battle.css';
 
 type Doing = typeof ui.battle.doing;
-let pointed = -1, theirs = false;
+let pointed = -1, theirs = false, looked = (): void => {}, turned = 0;
+/** A wheel or a pad sends many steps for one movement of the hand. */
+const WHEEL = 160;
 
 const battleOf = (s: GameState): Battle => s.field!.clash!.battle!;
 const ourOwn = (b: Battle): Fighter[] => b.who.filter(p => p.side === 'ours');
@@ -47,15 +50,27 @@ function order(s: GameState, a: BattleAct): void {
   choose({ chosen: 'who' in a ? after(battleOf(s), a.who) : '' });
 }
 
-function name(s: GameState, q: Fighter): string {
-  if (q.side === 'ours') return byId(s, q.id)!.short;
-  return q.head ? 'Warden leader' : `Warden ${battleOf(s).who.filter(p => p.side === 'theirs').indexOf(q) + 1}`;
-}
-
 function mean(doing: Doing, at: string, refusal: string, go: () => void): void {
   if (ui.battle.doing === doing && ui.battle.at === at) return go();
   if (refusal) return toast(refusal, 'bad');
   choose({ chosen: ui.battle.chosen, doing, at });
+}
+
+/** The hexagon that is looked at: the one that was touched once, or the one under the pointer. */
+const over = (): number => (!ui.battle.doing && ui.battle.at ? Number(ui.battle.at) : pointed);
+
+/** On to the next warden who can be shot at. */
+export function nextTarget(s: GameState, way: 1 | -1): void {
+  const p = chosenOf(s); if (!p || ui.busy) return;
+  const open = targets(s, p.id), i = open.findIndex(t => t.at === ui.battle.at); if (!open.length) return;
+  choose({ chosen: p.id, doing: 'shoot', at: open[(i + way + open.length) % open.length].at });
+}
+
+export function wheel(s: GameState, way: 1 | -1): boolean {
+  if (ui.battle.doing !== 'shoot') return false;
+  const now = performance.now(), rested = now - turned >= WHEEL;
+  turned = now; if (rested) nextTarget(s, way);
+  return true;
 }
 
 function atFoe(s: GameState, p: Fighter, t: Fighter): void {
@@ -72,16 +87,20 @@ export function person(s: GameState, id: string): void {
   if (!q.out) choose({ chosen: q.id });
 }
 
-export function onHex(s: GameState, hex: number, how: 'hover' | 'click'): void {
+export function onHex(s: GameState, hex: number, how: 'hover' | 'click' | 'touch'): void {
   const c = s.field?.clash; if (!c?.battle) return;
-  if (how === 'hover') { pointed = hex; return paint(s); }
+  if (how === 'hover') { pointed = hex; paint(s); return looked(); }
+  if (how === 'touch') pointed = -1;
   if (ui.busy || ui.hurried || c.over || hex < 0) return;
   const b = c.battle, p = chosenOf(s); if (!p) return;
   if (ui.battle.doing === 'charge') { const a: BattleAct = { a: 'charge', who: p.id, to: hex }; return mean('charge', String(hex), why(s, a), () => order(s, a)); }
   const here = b.who.filter(q => q.at === hex && onField(q)), q = here.find(k => !k.out) ?? here[0];
   if (q?.side === 'ours') return person(s, q.id);
   if (q && !q.out) return atFoe(s, p, q);
-  if (moves(s, p.id).has(hex)) return order(s, { a: 'move', who: p.id, to: hex });
+  if (moves(s, p.id).has(hex)) {
+    if (how === 'touch' && (ui.battle.doing || ui.battle.at !== String(hex))) return choose({ chosen: p.id, at: String(hex) });
+    return order(s, { a: 'move', who: p.id, to: hex });
+  }
   if (!ui.battle.doing) toast(why(s, { a: 'move', who: p.id, to: hex }), 'bad');
   choose({ chosen: p.id });
 }
@@ -89,7 +108,7 @@ export function onHex(s: GameState, hex: number, how: 'hover' | 'click'): void {
 function paint(s: GameState): void {
   if (ui.busy || !theatre?.battle) return;
   const { doing, at } = ui.battle;
-  mark(s, chosenOf(s)?.id ?? '', pointed, doing === 'shoot' || doing === 'talk' ? at : null, doing === 'charge' ? (at ? Number(at) : pointed) : -1);
+  mark(s, chosenOf(s)?.id ?? '', over(), doing === 'shoot' || doing === 'talk' ? at : null, doing === 'charge' ? (at ? Number(at) : pointed) : -1, doing === 'shoot');
 }
 
 interface Action { id: string; label: string; icon: string; cost: string; no: string; on?: boolean; press: () => void }
@@ -146,6 +165,7 @@ function hint(s: GameState, p: Fighter | undefined): string {
     return `Hits ${hit.length ? list(hit.map(k => name(s, k))) : 'nobody'}. Clears ${gone.length} ${gone.length === 1 ? 'hexagon' : 'hexagons'} of cover. Click again to throw.`;
   }
   if (doing === 'lift') return 'Click who to pick up.';
+  if (!doing && at) return 'Touch it again to walk there.';
   return p.actions ? `${name(s, p)}: click a hexagon to walk, a warden to aim.` : `${name(s, p)} has no actions left.`;
 }
 
@@ -186,7 +206,8 @@ export function BattleScreen({ s }: { s: GameState }) {
   useEffect(() => {
     if (!theatre) return;
     theatre.onHex = (hex, how) => onHex(s, hex, how);
-    return () => { theatre.onHex = () => {}; pointed = -1; };
+    theatre.onWheel = way => wheel(s, way);
+    return () => { theatre.onHex = () => {}; theatre.onWheel = () => false; pointed = -1; };
   }, [s]);
   useEffect(() => { const t = setTimeout(() => paint(s)); return () => clearTimeout(t); });
   if (c.over && !ui.busy) return <End s={s} />;
@@ -203,6 +224,7 @@ export function BattleScreen({ s }: { s: GameState }) {
       <p class="battle-hint">{theirs ? <>Click anywhere to hurry. <Button kind="quiet" class="small" onClick={() => { skip(); }}>Skip</Button></> : hint(s, p)}</p>
       {!c.over && <Button kind="quiet" class="small battle-auto" no={locked || undefined} onClick={() => { if (!locked && !ui.hurried) act({ do: 'auto' }); }}>Auto resolve, {win}% to win</Button>}
     </header>
+    {p && !locked && !c.over && <AimLayer s={s} p={p} over={() => pointed} hex={over} listen={f => { looked = f; }} foe={t => atFoe(s, p, t)} next={way => nextTarget(s, way)} />}
     <Cards s={s} chosen={p?.id ?? ''} />
     <Actions s={s} p={p} locked={locked} />
   </div>;

@@ -154,6 +154,16 @@ A blade that broke before is in the report.
 
 A battle belongs to a `Clash` and ends in it, so spoils, story and reports go on as they are. `clash.resolve` follows the resolve of the battle in proportion, so that Auto resolve can take over at any moment.
 
+## What the screen shows before a choice
+
+All numbers come from the rules (`src/ui/battle-aim.tsx`).
+
+- **A warden who is aimed at:** the chance, every line of the odds, the health and the resolve that a hit takes. The arrows or the wheel go to the next warden.
+- **While Shoot is chosen:** each warden who can be hit has their chance above them.
+- **A hexagon in reach:** how many wardens can hit there and the highest chance, the cover against each of them, and the best shot from there.
+- **A charge:** who it hits, our own people in red, and the cover that it takes away.
+- **On a touch screen:** the first touch shows, the second touch does it.
+
 ## How they think
 
 For every hexagon within reach of one action a warden works out what it is worth (`BAL.battle.think`):

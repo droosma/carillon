@@ -83,18 +83,23 @@ export function fall(b: Battle, t: Fighter): BattleEvent[] {
 
 export const standing = (b: Battle): Fighter[] => b.who.filter(p => p.side === 'ours' && !p.out);
 
+/** What a hit on a warden does: the health it takes, and what that takes from their resolve. */
+export function toll(t: Fighter, behind: Aim['cover'], damage: number): { hurt: number; loss: number } {
+  const hurt = Math.min(damage, t.hp!);
+  return { hurt, loss: hurt + (behind === 0 ? 1 : 0) + (hurt < t.hp! ? 0 : t.head ? 2 : 1) };
+}
+
 /** One of ours lets go of a shot that there is: the die, the damage and what it does to their resolve. */
 function loose(s: GameState, p: Fighter, t: Fighter, a: Aim, watch: { watch?: true } = {}): BattleEvent[] {
   const c = s.field!.clash!, b = c.battle!;
-  const { band } = rollBand(s, a.odds), hurt = Math.min(HURT[band], t.hp!);
+  const { band } = rollBand(s, a.odds), { hurt, loss } = toll(t, a.cover, HURT[band]);
   if (!p.learned) { p.learned = true; gainXp(s, a.odds.lead, BAL.xp.lead); }
   const events: BattleEvent[] = [{ e: 'shot', who: p.id, at: t.id, band, hurt, ...watch }];
   if (band === 'setback') t.pinned = true;
   if (!hurt) return events;
 
   t.hp! -= hurt;
-  let loss = hurt + (a.cover === 0 ? 1 : 0);
-  if (!t.hp) { events.push(...fall(b, t)); loss += t.head ? 2 : 1; }
+  if (!t.hp) events.push(...fall(b, t));
   events.push(...shake(c, b, loss));
   return events;
 }

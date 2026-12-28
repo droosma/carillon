@@ -32,7 +32,7 @@ export class Theatre {
   readonly sun = new Sun(3072, 8.5); place: Place = 'map'; /** On a planet: looking at the whole landscape instead of at the team. */ wide = false; readonly labels = new Map<number, Label>(); quality: Quality = 'auto'; /** Shorter movements for people who prefer that. */ calm = false;
   /** A system and perhaps one of its planets; in the station a slot number as `i`. */ onPick: (hit: Hit | null, how: 'hover' | 'click' | 'open') => void = () => {}; onBack: () => void = () => {}; /** Somebody keeps zooming where the camera can go no further: into a planet, or back out to the stars. */ onPast: (way: 'in' | 'out') => void = () => {}; private push = 0; /** Every frame, after the cameras have moved. */ onFrame: (dt: number) => void = () => {};
   /** A battle is being fought on the planet, and this is how it is looked at. */ fighting = false; battle: BattleView | null = null;
-  /** The hexagon of a battle under the pointer, -1 when it is over none. */ onHex: (hex: number, how: 'hover' | 'click') => void = () => {}; private over = -1; private dragging = false;
+  /** The hexagon of a battle under the pointer, -1 when it is over none. */ onHex: (hex: number, how: 'hover' | 'click' | 'touch') => void = () => {}; /** The wheel during a battle. True when it was used for something else than coming closer. */ onWheel: (way: 1 | -1) => boolean = () => false; private over = -1; private dragging = false;
   private peace: { goal: Aim; now: Aim; limits: Limits; wide: boolean; shift: { x: number; y: number }; set: number; ground: Ground; look: Look; tall: boolean; layout: Layout } | null = null;
   /** Time of day: 0 dawn, 0.5 noon, 1 dusk, 1.4 deep night. */ day = 0.72; private dayTo = 0.72; private dayRate = 0.6;
   private w = 1; private h = 1; private fadeAt = 0; private fadeTo = 1; private hover: Hit | null = null; private held: Hit | null = null; private readonly ray = new THREE.Raycaster(); private ready = false; private fast = 0; private still = false; private readonly v = new THREE.Vector3();
@@ -158,6 +158,12 @@ export class Theatre {
     const to = bring(this.close, at, this.screen().frame); if (!to) return;
     this.close.haste = this.calm ? 14 : 2.6; this.close.to(to, this.calm);
   }
+  /** Where a point above a hexagon of the battle is on the screen, in pixels. Null when it is behind the camera. */
+  screenOf(hex: number, high = 0): { x: number; y: number } | null {
+    const h = this.battle?.arena.at[hex]; if (!h) return null;
+    const p = this.v.set(h.x, h.y + high, h.z).project(this.close.cam);
+    return p.z < 1 ? { x: ((p.x + 1) / 2) * this.w, y: ((1 - p.y) / 2) * this.h } : null;
+  }
   private hexAt(e: { clientX: number; clientY: number }): number { this.aim(e); return this.battle!.pick(this.ray.ray); }
   private point(hex: number): void { if (hex === this.over) return; this.over = hex; this.canvas.style.cursor = hex < 0 ? '' : 'pointer'; this.onHex(hex, 'hover'); }
 
@@ -187,8 +193,8 @@ export class Theatre {
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (down.size === 2) { this.dragging = true; const [a, b] = [...down.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom(pinch / d); pinch = d; return; }
       if (moved < 4) return; this.dragging = true; if ((this.place === 'world' && !this.wide && !this.fighting) || e.shiftKey || e.buttons === 2 || e.buttons === 4) rig().turn(dx, dy); else rig().pan(dx, dy);
     });
-    const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup') { if (this.fighting) this.onHex(this.hexAt(e), 'click'); else if (this.place !== 'world' || this.wide) this.onPick(this.at(e), 'click'); } if (!down.size) { pinch = 0; this.dragging = false; } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size && this.fighting) this.point(-1); if (!down.size && this.hover) { this.hover = null; this.mark(); this.onPick(null, 'hover'); } });
-    c.addEventListener('dblclick', e => { if (this.place === 'map') this.onPick(this.at(e), 'open'); }); c.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0016)); }, { passive: false });
+    const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup') { if (this.fighting) this.onHex(this.hexAt(e), e.pointerType === 'mouse' ? 'click' : 'touch'); else if (this.place !== 'world' || this.wide) this.onPick(this.at(e), 'click'); } if (!down.size) { pinch = 0; this.dragging = false; } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size && this.fighting) this.point(-1); if (!down.size && this.hover) { this.hover = null; this.mark(); this.onPick(null, 'hover'); } });
+    c.addEventListener('dblclick', e => { if (this.place === 'map') this.onPick(this.at(e), 'open'); }); c.addEventListener('wheel', e => { e.preventDefault(); if (this.fighting && !e.ctrlKey && e.deltaY && this.onWheel(e.deltaY > 0 ? 1 : -1)) return; this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0016)); }, { passive: false });
   }
 
   /** Closer or further away; past the end of the range it leads to the next picture. */
