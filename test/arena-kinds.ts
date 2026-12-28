@@ -231,13 +231,14 @@ export function fieldOnPlanets(...kinds: BiomeId[]): void {
       }
     });
 
-    it('is levelled in under 30 ms', () => {
+    // 6 to 18 ms were measured; the limit is far above, to notice levelling that became many times slower and not a busy computer
+    it('is levelled in under 150 ms', () => {
       const times = all.slice(0, 8).map(({ art, field, seed }) => {
         const from = performance.now(), a = arena(art, field, seed, biome);
         a.level.picture(geometry(art.tile.model));
         return performance.now() - from;
       });
-      expect(Math.min(...times), `${biome}: ${times.map(t => t.toFixed(1)).join(' ')} ms`).toBeLessThan(30);
+      expect(Math.min(...times), `${biome}: ${times.map(t => t.toFixed(1)).join(' ')} ms`).toBeLessThan(150);
     });
 
     it('has cover of its own, two kinds of low and two of tall', () => {
