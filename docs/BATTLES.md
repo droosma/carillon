@@ -160,6 +160,12 @@ For every hexagon within reach: how good is my best shot from there, how many of
 somebody. Go there if it is clearly better than staying, otherwise shoot the one who is easiest to hit, otherwise take cover. The danger of a fight is the tier of the world. The distance to somebody who is out of sight is the distance to walk, round what is in the way. They never look at a die that is still to be rolled. The computer plays our side the same way, for
 `tools/battles.ts` and for the balance.
 
+**Our side, played by the computer** (`src/core/battle/player.ts`). Whoever has least health goes first. A hexagon is worth the best shot from there (1.25 times when the warden can
+take only 1 more, 12 more when they stand in the open, nothing without an action left), less 0.55 times the chances of the wardens to hit there, and less 2 for each hexagon to the nearest
+warden when nobody can be seen. Go when that is more than 3 better, shoot from 20 in 100, otherwise keep watch. A charge is for two wardens or more, a pulse for three, a word when their
+resolve is 4 or less, surgery for somebody with 1 health. Carry and leave when only one is left standing, or when the call blade can take 1 more and it goes badly.
+When more people lie there than those who stand can carry, nobody can go, because the last one does not leave anybody behind. Then whoever carries somebody puts them down and fights on.
+
 ## Where the player finds it
 
 Only with the word `battle` in the address of the page (`?battle`) until the owner has tried it. With it: "Lead it yourself" or "Auto resolve" before a fight with wardens on a planet, and "Try a battle" on the first
