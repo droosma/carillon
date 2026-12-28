@@ -162,6 +162,9 @@ All numbers come from the rules (`src/ui/battle-aim.tsx`).
 - **While Shoot is chosen:** each warden who can be hit has their chance above them.
 - **A hexagon in reach:** how many wardens can hit there and the highest chance, the cover against each of them, and the best shot from there.
 - **A charge:** who it hits, our own people in red, and the cover that it takes away.
+- **Where the panel about a warden stands:** right, left, above or below them, else in a corner: where it leaves free the warden, whoever shoots and the line between them. It stays there
+  while the camera moves, as long as that holds. Chances above heads that would lie over one another: the farther one moves up.
+- **On a narrow screen:** that panel shows its first line only; **why** opens the rest, and it stays open for the battle. Opened, it is at most 180 px high and scrolls.
 - **On a touch screen:** the first touch shows, the second touch does it.
 
 ## How they think

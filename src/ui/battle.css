@@ -24,9 +24,10 @@
 .aim-panel header span{font-size:13px}.aim-panel header b{display:block;font-size:14.5px}
 .aim-panel .sum b{font-size:14px}.aim-panel .sum p{line-height:1.3;gap:10px}.aim-panel .sum small{font-size:12px;line-height:1.25}
 .aim-line{display:flex;justify-content:space-between;gap:10px}
+.aim-why{display:none}
 .aim-turn{display:flex;justify-content:flex-end;gap:6px;margin-top:5px}.aim-turn .btn{min-width:44px;pointer-events:auto}
 .aim-tag{pointer-events:auto;padding:1px 6px;border-radius:8px;background:#070d13e6;box-shadow:0 0 0 1px var(--amber);font:700 15px/1.3 var(--title);color:var(--amber)}
-.aim-tag.picked{background:var(--amber);color:var(--ink)}
+.aim-tag.picked{z-index:1;background:var(--amber);color:var(--ink)}
 .battle-over h2{margin-top:12px}.battle-over .btn{margin-top:6px}
 
 @media (min-width:761px) and (max-width:1240px){.game .btn.deed{width:84px}.game .btn.deed.end{width:92px;margin-left:2px}.card-mate{width:64px}.card-mate b{max-width:60px}}
@@ -45,6 +46,12 @@
   .aim-panel{width:216px;padding:6px 8px;font-size:12px;line-height:1.2}
   .aim-panel header{margin-bottom:2px}.aim-panel header strong{font-size:26px}.aim-panel header span{font-size:11.5px}.aim-panel header b,.aim-panel .sum b{font-size:12.5px;margin:0}
   .aim-panel .sum p{line-height:1.2}.aim-panel .sum small{display:none}
+  .aim-panel .aim-why{display:block;margin-left:auto;min-width:44px;min-height:40px;pointer-events:auto}
+  .aim-panel.shut .sum,.aim-panel.shut .aim-turn{display:none}.aim-panel.shut header{margin:0}
+  .aim-panel[data-from]:not(.shut){width:310px;max-height:180px;overflow-y:auto;pointer-events:auto}
+  .aim-panel[data-from]:not(.shut) .aim-turn{position:absolute;top:6px;right:58px;margin:0}
+  .aim-panel[data-from]:not(.shut) .aim-turn .btn{min-width:40px;min-height:40px}
+  .aim-panel.shot:not(.shut) header span{margin-right:86px}
 }
 
 @media (min-width:761px) and (max-width:999px) and (min-height:501px){
