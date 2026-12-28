@@ -192,7 +192,7 @@ export class Landing {
       (mesh.material as THREE.Material).dispose();
     }
     const grown = g.home ? homeTile() : compose({ biome: g.biome, seed: g.look, marks: g.marks }),
-      field = g.field && arena(grown, g.field, g.look),
+      field = g.field && arena(grown, g.field, g.look, g.home ? 'meadow' : g.biome),
       art = field ? { ...grown, props: field.props, blade: field.blade, lights: field.lights } : grown,
       water = new Water(),
       a = art.gate;

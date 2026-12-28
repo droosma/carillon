@@ -36,7 +36,7 @@ let squad: Squad | null = null;
 const lamps = new Lamps(); scene.add(lamps.mesh); let reach = 1, grid: Grid | undefined;
 const mesh = (name: string, mat: THREE.Material) => { const m = new THREE.Mesh(geometry(name), mat); m.castShadow = m.receiveShadow = true; return m; }, waters: Water[] = [];
 if (q.has('battle')) {
-  const mat = surfaceMaterial(), seed = num('seed', 7), field = makeField(seed), d = compose({ biome: (q.get('biome') ?? 'meadow') as BiomeId, seed }), a = arena(d, field, seed);
+  const mat = surfaceMaterial(), seed = num('seed', 7), field = makeField(seed), d = compose({ biome: (q.get('biome') ?? 'meadow') as BiomeId, seed }), a = arena(d, field, seed, (q.get('biome') ?? 'meadow') as BiomeId);
   const put = (p: Placed) => { const m = mesh(p.model, mat); m.position.set(p.x, p.y, p.z); m.rotation.set(p.rx ?? 0, p.ry, 0); m.scale.setScalar(p.s); scene.add(m); return m; };
   put(d.tile); a.props.forEach(put); put(a.blade); const w = new Water(); put(d.gate).add(w.mesh); waters.push(w); for (const l of a.lights) lamps.add(l.x, l.y, l.z, l.reach, l.color);
   reach = 1.2; const p = (num('pitch', q.has('front') ? 34 : 89.9) * Math.PI) / 180, dist = 3.1 / num('zoom', 1), way = d.gate.ry + spin, mid = a.at[HEXES.findIndex(([x, y]) => x === 0 && y === 0)];

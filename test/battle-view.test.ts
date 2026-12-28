@@ -7,7 +7,7 @@ import { CELLS } from '../src/core/hex.ts';
 import { hexUnder, WIDE } from '../src/view/arena.ts';
 import { BARS, frameOf, layoutOf, type BattleView, type Frame } from '../src/view/battle-view.ts';
 import type { Ground } from '../src/view/landing.ts';
-import { loadPack } from '../src/view/models.ts';
+import { geometry, loadPack } from '../src/view/models.ts';
 import { Theatre } from '../src/view/theatre.ts';
 
 // the soft spot of light is painted on a canvas, which there is none of here
@@ -21,7 +21,7 @@ beforeAll(async () => {
 });
 afterAll(() => { vi.unstubAllGlobals(); });
 
-type Biome = 'meadow' | 'lantern';
+type Biome = 'meadow' | 'lantern' | 'rime' | 'salt' | 'drowned' | 'reef';
 const up = (width: number, height: number): number => { const bars = BARS[layoutOf(width, height)]; return (bars.bottom - bars.top) / (2 * height); };
 const ground = (biome: Biome, seed: number): Ground => ({
   home: false, biome, look: seed, silent: false, marks: [], sky: [], field: makeField(seed),
@@ -51,23 +51,36 @@ function theatre(width = 1280, height = 720) {
 
 const ray = (t: Theatre, at: { x: number; y: number; z: number }): THREE.Ray => new THREE.Ray(t.close.cam.position.clone(), new THREE.Vector3(at.x, at.y, at.z).sub(t.close.cam.position).normalize());
 
-describe.each(['meadow', 'lantern'] as const)('a battle on a %s planet', biome => {
-  const seeds = Array.from({ length: 10 }, (_, i) => i * 977 + 1);
+const SEEDS = Array.from({ length: 10 }, (_, i) => i * 977 + 1);
+/** Which hexagons the first look shows, past everything that is drawn, and behind which of them some cover stands. */
+function inSight(biome: Biome, seed: number): { seen: boolean[]; open: boolean[]; behind: boolean[] } {
+  const { t, arrive } = theatre(), planet = ground(biome, seed), view = t.toBattle(planet);
+  arrive();
+  const things = [...(t.land as unknown as { root: THREE.Group }).root.children, t.land.site!.water.mesh], cast = new THREE.Raycaster();
+  t.land.scene.updateMatrixWorld();
+  const cover = new Set([...t.land.site!.arena!.cover].map(p => geometry(p.model).index));
+  const looks = view.arena.at.map((h, i) => {
+    const r = ray(t, { x: h.x, y: h.y + 0.012, z: h.z });
+    cast.set(r.origin, r.direction); cast.far = new THREE.Vector3(h.x, h.y + 0.012, h.z).distanceTo(r.origin);
+    return cast.intersectObjects(things, false).filter(hit => hexUnder(view.arena, hit.point.x, hit.point.z) !== i);
+  });
+  t.endBattle();
+  return { seen: looks.map(l => !l.length), open: planet.field!.kind.map(k => !k), behind: looks.map(l => l.some(hit => cover.has((hit.object as THREE.Mesh).geometry.index))) };
+}
+/** The part of the open hexagons of all the planets that no cover hides. */
+const clearOfCover = (all: ReturnType<typeof inSight>[]): number => 1 - all.flatMap(p => p.behind.filter((b, i) => b && p.open[i])).length / all.flatMap(p => p.open.filter(Boolean)).length;
 
-  it('shows at least 80 hexagons at the first look, past everything that is drawn', () => {
-    for (const seed of seeds) {
-      const { t, arrive } = theatre(), view = t.toBattle(ground(biome, seed));
-      arrive();
-      const things = [...(t.land as unknown as { root: THREE.Group }).root.children, t.land.site!.water.mesh], cast = new THREE.Raycaster();
-      t.land.scene.updateMatrixWorld();
-      const visible = view.arena.at.filter((h, i) => {
-        const r = ray(t, { x: h.x, y: h.y + 0.012, z: h.z });
-        cast.set(r.origin, r.direction); cast.far = new THREE.Vector3(h.x, h.y + 0.012, h.z).distanceTo(r.origin);
-        return cast.intersectObjects(things, false).every(hit => hexUnder(view.arena, hit.point.x, hit.point.z) === i);
-      }).length;
-      expect(visible, `seed ${seed}`).toBeGreaterThanOrEqual(80);
-      t.endBattle();
-    }
+let meadow = 0;
+beforeAll(() => { meadow = clearOfCover(SEEDS.map(seed => inSight('meadow', seed))); });
+
+describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)('a battle on a %s planet', biome => {
+  const seeds = SEEDS;
+
+  it('shows at least 80 hexagons at the first look, and its cover hides no more open ones than on the meadow', () => {
+    const all = seeds.map(seed => inSight(biome, seed));
+    all.forEach((p, k) => expect(p.seen.filter(Boolean).length, `seed ${seeds[k]}`).toBeGreaterThanOrEqual(80));
+    // lantern planets had their cover before this was asked of a kind of planet
+    if (biome !== 'lantern') expect(clearOfCover(all)).toBeGreaterThanOrEqual(meadow);
   });
 
   it('has all of the field in the picture, also above the panel of a narrow screen', () => {
