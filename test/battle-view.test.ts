@@ -21,7 +21,7 @@ beforeAll(async () => {
 });
 afterAll(() => { vi.unstubAllGlobals(); });
 
-type Biome = 'meadow' | 'lantern' | 'rime' | 'salt' | 'drowned' | 'reef';
+type Biome = 'meadow' | 'lantern' | 'rime' | 'salt' | 'drowned' | 'reef' | 'glass' | 'storm' | 'works' | 'hulk';
 const up = (width: number, height: number): number => { const bars = BARS[layoutOf(width, height)]; return (bars.bottom - bars.top) / (2 * height); };
 const ground = (biome: Biome, seed: number): Ground => ({
   home: false, biome, look: seed, silent: false, marks: [], sky: [], field: makeField(seed),
@@ -73,7 +73,7 @@ const clearOfCover = (all: ReturnType<typeof inSight>[]): number => 1 - all.flat
 let meadow = 0;
 beforeAll(() => { meadow = clearOfCover(SEEDS.map(seed => inSight('meadow', seed))); });
 
-describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)('a battle on a %s planet', biome => {
+describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 'storm', 'works', 'hulk'] as const)('a battle on a %s planet', biome => {
   const seeds = SEEDS;
 
   it('shows at least 80 hexagons at the first look, and its cover hides no more open ones than on the meadow', () => {

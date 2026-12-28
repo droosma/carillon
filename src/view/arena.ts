@@ -8,15 +8,14 @@ import { recipeFor } from './recipes/index.ts';
 export const WIDE = 0.12;                                     // one hexagon from side to side
 /** What hangs over the field lower than this goes away. */
 const HEAD = 0.2;
-export interface Arena { /** The middle of every hexagon, on the ground of the tile. */ at: { x: number; y: number; z: number }[]; /** Shown as in a mirror. */ mirror: boolean; props: Placed[]; /** Those of the props that the rules count: none of them may go. */ cover: Set<Placed>; blade: Placed; lights: Diorama['lights'] }
+export interface Arena { /** The middle of every hexagon, on the ground of the tile. */ at: { x: number; y: number; z: number }[]; /** Shown as in a mirror. */ mirror: boolean; props: Placed[]; /** The gate of the planet, a little lower where its foundation would show on an open hexagon. */ gate: Placed; /** Those of the props that the rules count: none of them may go. */ cover: Set<Placed>; blade: Placed; lights: Diorama['lights'] }
 
-type Kind = Extract<BiomeId, 'meadow' | 'lantern' | 'rime' | 'salt' | 'drowned' | 'reef'>;
 /** A model, the size that brings it to the right height, how far it is raised off the ground, and, as one of several: where it stands from their middle and how it is turned. */
 type Piece = [model: string, size: number, lift?: number, x?: number, z?: number, turn?: number];
 /** What stands on one hexagon: one piece, or several close together as one thing. */
 type Cover = Piece | Piece[];
 const pieces = (c: Cover): Piece[] => (typeof c[0] === 'string' ? [c as Piece] : (c as Piece[]));
-const COVER: Record<Kind, { low: Cover[]; tall: Cover[] }> = {
+const COVER: Record<BiomeId, { low: Cover[]; tall: Cover[] }> = {
   meadow: {
     low: [['rock_1', 0.5], ['rock_2', 0.49], ['rock_3', 0.51], ['meadow_crag_2', 0.49]],
     tall: [['meadow_snag_1', 0.5], ['meadow_tier_2', 0.41]],
@@ -46,15 +45,49 @@ const COVER: Record<Kind, { low: Cover[]; tall: Cover[] }> = {
       [['reef_rib_2', 0.37, -0.007, -0.001, -0.012, 5.61], ['reef_rib_3', 0.352, -0.005, -0.002, -0.004, 1.33], ['reef_rib_2', 0.415, -0.001, 0, 0.003, 0.35]],
     ],
   },
+  glass: {
+    low: [['glass_splash_1', 0.18], ['glass_splash_2', 0.236]],
+    tall: [['glass_tube_1', 0.29], ['glass_tube_2', 0.314]],
+  },
+  // no second tower of rock is narrow and high enough: one stands on another
+  storm: {
+    low: [['storm_mesa_2', 0.185], ['storm_mesa_1', 0.245, -0.048]],
+    tall: [[['storm_mesa_3', 0.22, 0.008], ['storm_mesa_3', 0.16, 0.076, 0, 0, 3.9]], [['storm_mesa_1', 0.23], ['storm_mesa_1', 0.17, 0.08, 0, 0, 2.5]]],
+  },
+  // every tall thing of the works that is closed has a lamp: broken ribs stand close together as one thing
+  works: {
+    low: [['works_conduit_2', 0.35], ['works_slag_1', 0.45, 0.012]],
+    tall: [
+      [['works_rib_3', 0.32, 0, -0.012, 0, 0], ['works_rib_3', 0.3, 0, 0.012, 0, 3.14]],
+      [['works_rib_3', 0.32, 0, 0, -0.008, 1.57], ['works_rib_3', 0.27, 0, 0, 0.012, 4.71], ['works_rib_2', 0.24]],
+    ],
+  },
+  hulk: {
+    low: [['hulk_fold_1', 0.2], ['hulk_fold_2', 0.22, 0.01]],
+    tall: [['hulk_rib_1', 0.175], [['hulk_rib_2', 0.155, 0, 0, -0.008], ['hulk_rib_2', 0.15, 0, 0, 0.008, 3.14]]],
+  },
 };
-const covered = (b: BiomeId): b is Kind => Object.hasOwn(COVER, b);
-
 /** From where a model stands to the middle of it, along the ground. */
 function middle(model: string, s: number, ry: number): [x: number, z: number] {
   const g = geometry(model);
   if (!g.boundingBox) g.computeBoundingBox();
   const box = g.boundingBox!, u = ((box.min.x + box.max.x) / 2) * s, v = ((box.min.z + box.max.z) / 2) * s;
   return [u * Math.cos(ry) + v * Math.sin(ry), -u * Math.sin(ry) + v * Math.cos(ry)];
+}
+
+/** How far anything may stand out of the ground where somebody can stand. */
+const FLUSH = 0.005;
+
+/** Where the ground falls away from a gate, the edge of its foundation stands clear of it: the gate is let in until nobody stands in the stone. */
+function seated(gate: Placed, open: Arena['at'], ground: (x: number, z: number) => number): Placed {
+  if (!has(gate.model)) return gate;
+  const vertex = geometry(gate.model).getAttribute('position'), c = Math.cos(gate.ry), n = Math.sin(gate.ry);
+  let sink = 0;
+  for (let i = 0; i < vertex.count; i++) {
+    const u = vertex.getX(i) * gate.s, v = vertex.getZ(i) * gate.s, x = gate.x + u * c + v * n, z = gate.z - u * n + v * c, up = gate.y + vertex.getY(i) * gate.s - ground(x, z);
+    if (up > FLUSH && up < 2 * FLUSH && open.some(h => Math.hypot(x - h.x, z - h.z) < WIDE / 3)) sink = Math.max(sink, up - FLUSH + 1e-5);
+  }
+  return sink ? { ...gate, y: gate.y - sink } : gate;
 }
 
 /** Which hexagon is at this point of the ground, or -1. */
@@ -81,7 +114,7 @@ export function arena(art: Diorama, field: Field, seed: number, biome: BiomeId):
   });
   const bx = at[field.blade].x, bz = at[field.blade].z, size = art.blade?.s ?? gate.s;
   const blade: Placed = { model: art.blade?.model ?? 'call_blade', x: bx, y: at[field.blade].y + 0.03 * size, z: bz, ry: Math.atan2(bz - gate.z, gate.x - bx), s: size };
-  const a: Arena = { at, mirror, props: [], cover: new Set(), blade, lights: [] };
+  const a: Arena = { at, mirror, props: [], cover: new Set(), gate: seated(art.gate, at.filter((_, i) => !field.kind[i]), ground), blade, lights: [] };
 
   const within = (p: Placed): boolean => {
     if (hexUnder(a, p.x, p.z) >= 0) return true;
@@ -91,17 +124,19 @@ export function arena(art: Diorama, field: Field, seed: number, biome: BiomeId):
     const vertex = geometry(p.model).getAttribute('position'), k = Math.cos(p.ry), s = Math.sin(p.ry), mid = middle(p.model, p.s, p.ry);
     // what arches over the field from outside it is on the field too, however high it hangs
     if (hexUnder(a, p.x + mid[0], p.z + mid[1]) >= 0) return true;
+    // the box round a turned model is not turned with it: its middle may be over the field when that of the model is not
+    let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity;
     for (let i = 0; i < vertex.count; i++) {
       const u = vertex.getX(i) * p.s, v = vertex.getZ(i) * p.s, x = p.x + u * k + v * s, z = p.z - u * s + v * k;
       if (hexUnder(a, x, z) >= 0 && p.y + vertex.getY(i) * p.s - ground(x, z) < HEAD) return true;
+      west = Math.min(west, x), east = Math.max(east, x), north = Math.min(north, z), south = Math.max(south, z);
     }
-    return false;
+    return hexUnder(a, (west + east) / 2, (north + south) / 2) >= 0;
   };
   const gone = new Set(art.props.filter(within));
   a.props = art.props.filter(p => !gone.has(p));
   a.lights = art.lights.filter(l => !gone.has(thrownBy.get(l)!));
 
-  const kind: Kind = covered(biome) ? biome : 'meadow';
   const dice = (i: number) => {
     let state = (Math.imul(seed + 4421, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca77)) >>> 0 || 1;
     return () => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state / 4294967296; };
@@ -109,13 +144,13 @@ export function arena(art: Diorama, field: Field, seed: number, biome: BiomeId):
   HEXES.forEach(([q, r], i) => {
     // the five hexagons of the gate are filled by the gate itself
     if (!field.kind[i] || i === field.blade || (r === 0 && Math.abs(q) <= 2)) return;
-    const random = dice(i), table = COVER[kind][field.kind[i] === 1 ? 'low' : 'tall'], thing = pieces(table[Math.floor(random() * table.length)]), ry = random() * 6.283, c = Math.cos(ry), n = Math.sin(ry);
+    const random = dice(i), table = COVER[biome][field.kind[i] === 1 ? 'low' : 'tall'], thing = pieces(table[Math.floor(random() * table.length)]), ry = random() * 6.283, c = Math.cos(ry), n = Math.sin(ry);
     for (const [model, s, lift = 0, x = 0, z = 0, turn = 0] of thing) {
       const [dx, dz] = has(model) ? middle(model, s, ry + turn) : [0, 0];
       const p: Placed = { model, x: at[i].x + x * c + z * n - dx, y: at[i].y + lift, z: at[i].z - x * n + z * c - dz, ry: ry + turn, s };
       a.props.push(p);
       a.cover.add(p);
-      a.lights.push(...lightsOf(recipeFor(kind), p));
+      a.lights.push(...lightsOf(recipeFor(biome), p));
     }
   });
   return a;
