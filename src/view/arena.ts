@@ -51,12 +51,12 @@ const COVER: Record<BiomeId, { low: Cover[]; tall: Cover[] }> = {
   },
   // no second tower of rock is narrow and high enough: one stands on another
   storm: {
-    low: [['storm_mesa_2', 0.185], ['storm_slab_2', 0.56]],
+    low: [['storm_mesa_2', 0.185], ['storm_mesa_1', 0.245, -0.048]],
     tall: [[['storm_mesa_3', 0.22, 0.008], ['storm_mesa_3', 0.16, 0.076, 0, 0, 3.9]], [['storm_mesa_1', 0.23], ['storm_mesa_1', 0.17, 0.08, 0, 0, 2.5]]],
   },
   // every tall thing of the works that is closed has a lamp: broken ribs stand close together as one thing
   works: {
-    low: [['works_conduit_2', 0.35], ['works_rib_2', 0.27, -0.035]],
+    low: [['works_conduit_2', 0.35], ['works_slag_1', 0.45, 0.012]],
     tall: [
       [['works_rib_3', 0.32, 0, -0.012, 0, 0], ['works_rib_3', 0.3, 0, 0.012, 0, 3.14]],
       [['works_rib_3', 0.32, 0, 0, -0.008, 1.57], ['works_rib_3', 0.27, 0, 0, 0.012, 4.71], ['works_rib_2', 0.24]],
@@ -64,7 +64,7 @@ const COVER: Record<BiomeId, { low: Cover[]; tall: Cover[] }> = {
   },
   hulk: {
     low: [['hulk_fold_1', 0.2], ['hulk_fold_2', 0.22, 0.01]],
-    tall: [['hulk_rib_1', 0.182], ['hulk_cable_1', 0.4]],
+    tall: [['hulk_rib_1', 0.175], [['hulk_rib_2', 0.155, 0, 0, -0.008], ['hulk_rib_2', 0.15, 0, 0, 0.008, 3.14]]],
   },
 };
 /** From where a model stands to the middle of it, along the ground. */

@@ -49,6 +49,10 @@ grows on the field and what hangs low over it, and puts one thing in the middle 
 | salt | `salt_fin_1`, `salt_valve_2` | `salt_crystal_1`, `salt_crystal_3` |
 | drowned lands | `drowned_low_1`, `drowned_low_2`, sunk into the paving | `drowned_shard_1`, `drowned_shard_2` |
 | reef | `reef_stump_1`, `reef_stump_2`: they have lamps, but no bone without one is closed enough | three ribs that stand close together as one thing: `reef_rib_2`, or two of them with `reef_rib_3` |
+| glass desert | `glass_splash_1`, `glass_splash_2` | `glass_tube_1`, `glass_tube_2` |
+| storm plains | `storm_mesa_2`; `storm_mesa_1` sunk to a stump | a smaller `storm_mesa_3` or `storm_mesa_1` standing on a larger one |
+| works | `works_conduit_2`, `works_slag_1` | two `works_rib_3`, or two of them with a `works_rib_2`: the closed flues have lamps |
+| hulks | `hulk_fold_1`, `hulk_fold_2` | `hulk_rib_1`; two `hulk_rib_2` back to back |
 
 Nothing with a lamp of its own in the recipe of its planet, where another model will do: at night it draws the eye away from the people.
 
@@ -58,13 +62,15 @@ forest). A charge clears them together.
 
 One hexagon is `WIDE` (0.12) from side to side. A model may stick out at most 0.02 over its edge.
 
-**Another kind of planet.** A kind without a row above gets the cover of the meadow.
+**Another kind of planet.** Every kind has a row above, and the types say so: a new biome does not compile without its cover.
 
-1. In `src/view/arena.ts`, add the biome to `Kind` and give it `low` and `tall` in `COVER`. Each entry is the model, the size that brings it to the height above, and, if
-   needed, how far it is raised off the ground (less than zero sinks it). A thing of several pieces is a list of entries, each with its place from the middle and its turn.
+1. In `src/view/arena.ts`, give the biome `low` and `tall` in `COVER`. Each entry is the model, the size that brings it to the height above, and, if needed, how far it is
+   raised off the ground (less than zero sinks it). A thing of several pieces is a list of entries, each with its place from the middle and its turn.
 2. Add the biome to `describe.each` in `test/arena.test.ts` and in `test/battle-view.test.ts` and run `npx vitest run test/arena.test.ts test/battle-view.test.ts`.
-   They check the sizes, how much of a person each thing hides, that there is room on every open hexagon, that the cover hides no more of the field than on the meadow, and the steps of the ground
-   (`STEP`: ice, salt and the drowned lands have steps of their own under the field).
+   They check the sizes, how much of a person each thing hides, that there is room on every open hexagon, that the cover hides no more of the field than on the meadow,
+   and the steps of the ground (`STEP`: several kinds have steps of their own under the field).
+
+Where the ground falls away from the gate, its foundation stands clear of it. In a battle the gate is then let in a few millimetres, so that nobody stands in the stone.
 
 Models that glow bring their lights with them, from the recipe of the biome.
 

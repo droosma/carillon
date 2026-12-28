@@ -85,7 +85,7 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 
         const want = !!field.kind[i] && !isGate(i) && i !== field.blade, here = by.get(i) ?? [], where = `seed ${seed}, hexagon ${HEXES[i]}`;
         // several pieces that stand close together are one thing
         expect(here.length, where).toBeGreaterThanOrEqual(want ? 1 : 0);
-        expect(here.length, where).toBeLessThanOrEqual(want ? (['reef', 'lantern', 'storm', 'works'].includes(biome) ? 4 : 1) : 0);
+        expect(here.length, where).toBeLessThanOrEqual(want ? (['reef', 'lantern', 'storm', 'works', 'hulk'].includes(biome) ? 4 : 1) : 0);
         if (!want) return;
         const mid = new THREE.Box3().setFromPoints(here.flatMap(corners)).getCenter(new THREE.Vector3());
         expect(Math.hypot(mid.x - a.at[i].x, mid.z - a.at[i].z), where).toBeLessThan(0.02);
