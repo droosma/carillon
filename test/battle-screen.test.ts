@@ -2,18 +2,19 @@ import { readFileSync, readdirSync } from 'node:fs';
 import * as THREE from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
-import { playBattle, why, type BattleAct } from '../src/core/battle/battle.ts';
+import { moves, playBattle, why, type BattleAct } from '../src/core/battle/battle.ts';
 import { HEXES, hexAt, next, onField, WAY_OUT } from '../src/core/battle/field.ts';
 import { newClash } from '../src/core/clash.ts';
 import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import { byId } from '../src/core/people.ts';
 import type { Battle, Fighter, GameState } from '../src/core/types.ts';
-import { actionsOf, BattleScreen, chosenOf, onHex, person } from '../src/ui/battle.tsx';
+import { actionsOf, BattleScreen, chanceKey, chosenOf, onHex, person } from '../src/ui/battle.tsx';
 import { FieldFight } from '../src/ui/fight.tsx';
-import { begin, game, trial, ui } from '../src/ui/session.ts';
+import { listen } from '../src/ui/keys.ts';
+import { act, begin, game, trial, ui } from '../src/ui/session.ts';
 import { CELLS } from '../src/core/hex.ts';
-import { BARS } from '../src/view/battle-view.ts';
+import { BARS, frameOf, layoutOf } from '../src/view/battle-view.ts';
 import type { Ground } from '../src/view/landing.ts';
 import { loadPack } from '../src/view/models.ts';
 import { Theatre } from '../src/view/theatre.ts';
@@ -127,6 +128,35 @@ describe('each button leads to the right command', () => {
     const { s } = led(), auto = screen().find(n => String(n.props.class).includes('battle-auto'))!;
     expect(text(auto.props.children)).toMatch(/Auto resolve, \d+% to win/); auto.props.onClick(); expect(s.field!.clash!.over).toBeTruthy(); expect(s.field!.clash!.battle).toBeUndefined();
   });
+  it('says why they cannot walk to a hexagon, in the words of the rules', () => {
+    const { s, b, us } = led(), p = us[0]; clear(b);
+    const far = HEXES.findIndex((_, i) => !moves(s, p.id).has(i) && !b.who.some(q => q.at === i));
+    const no = why(s, { a: 'move', who: p.id, to: far }); expect(no).not.toBe('');
+    onHex(s, far, 'click'); expect(ui.toasts.map(t => t.text)).toEqual([no]); expect(p.actions).toBe(2);
+  });
+  it('starts the next battle with nothing aimed, after one that was auto resolved', () => {
+    const { s } = led(['engineer', 'medic', 'vanguard']); press('charge'); expect(ui.battle.doing).toBe('charge');
+    screen().find(n => String(n.props.class).includes('battle-auto'))!.props.onClick();
+    s.field!.clash = newClash(s, 'bailiffs', { danger: 1 });
+    expect(act({ do: 'lead' }).ok).toBe(true); expect(ui.battle).toEqual({ chosen: '', doing: '', at: '' });
+  });
+  it('asks again how likely winning is when somebody leaves or is hurt within a turn', () => {
+    const { s, b, us } = led(), keys = [chanceKey(s)];
+    byId(s, us[0].id)!.hp -= 1; keys.push(chanceKey(s));
+    us[1].out = 'left'; keys.push(chanceKey(s));
+    s.field!.clash!.used.push('charge'); keys.push(chanceKey(s));
+    expect(new Set(keys).size).toBe(4); expect(b.turn).toBe(1);
+  });
+  it('lets the keyboard press a button after a click that only made the picture hurry', () => {
+    const heard = new Map<string, (e: object) => void>();
+    vi.stubGlobal('addEventListener', (type: string, f: (e: object) => void) => { heard.set(type, f); });
+    vi.stubGlobal('document', { activeElement: null, querySelectorAll: () => [] });
+    try {
+      const { us } = led(); listen(); ui.busy = true; heard.get('pointerdown')!({}); expect(ui.hurried).toBe(true);
+      ui.busy = false; heard.get('keydown')!({ key: 'Tab', code: 'Tab', ctrlKey: true });
+      press('duck'); expect(us[0].ducked).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it('does nothing with a click that only made the picture hurry', () => {
     const { s, us } = led(); ui.hurried = true; press('duck'); onHex(s, us[1].at, 'click'); expect(us[0].ducked).toBeUndefined(); expect(ui.battle.chosen).toBe('');
   });
@@ -206,8 +236,8 @@ describe('the room the screen takes', () => {
   afterAll(() => { vi.unstubAllGlobals(); });
   const css = readFileSync(new URL('../src/ui/battle.css', import.meta.url), 'utf8'), phone = css.slice(css.indexOf('@media (max-width:760px){'));
 
-  it.each([[1280, 720], [1920, 1080], [390, 844]])('leaves everybody on the field in sight at %ix%i', (width, height) => {
-    const bars = width <= 760 ? BARS.narrow : BARS.wide;
+  it.each([[1280, 720], [1920, 1080], [390, 844], [768, 1024], [900, 700], [667, 375], [844, 390]])('leaves everybody on the field in sight at %ix%i', (width, height) => {
+    const bars = BARS[layoutOf(width, height)];
     for (const seed of [1, 978, 1955, 2932]) {
       const { b } = led(); const canvas = { clientWidth: width, clientHeight: height, style: {}, addEventListener: () => {} };
       const t = new Theatre(canvas as unknown as HTMLCanvasElement); t.film = { use: () => {} } as unknown as Theatre['film'];
@@ -232,5 +262,16 @@ describe('the room the screen takes', () => {
     expect(phone).toContain('.game .btn.deed,.game .btn.deed.end{width:auto;min-width:0');
     expect(phone).toContain('height:calc(var(--bottom-narrow) - 8px)');
     expect(5 * 70 + 4 * 4).toBeLessThanOrEqual(390);
+  });
+  it('keeps the team and what they can do apart, on a tablet and on a phone on its side', () => {
+    expect([[1280, 720], [1000, 700], [999, 700], [768, 1024], [761, 700], [760, 844], [390, 844], [844, 390], [667, 375]].map(([w, h]) => layoutOf(w, h)))
+      .toEqual(['wide', 'wide', 'mid', 'mid', 'mid', 'narrow', 'narrow', 'short', 'short']);
+    expect(css).toContain('@media (min-width:761px) and (max-width:999px) and (min-height:501px){');
+    expect(css).toContain('top:var(--top);justify-content:center;max-height:calc(var(--top-mid) - var(--top))');
+    expect(css).toContain('@media (max-width:999px) and (max-height:500px){');
+    expect(css).toContain('max-height:calc(var(--top-short) - 64px)');
+  });
+  it('keeps the free part of the picture the right way up, however low the screen is', () => {
+    for (const [width, height] of [[667, 375], [390, 300], [1280, 200], [800, 320]]) { const { low, high } = frameOf(width, height); expect(high, `${width}x${height}`).toBeGreaterThan(low); }
   });
 });

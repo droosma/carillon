@@ -1,7 +1,7 @@
 // What the screen does with a battle. The pictures and the sound are stand-ins that only write down what they are told.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BattleEvent } from '../src/core/battle/battle.ts';
-import { HEXES, hexAt } from '../src/core/battle/field.ts';
+import { HEXES, hexAt, next } from '../src/core/battle/field.ts';
 import { newClash } from '../src/core/clash.ts';
 import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
@@ -408,5 +408,14 @@ describe('the grid', () => {
     expect(last('battle.grid.line')).toEqual([a.at, foe.at, true]);
     mark(s, '', -1, null);
     expect(last('battle.grid.show')[0].every((m: string) => m === 'none')).toBe(true);
+  });
+  it('paints in red what a charge will hit, also at the edge of the field', () => {
+    const { s, b } = led(), [a] = b.who;
+    for (const to of [hexAt(0, 0), HEXES.findIndex((_, i) => next(i).includes(-1))]) {
+      mark(s, a.id, -1, null, to);
+      const marks = last('battle.grid.show')[0] as string[], red = marks.flatMap((m, i) => (m === 'danger' ? [i] : []));
+      expect(red).toEqual([to, ...next(to).filter(i => i >= 0)].sort((x, y) => x - y));
+      expect(marks.length).toBe(HEXES.length);
+    }
   });
 });

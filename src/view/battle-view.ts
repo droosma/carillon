@@ -65,11 +65,17 @@ export class BattleView {
 }
 
 // ---- the camera ------------------------------------------------------------------------------------------------------------------
-export const BARS = { wide: { top: 96, bottom: 150 }, narrow: { top: 196, bottom: 216 } };
+export const BARS = { wide: { top: 96, bottom: 150 }, mid: { top: 196, bottom: 150 }, narrow: { top: 196, bottom: 216 }, short: { top: 116, bottom: 92 } };
+export type Layout = keyof typeof BARS;
+export function layoutOf(width: number, height: number): Layout {
+  if (width >= 1000) return 'wide';
+  if (height <= 500) return 'short';
+  return width <= 760 ? 'narrow' : 'mid';
+}
 export interface Frame { low: number; high: number }
-export function frameOf(narrow: boolean, height: number): Frame {
-  const bars = narrow ? BARS.narrow : BARS.wide;
-  return { low: -1 + (2 * bars.bottom) / height, high: 1 - (2 * bars.top) / height };
+export function frameOf(width: number, height: number): Frame {
+  const bars = BARS[layoutOf(width, height)], low = -1 + (2 * bars.bottom) / height;
+  return { low, high: Math.max(low + 0.2, 1 - (2 * bars.top) / height) };
 }
 const HEAD = 0.11;
 

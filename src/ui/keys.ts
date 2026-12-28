@@ -18,7 +18,7 @@ export function listen(): void {
     if (e.detail > 0 && b && b === document.activeElement && !b.matches('[data-roam]')) b.blur();
   });
   addEventListener('keydown', e => {
-    sound.wake(); if (e.ctrlKey || e.metaKey || e.altKey || typing()) return; if (ui.busy) { if (skip()) e.preventDefault(); return; }
+    sound.wake(); ui.hurried = false; if (e.ctrlKey || e.metaKey || e.altKey || typing()) return; if (ui.busy) { if (skip()) e.preventDefault(); return; }
     const k = e.key === ' ' ? 'Space' : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key; if ((k === 'Enter' || (k === 'Space' && !document.activeElement?.matches('[data-roam]'))) && document.activeElement instanceof HTMLButtonElement && document.activeElement.matches(':focus-visible')) return;
     if (press(k === 'Backspace' ? 'Escape' : k)) { e.preventDefault(); return; } if (!playing() || ui.stage !== 'game') return; const map = !game().field && !front(game());
     if (k === 'Escape' || k === 'Backspace') { hideTip(); if (map) { if (ui.panel || ui.world >= 0) back(); else openPanel('menu'); } e.preventDefault(); return; }

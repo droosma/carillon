@@ -65,7 +65,7 @@ export const onAct = (f: (typeof listeners)[number]): void => { listeners.push(f
 export function act(c: Command): Done {
   const s = game(), before = UNDOABLE.has(c.do) ? JSON.stringify(s) : ''; let r: Done;
   try { r = run(s, c); } catch (e) { console.error(e); toast('Something went wrong, and nothing was changed. The last save is safe.', 'bad', 6000); if (before) state = JSON.parse(before) as GameState; redraw(); return { ok: false, why: String(e) }; }
-  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (before) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
+  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (before) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
 }
 /** Anything without dice can be taken back for this long, in seconds of the clock. */
 const REGRET = 40;

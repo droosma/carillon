@@ -82,6 +82,7 @@ export function onHex(s: GameState, hex: number, how: 'hover' | 'click'): void {
   if (q?.side === 'ours') return person(s, q.id);
   if (q && !q.out) return atFoe(s, p, q);
   if (moves(s, p.id).has(hex)) return order(s, { a: 'move', who: p.id, to: hex });
+  if (!ui.battle.doing) toast(why(s, { a: 'move', who: p.id, to: hex }), 'bad');
   choose({ chosen: p.id });
 }
 
@@ -173,10 +174,15 @@ function End({ s }: { s: GameState }) {
   return <section class="scene fight battle-over" role="dialog" aria-label="How it ended"><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={s.field!} /></header><h2>{OVER[c.over]}</h2><Round s={s} c={c} /><Button kind="gold" hot="Enter" onClick={() => { choose({ chosen: '' }); act({ do: 'field_next' }); }}>Go on</Button></section>;
 }
 
+export function chanceKey(s: GameState): string {
+  const c = s.field!.clash!, b = c.battle!;
+  return JSON.stringify([b.turn, b.resolve, c.over, c.used, ourOwn(b).map(p => { const who = byId(s, p.id)!; return [p.out, who.hp, who.strain]; })]);
+}
+
 export function BattleScreen({ s }: { s: GameState }) {
   const c = s.field!.clash!, b = c.battle!;
   if (!ui.busy) theirs = false;
-  const win = useMemo(() => (c.over ? 0 : autoChance(s)), [b.turn, b.resolve, c.over]);
+  const win = useMemo(() => (c.over ? 0 : autoChance(s)), [chanceKey(s)]);
   useEffect(() => {
     if (!theatre) return;
     theatre.onHex = (hex, how) => onHex(s, hex, how);
@@ -185,7 +191,7 @@ export function BattleScreen({ s }: { s: GameState }) {
   useEffect(() => { const t = setTimeout(() => paint(s)); return () => clearTimeout(t); });
   if (c.over && !ui.busy) return <End s={s} />;
   const p = chosenOf(s), turn = theirs && !c.over ? b.turn - 1 : b.turn, locked = theirs ? 'It is their turn.' : ui.busy ? 'Wait until it has happened.' : '';
-  const size = { '--top': `${BARS.wide.top}px`, '--bottom': `${BARS.wide.bottom}px`, '--top-narrow': `${BARS.narrow.top}px`, '--bottom-narrow': `${BARS.narrow.bottom}px` } as CSSProperties;
+  const size = Object.fromEntries(Object.entries(BARS).flatMap(([k, v]) => { const end = k === 'wide' ? '' : `-${k}`; return [[`--top${end}`, `${v.top}px`], [`--bottom${end}`, `${v.bottom}px`]]; })) as CSSProperties;
   return <div class="battle" style={size} role="region" aria-label={`A battle with ${FOES[c.foe].name}`}>
     <header class="battle-head">
       <p class="battle-score">
