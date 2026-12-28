@@ -46,7 +46,7 @@ export function lead(s: GameState): Reply {
   const ours = team.map((p, i): Fighter => ({ id: p.id, side: 'ours', at: OUR_START[i], ...(up.includes(p) ? { actions: ACTIONS } : { actions: 0, out: 'down' }) }));
   const theirs = theirStart(field, look, wardens).map((at, i): Fighter => ({ id: `foe${i + 1}`, side: 'theirs', at, actions: ACTIONS, hp: BAL.battle.health, ...(i === 0 ? { head: true } : {}) }));
   const resolve = c.full + BAL.battle.perFoe * wardens;
-  c.battle = { field, who: [...ours, ...theirs], turn: 1, blade: c.blade ?? null, resolve, full: resolve };
+  c.battle = { field, who: [...ours, ...theirs], turn: 1, blade: c.blade ? BAL.battle.blade : c.blade ?? null, resolve, full: resolve };
   return { ok: true };
 }
 

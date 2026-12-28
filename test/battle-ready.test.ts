@@ -141,9 +141,13 @@ describe('the wardens', () => {
   it('keep watch when they have no shot worth it and one of ours could come into sight in one move', () => {
     const s = field({ me: [0, 5], foe1: [0, -5] }); fighter(s, 'foe1').actions = 1;
     for (const at of [[1, -5], [-1, -4], [0, -4]]) battle(s).field.kind[hexAt(at[0], at[1])] = 1;
-    expect(theirChance(s, hexAt(0, -5), me(s)).chance).toBeLessThan(BAL.battle.think.shoot);
-    expect(theirTurn(s)).toEqual([{ e: 'watch', who: 'foe1' }]);
-    expect(fighter(s, 'foe1').watch).toBe(1);
+    const shoot = BAL.battle.think.shoot;
+    try {
+      BAL.battle.think.shoot = BAL.battle.least + 1;
+      expect(theirChance(s, hexAt(0, -5), me(s)).chance).toBeLessThan(BAL.battle.think.shoot);
+      expect(theirTurn(s)).toEqual([{ e: 'watch', who: 'foe1' }]);
+      expect(fighter(s, 'foe1').watch).toBe(1);
+    } finally { BAL.battle.think.shoot = shoot; }
   });
 
   it('take cover when nobody can', () => {

@@ -1,4 +1,5 @@
 // The call blade and the gate: who goes for the blade, carrying a friend, and leaving. docs/BATTLES.md, "The call blade and the gate".
+import { BAL } from '../../content/balance.ts';
 import { bladeOut, breakBlade } from '../blade.ts';
 import { byId } from '../people.ts';
 import type { Battle, Fighter, GameState, Reply } from '../types.ts';
@@ -22,7 +23,7 @@ export const atBlade = (b: Battle, p: Fighter): boolean => !!b.blade && steps(p.
 /** One action takes one from the blade. */
 export function strike(s: GameState, p: Fighter): BattleEvent[] {
   const f = s.field!, c = f.clash!, b = c.battle!;
-  p.actions--; c.blade = --b.blade!;
+  p.actions--; b.blade!--; c.blade = Math.min(c.blade!, Math.ceil(BAL.blade.hits * b.blade! / BAL.battle.blade));
   if (!b.blade) breakBlade(s, s.worlds[f.world], f.planet);
   return [{ e: 'blade', who: p.id, left: b.blade! }];
 }

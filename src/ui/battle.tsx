@@ -15,7 +15,7 @@ import type { Battle, Fighter, GameState } from '../core/types.ts';
 import { BARS } from '../view/battle-view.ts';
 import { AimLayer, name } from './battle-aim.tsx';
 import { mark, seen, type Seen } from './battle-stage.ts';
-import { OVER, Round } from './fight.tsx';
+import { leaveReport, OVER, Round } from './fight.tsx';
 import { Icon } from './icons.tsx';
 import { Bar, Button, cx, Dots, Face, Health, hideTip, Key, Strain, tip } from './parts.tsx';
 import { Haul } from './scene.tsx';
@@ -229,7 +229,7 @@ function hint(s: GameState, p: Fighter | undefined): string {
     const { hurt, gone } = blast(s, Number(at)), hit = b.who.filter(k => hurt.includes(k.id));
     return `Click again${byKey(' or Enter')} to throw. Hits ${hit.length ? list(hit.map(k => name(s, k))) : 'nobody'}. Clears ${gone.length} ${gone.length === 1 ? 'hexagon' : 'hexagons'} of cover.`;
   }
-  if (doing === 'lift') return 'Click who to pick up, or press their number.';
+  if (doing === 'lift') return `Click who to pick up${byKey(', or press their number')}.`;
   if (!doing && at) return 'Touch it again to walk there.';
   return seen(s).who[p.id].actions ? `${name(s, p)}: click a hexagon to walk, a warden to aim.` : `${name(s, p)} has no actions left.`;
 }
@@ -256,7 +256,7 @@ function Actions({ s, p, locked, now }: { s: GameState; p: Fighter | undefined; 
 
 function End({ s }: { s: GameState }) {
   const c = s.field!.clash!;
-  return <section class="scene fight battle-over" role="dialog" aria-label="How it ended"><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={s.field!} /></header><h2>{OVER[c.over]}</h2><Round s={s} c={c} /><Button kind="gold" hot="Enter" onClick={() => { choose({ chosen: '' }); act({ do: 'field_next' }); }}>Go on</Button></section>;
+  return <section class="scene fight battle-over" role="dialog" aria-label="How it ended"><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={s.field!} /></header><h2>{OVER[c.over]}</h2><Round s={s} c={c} />{leaveReport(() => { choose({ chosen: '' }); act({ do: 'field_next' }); })}</section>;
 }
 
 export function chanceKey(s: GameState): string {

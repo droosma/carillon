@@ -39,6 +39,7 @@ npm run dev                       # play
 npm run typecheck && npm test     # types, rules and whole campaigns
 node tools/check-content.ts       # texts: 0 errors; 4 warnings are known
 node tools/sim.ts 40 steady standard    # bots play whole campaigns: compare before and after a change of the rules
+                                  # it and tools/battles.ts give way to other work on the computer (tools/give-way.ts)
 sh tools/checks/smoke.sh          # plays the build in dist/ the way GitHub Pages serves it
 ```
 Pictures and play-throughs need a Chromium from Playwright (`npx playwright-core install chromium`), and Linux or WSL: the scripts look for it only there.

@@ -54,8 +54,9 @@ The last two were proposals in ticket 13. The owner was asked, and said "don't s
 # The first battle, in full
 
 One battle, against Reign wardens, on a planet, near the gate. This is what the code follows. Where it differs from the plan above, this counts: it is smaller on purpose.
-The numbers were tried on 2026-12-27 with a rough version of these rules and the odds of the game, 670 battles in all, the computer on both sides: 95 to 99 in 100 won, five
-to six turns, we hit with about half of our shots, 1.2 to 2.3 wounds, the call blade broken in one of four. They live in `BAL.battle` and are there to be changed.
+The numbers were set on 2026-12-28 with `node tools/battles.ts 300`, the computer on both sides, for each of the four dangers: 94 to 98 in 100 won (talked included), six turns
+in the middle and at least four in 9 of 10 battles, we hit with 45 to 53 in 100 of our shots, 0.7 to 1.1 wounds (the quick fight: 0.1 to 0.2), the call blade broken in 10 to 30 of 100.
+They live in `BAL.battle` and are there to be changed. A warden seldom hits: cover takes their chance down to the least there is, so cover and heads down count for little more than that.
 
 ## The field
 
@@ -102,15 +103,15 @@ Everybody has **two actions**. Ours first, in any order the player likes. Then t
 
 Better than hoped: 2 damage. It works: 1. At a price: no damage, but they lose one action in their next turn. Gone wrong: nothing.
 
-**They shoot** with one number: 14, and 3 for each step of danger, with the same lines for cover, the open, distance and heads down; at least 5, at most 85. A hit is one wound (`wound` in
+**They shoot** with one number: 2, and 1 for each step of danger, with the same lines for cover, the open, distance and heads down; at least 5, at most 85. A hit is one wound (`wound` in
 `src/core/people.ts`, so armour may take it). Within 20 above it: a near miss, 1 Strain, once a battle for each person.
 
-**Resolve.** A warden can take 3. Together they have resolve: what `newClash` gives, and 3 for each of them. It falls by the damage, by 1 more when the target stood in the open, by 1 when somebody goes
+**Resolve.** A warden can take 3. Together they have resolve: what `newClash` gives, and 5 for each of them. It falls by the damage, by 1 more when the target stood in the open, by 1 when somebody goes
 down and by 2 when that is their leader. **At nothing they all run.** They do not have to die.
 
 ## The call blade and the gate
 
-- One warden, whoever is nearest, goes for the blade. Next to it, an action takes 1 of the 2 that it can take. When it breaks, the gate is no way out in this battle, and it stays broken afterwards.
+- One warden, whoever is nearest, goes for the blade. Next to it, an action takes 1 of the 6 that it can take (`BAL.battle.blade`; the quick fight has its own number, and Auto resolve halfway gets the same share of that, rounded up). When it breaks, the gate is no way out in this battle, and it stays broken afterwards.
 - Whoever stands on the way out may **leave**, for nothing, as long as the blade is whole. They are safe and out of the battle.
 - Somebody who is down can be **picked up** by a neighbour (1 action) and carried. Whoever carries cannot shoot. The last one who can stand cannot leave while somebody is still down on the field.
 
@@ -162,6 +163,9 @@ All numbers come from the rules (`src/ui/battle-aim.tsx`).
 - **While Shoot is chosen:** each warden who can be hit has their chance above them.
 - **A hexagon in reach:** how many wardens can hit there and the highest chance, the cover against each of them, and the best shot from there.
 - **A charge:** who it hits, our own people in red, and the cover that it takes away.
+- **Where the panel about a warden stands:** right, left, above or below them, else in a corner: where it leaves free the warden, whoever shoots and the line between them. It stays there
+  while the camera moves, as long as that holds, or until another place hides less than half as much. A second panel that would hide the shooter or the line is left out. Chances above heads that would lie over one another: the farther one moves up.
+- **On a narrow screen:** that panel shows its first line only; **why** opens the rest, and it stays open for the battle. Opened, it is at most 180 px high and scrolls.
 - **On a touch screen:** the first touch shows, the second touch does it.
 
 ## Keys, and taking back
@@ -193,31 +197,36 @@ It is not part of a save.
 For every hexagon within reach of one action a warden works out what it is worth (`BAL.battle.think`):
 
 ```
-the best chance to hit somebody from there (nothing under `shoot` 10, or without an action left)
+the best chance to hit somebody from there (nothing under `shoot` 5, the least chance there is, or without an action left)
 - fear x the sum, over ours who see it, of `seen` 45 and the lines for cover, the open and distance there
-- `step` 3 for each hexagon to walk to one with a shot worth taking (`want` 25), when there is none here
+- `step` 3 for each hexagon to walk to one with a shot worth taking (`want` 13), when there is none here
 ```
 
-Go there when it is more than `better` 3 above staying, otherwise shoot the one who is easiest to hit, otherwise keep watch or take cover. When equal: the lower number.
+Go there when it is more than `better` 2 above staying, otherwise shoot the one who is easiest to hit, otherwise keep watch or take cover. When equal: the lower number.
 
 - **A shot worth taking.** Once a turn each warden looks for every open hexagon where their best chance is `want` or better, and counts the steps to the nearest one, over the ground, round ours and round the other wardens. When there
   is no such hexagon, they count to the nearest of ours. When the other wardens close every way, they count through them. When our people,
   standing or down, close every way, they count through everybody, so that they still close in. When our people fill every nearer hexagon, the warden can only wait.
-- **Fear wears off.** `fear` is 0.2. It is multiplied by `1 - wear x turns without a shot`, with `wear` 0.2, and never by less than `nerve` 0.55, so that half cover stays worth more than the open. A shot puts it back.
-- The one who goes for the blade counts the way to the blade instead, `blade` 9 for each hexagon.
+- **Fear wears off.** `fear` is 0.2. It is multiplied by `1 - wear x turns without a shot`, with `wear` 0.25, and never by less than `nerve` 0.4, so that half cover stays worth more than the open. A shot puts it back.
+- The one who goes for the blade counts the way to the blade instead, `blade` 5 for each hexagon.
 
 The danger of a fight is the tier of the world. They never look at a die that is still to be rolled. The computer plays our side too, for `tools/battles.ts` and for the balance.
 
 **Our side, played by the computer** (`src/core/battle/player.ts`). Whoever has least health goes first. A hexagon is worth the best shot from there (1.25 times when the warden can
 take only 1 more, 12 more when they stand in the open, nothing without an action left), less 0.55 times the chances of the wardens to hit there, and less 2 for each hexagon to the nearest
 warden when nobody can be seen. Go when that is more than 3 better, shoot from 20 in 100, otherwise keep watch. A charge is for two wardens or more, a pulse for three, a word when their
-resolve is 4 or less, surgery for somebody with 1 health. Carry and leave when only one is left standing, or when the call blade can take 1 more and it goes badly.
+resolve is 4 or less. Surgery is for a neighbour with 1 health, and for any wounded neighbour when the best shot from here is under 50 in 100; with no wounded neighbour and no such shot, the medic first walks
+to a hexagon that is not exposed beside somebody who is wounded. With no such shot the vanguard keeps watch when a warden who is out of its sight can walk into it with one move. Carry and leave when only one is left standing, or when the call blade can take 1 more and it goes badly.
 When more people lie there than those who stand can carry, nobody can go, because the last one does not leave anybody behind. Then whoever carries somebody puts them down and fights on.
 
 ## Where the player finds it
 
 Only with the word `battle` in the address of the page (`?battle`) until the owner has tried it. With it: "Lead it yourself" or "Auto resolve" before a fight with wardens on a planet, and "Try a battle" on the first
 screen, which starts one at once.
+
+**Try a battle:** open the game with `?battle` in the address and choose "Try a battle" on the first screen (key `b`), then "Lead it yourself" or "Auto resolve". `trialGame` in
+`src/ui/trial.ts` makes the game with the rules: ten weeks in the base, then a team of four lands on a meadow planet (every third time on a lantern planet) against wardens. After
+the report there is "Another one" and "To the first screen". Nothing of it is saved.
 
 ## Left for later
 

@@ -172,7 +172,11 @@ describe('the keys of a battle', () => {
   it('names the number where more than one can be picked up', () => {
     const { b, us } = led(), [a, c, d] = us;
     c.at = free(b, a.at); c.out = 'down'; d.at = next(a.at).find(i => i >= 0 && !b.who.some(q => q.at === i))!; d.out = 'down'; key('g');
-    expect(text(screen().find(n => n.props.class === 'battle-hint'))).toContain('press their number');
+    const hint = () => text(screen().find(n => n.props.class === 'battle-hint'));
+    expect(hint()).not.toContain('number');
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: fine)' }));
+    const said = hint(); vi.stubGlobal('matchMedia', undefined);
+    expect(said).toContain('press their number');
   });
   it('says why a key cannot do its thing', () => {
     led(); expect(key('l')).toBe(true); expect(ui.toasts.map(t => t.text)).toEqual(['They are not on the way out.']);
