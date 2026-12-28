@@ -53,20 +53,39 @@ function theatre(width = 1280, height = 720) {
 const ray = (t: Theatre, at: { x: number; y: number; z: number }): THREE.Ray => new THREE.Ray(t.close.cam.position.clone(), new THREE.Vector3(at.x, at.y, at.z).sub(t.close.cam.position).normalize());
 
 const SEEDS = Array.from({ length: 10 }, (_, i) => i * 977 + 1);
-/** Which hexagons the first look shows, past everything that is drawn, and behind which of them some cover stands. */
-function inSight(biome: Biome, seed: number): { shares: number[]; seen: boolean[]; open: boolean[]; behind: boolean[] } {
+/** A planet at the first look of its battle: what is drawn of it, asked about, and left again. */
+function atFirstLook<T>(biome: Biome, seed: number, ask: (t: Theatre, view: BattleView, things: THREE.Object3D[], planet: Ground) => T): T {
   const { t, arrive } = theatre(), planet = ground(biome, seed), view = t.toBattle(planet);
   arrive();
-  const things = [...(t.land as unknown as { root: THREE.Group }).root.children, t.land.site!.water.mesh], cast = new THREE.Raycaster();
+  const things = [...(t.land as unknown as { root: THREE.Group }).root.children, t.land.site!.water.mesh];
   t.land.scene.updateMatrixWorld();
-  const cover = new Set([...t.land.site!.arena!.cover].map(p => geometry(p.model).index));
+  const said = ask(t, view, things, planet);
+  t.endBattle();
+  return said;
+}
+/** A planet is the same every time it is asked about: each answer is made once. */
+function once<T>(make: (biome: Biome, seed: number) => T): (biome: Biome, seed: number) => T {
+  const made = new Map<string, T>();
+  return (biome, seed) => {
+    const key = `${biome} ${seed}`;
+    if (!made.has(key)) made.set(key, make(biome, seed));
+    return made.get(key)!;
+  };
+}
+/** Which hexagons the first look shows, past everything that is drawn, and behind which of them some cover stands. */
+const inSight = once((biome, seed) => atFirstLook(biome, seed, (t, view, things, planet) => {
+  const cast = new THREE.Raycaster(), cover = new Set([...t.land.site!.arena!.cover].map(p => geometry(p.model).index));
   const looks = view.arena.at.map((h, i) => {
     const r = ray(t, { x: h.x, y: h.y + 0.012, z: h.z });
     cast.set(r.origin, r.direction); cast.far = new THREE.Vector3(h.x, h.y + 0.012, h.z).distanceTo(r.origin);
     return cast.intersectObjects(things, false).filter(hit => hexUnder(view.arena, hit.point.x, hit.point.z) !== i);
   });
-  // as high and as wide as a person, turned to the camera: how much of each, where ours begin, nothing is in front of
-  const eye = t.close.cam.position, shares = OUR_START.map(i => {
+  return { seen: looks.map(l => !l.length), open: planet.field!.kind.map(k => !k), behind: looks.map(l => l.some(hit => cover.has((hit.object as THREE.Mesh).geometry.index))) };
+}));
+/** As high and as wide as a person, turned to the camera: how much of each, where ours begin, nothing is in front of. */
+const inView = once((biome, seed) => atFirstLook(biome, seed, (t, view, things) => {
+  const cast = new THREE.Raycaster(), eye = t.close.cam.position;
+  return OUR_START.map(i => {
     const h = view.arena.at[i], side = new THREE.Vector3(h.z - eye.z, 0, eye.x - h.x).normalize(), to = new THREE.Vector3();
     let free = 0;
     for (let u = 0; u < 5; u++) for (let v = 0; v < 8; v++) {
@@ -76,9 +95,7 @@ function inSight(biome: Biome, seed: number): { shares: number[]; seen: boolean[
     }
     return free / 40;
   });
-  t.endBattle();
-  return { shares, seen: looks.map(l => !l.length), open: planet.field!.kind.map(k => !k), behind: looks.map(l => l.some(hit => cover.has((hit.object as THREE.Mesh).geometry.index))) };
-}
+}));
 /** The part of the open hexagons of all the planets that no cover hides. */
 const clearOfCover = (all: ReturnType<typeof inSight>[]): number => 1 - all.flatMap(p => p.behind.filter((b, i) => b && p.open[i])).length / all.flatMap(p => p.open.filter(Boolean)).length;
 
@@ -96,7 +113,7 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 
   });
 
   it('shows at least 80% of each of ours where they begin, at the first look', () => {
-    for (const seed of seeds) inSight(biome, seed).shares.forEach((share, i) => expect(share, `seed ${seed}, hexagon ${HEXES[OUR_START[i]]}`).toBeGreaterThanOrEqual(0.8));
+    for (const seed of seeds) inView(biome, seed).forEach((share, i) => expect(share, `seed ${seed}, hexagon ${HEXES[OUR_START[i]]}`).toBeGreaterThanOrEqual(0.8));
   });
 
   it('has all of the field in the picture, also above the panel of a narrow screen', () => {
