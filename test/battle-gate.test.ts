@@ -5,7 +5,7 @@ import { EPISODES } from '../src/content/index.ts';
 import { moves, type BattleAct, type BattleEvent } from '../src/core/battle/battle.ts';
 import { HEXES, hexAt, steps, WAY_OUT } from '../src/core/battle/field.ts';
 import { theirTurn } from '../src/core/battle/foes.ts';
-import { BLADE_BROKEN } from '../src/core/battle/gate.ts';
+import { BLADE_BROKEN, strike } from '../src/core/battle/gate.ts';
 import { aim, targets } from '../src/core/battle/shots.ts';
 import { bladeOut } from '../src/core/blade.ts';
 import { newClash } from '../src/core/clash.ts';
@@ -60,6 +60,14 @@ describe('their way to the blade', () => {
     expect(broken(s)).toBe(true);
     fighter(s, who(s, 0)).at = WAY_OUT[0];
     expect(tryAct(s, { a: 'leave', who: who(s, 0) })).toMatchObject({ ok: false, why: `${BLADE_BROKEN}.` });
+  });
+
+  it('counts in a battle on its own scale, and leaves the quick fight its share', () => {
+    const s = led(5, BAL.blade.hits), b = battle(s), c = s.field!.clash!, p = fighter(s, 'foe1');
+    expect(b.blade).toBe(BAL.battle.blade);
+    expect(c.blade).toBe(BAL.blade.hits);
+    const left = Array.from({ length: BAL.battle.blade }, () => { strike(s, p); return c.blade; });
+    expect(left).toEqual([2, 2, 1, 1, 1, 0]);
   });
 
   it('is the one who has the shortest walk to it, and the next one when that one is out', () => {

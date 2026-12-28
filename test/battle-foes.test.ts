@@ -272,6 +272,15 @@ describe('a battle in which ours only end their turn', () => {
     expect(early).toBeGreaterThanOrEqual(60);
   }));
 
+  it('is driven after the last turn, not lost, in at least 90 of 100 battles with the numbers of the balance', () => {
+    let driven = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const { s } = watch(seed);
+      if (s.field!.clash!.over === 'driven' && battle(s).turn === BAL.battle.turns) driven++;
+    }
+    expect(driven).toBeGreaterThanOrEqual(90);
+  });
+
   it('has no warden wait behind the others in the battle of seed 296', () => {
     press(296);
   });

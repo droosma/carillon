@@ -71,7 +71,7 @@ function home(s: GameState, p: Fighter): BattleAct | null {
 
 const wounded = (s: GameState, id: string): boolean => byId(s, id)!.hp < byId(s, id)!.maxHp;
 
-/** A covered hexagon, one action away, next to one of these. */
+/** A hexagon that is not exposed, one action away, next to one of these. */
 function beside(s: GameState, p: Fighter, whom: readonly Fighter[]): number {
   const [to] = options(s, p).spots.filter(k => k.cost === 1 && !k.exposed && whom.some(q => steps(k.h, q.at) <= 1)).sort((x, y) => y.value - x.value || x.h - y.h);
   return to ? to.h : -1;

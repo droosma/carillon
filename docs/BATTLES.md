@@ -55,7 +55,7 @@ The last two were proposals in ticket 13. The owner was asked, and said "don't s
 
 One battle, against Reign wardens, on a planet, near the gate. This is what the code follows. Where it differs from the plan above, this counts: it is smaller on purpose.
 The numbers were set on 2026-12-28 with `node tools/battles.ts 300`, the computer on both sides, for each of the four dangers: 94 to 98 in 100 won (talked included), six turns
-in the middle and at least four in 9 of 10 battles, we hit with 45 to 54 in 100 of our shots, 0.7 to 1.1 wounds (the quick fight: 0.1 to 0.2), the call blade broken in 10 to 30 of 100.
+in the middle and at least four in 9 of 10 battles, we hit with 45 to 53 in 100 of our shots, 0.7 to 1.1 wounds (the quick fight: 0.1 to 0.2), the call blade broken in 10 to 30 of 100.
 They live in `BAL.battle` and are there to be changed. A warden seldom hits: cover takes their chance down to the least there is, so cover and heads down count for little more than that.
 
 ## The field
@@ -189,7 +189,7 @@ The danger of a fight is the tier of the world. They never look at a die that is
 take only 1 more, 12 more when they stand in the open, nothing without an action left), less 0.55 times the chances of the wardens to hit there, and less 2 for each hexagon to the nearest
 warden when nobody can be seen. Go when that is more than 3 better, shoot from 20 in 100, otherwise keep watch. A charge is for two wardens or more, a pulse for three, a word when their
 resolve is 4 or less. Surgery is for a neighbour with 1 health, and for any wounded neighbour when the best shot from here is under 50 in 100; with no wounded neighbour and no such shot, the medic first walks
-to a covered hexagon beside somebody who is wounded. With no such shot the vanguard keeps watch when a warden who is out of its sight can walk into it with one move. Carry and leave when only one is left standing, or when the call blade can take 1 more and it goes badly.
+to a hexagon that is not exposed beside somebody who is wounded. With no such shot the vanguard keeps watch when a warden who is out of its sight can walk into it with one move. Carry and leave when only one is left standing, or when the call blade can take 1 more and it goes badly.
 When more people lie there than those who stand can carry, nobody can go, because the last one does not leave anybody behind. Then whoever carries somebody puts them down and fights on.
 
 ## Where the player finds it
