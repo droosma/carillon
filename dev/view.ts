@@ -67,14 +67,14 @@ if (q.has('battle')) {
   if (q.has('squad')) {
     const tc = Math.cos(d.tile.ry), tn = Math.sin(d.tile.ry), height = (x: number, z: number) => groundAt(d.tile.model, x * tc - z * tn, x * tn + z * tc), c = Math.cos(d.gate.ry), n = Math.sin(d.gate.ry);
     const floor: Floor = { scene, ready: true, size: ON_WORLD, facing: d.gate.ry, gain: 1, invaded: false, ours: [], theirs: [], height, spot: (side, out) => { const x = d.gate.x + side * c + out * n, z = d.gate.z - side * n + out * c; return new THREE.Vector3(x, height(x, z), z); }, tops: () => height, clear: () => {}, stir: () => {}, door: () => {} };
-    const crew = (id: string, role: Someone['role'], coat: string): Someone => ({ id, role, look: { skin: '#c68a63', hair: '#2a211c', coat, trim: '#f0d9a8', style: 1, head: 0.4 } });
+    const crew = (id: string, role: Someone['role'], coat: string): Someone => ({ id, role, look: { skin: '#c68a63', hair: '#2a211c', coat, trim: '#f0d9a8', style: 1, head: 0.4, extra: '' } });
     // the walk goes to &to=q,r, round whatever lies between
     const open = HEXES.map((_, i) => i).filter(i => !field.kind[i] && HEXES[i][1] >= 1), far = (i: number, j: number) => { const [x, y] = HEXES[i], [u, v] = HEXES[j]; return Math.max(Math.abs(x - u), Math.abs(y - v), Math.abs(x + y - u - v)); };
     const from = OUR_START[0], [tq, tr] = (q.get('to') ?? '2,2').split(',').map(Number), way = path(field, from, hexAt(tq, tr));
     const wardens = theirStart(field, seed, 4).sort((i, j) => HEXES[i][1] - HEXES[j][1]), taken = new Set([...way, ...wardens]), free = open.filter(i => !taken.has(i) && HEXES[i][1] >= 2), clear = (i: number) => next(i).every(n => n < 0 || !field.kind[n]), carrier = free.find(i => clear(i) && far(i, from) >= 2)!, lying = free.find(i => far(i, carrier) === 1)!;
     const s = (squad = new Squad(floor, a.at)), warden = modelsFor('bailiffs'), shooter = free.find(i => i !== carrier && i !== lying && far(i, carrier) >= 3)!;
-    s.place([{ id: 'ada', side: 'ours', hex: from, model: crew('ada', 'vanguard', '#c2622d') }, { id: 'ben', side: 'ours', hex: carrier, model: crew('ben', 'medic', '#3f7d8c') }, { id: 'cyn', side: 'ours', hex: shooter, model: crew('cyn', 'recon', '#6f8a3a') },
-      { id: 'dov', side: 'ours', hex: lying, model: crew('dov', 'engineer', '#8a5a9a'), down: true }, ...wardens.map((hex, i) => ({ id: `foe${i + 1}`, side: 'theirs' as const, hex, model: warden[i % warden.length], down: i === 3 }))]);
+    s.place([{ id: 'ada', side: 'ours', hex: from, model: crew('ada', 'vanguard', '#c2622d') }, { id: 'ben', side: 'ours', hex: carrier, model: crew('ben', 'medic', '#3f7d8c') }, { id: 'cyn', side: 'ours', hex: shooter, model: crew('cyn', 'pathfinder', '#6f8a3a') },
+      { id: 'dov', side: 'ours', hex: lying, model: crew('dov', 'wright', '#8a5a9a'), down: true }, ...wardens.map((hex, i) => ({ id: `foe${i + 1}`, side: 'theirs' as const, hex, model: warden[i % warden.length], down: i === 3 }))]);
     const fallen = s['members'].get('foe4')!.piece; fallen.put(fallen.root.position.clone(), d.gate.ry + Math.PI / 2); // across the view, so that it shows that this one lies
     let time = 0; const run = (seconds: number) => { for (let t = 0; t < seconds - 1e-6; t += 1 / 60) { time += 1 / 60; shared.uTime.value = time; s.tick(1 / 60); } };
     void s.lift('ben', 'dov'); run(2);

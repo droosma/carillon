@@ -19,5 +19,5 @@
     "jsx": "react-jsx",
     "jsxImportSource": "preact"
   },
-  "include": ["src", "tools", "test", "vite.config.ts"]
+  "include": ["src", "tools", "test", "dev", "vite.config.ts"]
 }
