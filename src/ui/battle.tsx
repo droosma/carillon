@@ -14,12 +14,12 @@ import { list } from '../core/text.ts';
 import type { Battle, Fighter, GameState } from '../core/types.ts';
 import { BARS } from '../view/battle-view.ts';
 import { AimLayer, name } from './battle-aim.tsx';
-import { mark, seen, type Seen } from './battle-stage.ts';
+import { mark, onField as inBattle, seen, type Seen } from './battle-stage.ts';
 import { leaveReport, OVER, Round } from './fight.tsx';
 import { Icon } from './icons.tsx';
 import { Bar, Button, cx, Dots, Face, Health, hideTip, Key, Strain, tip } from './parts.tsx';
 import { Haul } from './scene.tsx';
-import { act, set, takeBack, takeBackName, toast, ui } from './session.ts';
+import { act, game, playing, set, takeBack, takeBackName, toast, ui } from './session.ts';
 import { skip, theatre } from './stage.ts';
 import './battle.css';
 
@@ -31,6 +31,8 @@ const before = new Map<string, Action[]>();
 let odds: { of: Battle; win: number } | null = null;
 
 const battleOf = (s: GameState): Battle => s.field!.clash!.battle!;
+/** For whatever runs later than the drawing it belongs to: by then the battle, or the whole game, can be gone. */
+const current = (s: GameState): boolean => playing() && game() === s && inBattle(s);
 const ourOwn = (b: Battle): Fighter[] => b.who.filter(p => p.side === 'ours');
 const canAct = (p: { out?: Fighter['out']; actions: number }): boolean => !p.out && p.actions > 0;
 
@@ -70,7 +72,7 @@ export function nextTarget(s: GameState, way: 1 | -1): void {
 }
 
 export function wheel(s: GameState, way: 1 | -1): boolean {
-  if (ui.battle.doing !== 'shoot') return false;
+  if (!current(s) || ui.battle.doing !== 'shoot') return false;
   const now = performance.now(), rested = now - turned >= WHEEL;
   turned = now; if (rested) nextTarget(s, way);
   return true;
@@ -91,11 +93,12 @@ export function person(s: GameState, id: string): void {
 }
 
 export function onHex(s: GameState, hex: number, how: 'hover' | 'click' | 'touch'): void {
-  const c = s.field?.clash; if (!c?.battle) return;
+  if (!current(s)) return;
+  const c = s.field!.clash!;
   if (how === 'hover') { pointed = hex; paint(s); return looked(); }
   if (how === 'touch') pointed = -1;
   if (ui.busy || ui.hurried || c.over || hex < 0) return;
-  const b = c.battle, p = chosenOf(s); if (!p) return;
+  const b = c.battle!, p = chosenOf(s); if (!p) return;
   if (ui.battle.doing === 'charge') { const a: BattleAct = { a: 'charge', who: p.id, to: hex }; return mean('charge', String(hex), why(s, a), () => order(s, a)); }
   const here = b.who.filter(q => q.at === hex && onField(q)), q = here.find(k => !k.out) ?? here[0];
   if (q?.side === 'ours') return person(s, q.id);
@@ -168,7 +171,7 @@ export function battleKey(s: GameState, key: string, shift: boolean, press: (hot
 }
 
 function paint(s: GameState): void {
-  if (ui.busy || !theatre?.battle) return;
+  if (!current(s) || ui.busy || !theatre?.battle) return;
   const { doing, at } = ui.battle;
   mark(s, chosenOf(s)?.id ?? '', over(), doing === 'shoot' || doing === 'talk' ? at : null, doing === 'charge' ? (at ? Number(at) : pointed) : -1, doing);
 }

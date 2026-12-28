@@ -15,17 +15,18 @@ import { theatre } from '../src/ui/stage.ts';
 import { actionsOf, BattleScreen, chanceKey, chosenOf, onHex, person } from '../src/ui/battle.tsx';
 import { FieldFight } from '../src/ui/fight.tsx';
 import { listen } from '../src/ui/keys.ts';
-import { act, begin, game, trial, ui } from '../src/ui/session.ts';
+import { act, begin, game, leave, loadText, saveText, trial, tryOut, ui } from '../src/ui/session.ts';
 import { CELLS } from '../src/core/hex.ts';
 import { BARS, frameOf, layoutOf } from '../src/view/battle-view.ts';
 import type { Ground } from '../src/view/landing.ts';
 import { loadPack } from '../src/view/models.ts';
 import { Theatre } from '../src/view/theatre.ts';
 
+const effects = vi.hoisted((): (() => void | (() => void))[] => []);
 vi.mock('../src/ui/stage.ts', async original => ({ ...await original<object>(), theatre: {}, skyOf: () => {} }));
 vi.mock('../src/audio/sound.ts', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
 vi.mock('../src/view/glow.ts', () => ({ glow: () => new THREE.Texture() }));
-vi.mock('preact/hooks', async original => ({ ...await original<object>(), useMemo: (f: () => unknown) => f(), useEffect: () => {}, useLayoutEffect: () => {}, useRef: (v: unknown) => ({ current: v }), useState: (v: unknown) => [v, () => {}] }));
+vi.mock('preact/hooks', async original => ({ ...await original<object>(), useMemo: (f: () => unknown) => f(), useEffect: (f: () => void) => { effects.push(f); }, useLayoutEffect: () => {}, useRef: (v: unknown) => ({ current: v }), useState: (v: unknown) => [v, () => {}] }));
 
 type Node = VNode<Record<string, any>>;
 const all = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(all) : n && typeof n === 'object' ? [n as Node, ...all((n as Node).props.children)] : [];
@@ -405,5 +406,39 @@ describe('the suit', () => {
     expect(card(short).props['aria-label']).toContain('suit whole'); expect(ring(short)).toBe('suit');
     us[0].suit = 0;
     expect(card(short).props['aria-label']).toContain('suit broken'); expect(ring(short)).toBe('suit broken');
+  });
+});
+
+describe('what runs later than its drawing', () => {
+  const gone: [string, () => unknown][] = [
+    ['Auto resolve', () => act({ do: 'auto' })],
+    ['To the first screen', () => leave()],
+    ['another trial', () => tryOut(structuredClone(game()))],
+    ['a loaded game', () => loadText(saveText())],
+  ];
+  const drawn = (then: (later: { paint: () => void; drawings: string[] }) => void): void => {
+    const drawings: string[] = [], grid = new Proxy({}, { get: (_, key: string) => () => { drawings.push(key); } });
+    Object.assign(theatre, { battle: { grid } });
+    vi.useFakeTimers();
+    try {
+      effects.length = 0; BattleScreen({ s: game() }); for (const effect of effects) effect();
+      then({ paint: () => { vi.advanceTimersByTime(1); }, drawings });
+    } finally { vi.clearAllTimers(); vi.useRealTimers(); for (const key of Object.keys(theatre)) delete (theatre as unknown as Record<string, unknown>)[key]; }
+  };
+
+  it('draws while the battle is on', () => { led(); drawn(({ paint, drawings }) => { paint(); expect(drawings).toContain('show'); }); });
+
+  it.each(gone)('draws nothing after %s', (_, end) => {
+    led(); drawn(({ paint, drawings }) => { end(); paint(); expect(drawings).toEqual([]); });
+  });
+
+  it.each(gone)('takes no pointer and no wheel after %s', (_, end) => {
+    const { them } = led();
+    drawn(({ drawings }) => {
+      end(); ui.battle = { chosen: '', doing: 'shoot', at: '' };
+      theatre.onHex(them[0].at, 'hover'); theatre.onHex(them[0].at, 'click');
+      expect(theatre.onWheel(1)).toBe(false);
+      expect(drawings).toEqual([]); expect(ui.battle).toEqual({ chosen: '', doing: 'shoot', at: '' });
+    });
   });
 });
