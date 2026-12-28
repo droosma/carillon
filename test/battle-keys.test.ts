@@ -108,7 +108,8 @@ describe('the keys of a battle', () => {
     const { s, b, us, them } = led(['envoy', 'medic', 'engineer']); them[0].at = free(b, us[0].at); us[2].at = free(b, us[1].at); s.crew.find(c => c.id === us[2].id)!.hp--;
     key('r'); expect(hint()).toContain('press Enter');
     key('2'); key('r'); expect(hint()).toContain('press Enter');
-    key('3'); key('r'); expect(hint()).toContain('press Enter');
+    key('Escape'); key('3'); key('r'); expect(hint()).toContain('press Enter');
+    for (const k of route(us[2].at, us[0].at)) key(k); key('Enter'); expect(hint()).toContain('Enter throws too');
   });
   it('moves the pointer with six keys and walks there with Enter', () => {
     const { s, b, us } = led(), p = us[0], to = free(b, p.at);

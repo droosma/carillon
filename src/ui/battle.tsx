@@ -218,7 +218,7 @@ function hint(s: GameState, p: Fighter | undefined): string {
   if (doing === 'charge') {
     if (!at || !HEXES[Number(at)]) return 'Click where the charge goes, or point there and press Enter.';
     const { hurt, gone } = blast(s, Number(at)), hit = b.who.filter(k => hurt.includes(k.id));
-    return `Hits ${hit.length ? list(hit.map(k => name(s, k))) : 'nobody'}. Clears ${gone.length} ${gone.length === 1 ? 'hexagon' : 'hexagons'} of cover. Click again or press Enter to throw.`;
+    return `Hits ${hit.length ? list(hit.map(k => name(s, k))) : 'nobody'}. Clears ${gone.length} ${gone.length === 1 ? 'hexagon' : 'hexagons'} of cover. Click again to throw. Enter throws too.`;
   }
   if (doing === 'lift') return 'Click who to pick up.';
   if (!doing && at) return 'Touch it again to walk there.';
