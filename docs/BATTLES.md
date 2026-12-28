@@ -227,6 +227,7 @@ screen, which starts one at once.
 **Try a battle:** open the game with `?battle` in the address and choose "Try a battle" on the first screen (key `b`), then "Lead it yourself" or "Auto resolve". `trialGame` in
 `src/ui/trial.ts` makes the game with the rules: ten weeks in the base, then a team of four lands on a meadow planet (every third time on a lantern planet) against wardens. After
 the report there is "Another one" and "To the first screen". Nothing of it is saved.
+`node tools/soak.mjs 60 1 --battle` clicks through battles at random and reports errors and dead ends.
 
 ## Left for later
 
