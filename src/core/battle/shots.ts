@@ -117,7 +117,7 @@ export function harm(s: GameState, p: Fighter): number {
 /** A warden shoots at one of ours, with a chance out of a hundred. */
 export function theirShot(s: GameState, p: Fighter, at: Fighter, chance: number, watch: { watch?: true } = {}): BattleEvent[] {
   const c = s.field!.clash!, b = c.battle!, who = byId(s, at.id)!, roll = d100(s), shot = { e: 'shot' as const, who: p.id, at: at.id, ...watch };
-  p.actions = 0;
+  p.actions = 0; delete p.idle;
   if (roll > chance) {
     if (roll > chance + BAL.battle.grazed || at.shaken || who.role === 'vanguard') return [{ ...shot, band: 'failure', hurt: 0 }];
     at.shaken = true; strain(who, 1);

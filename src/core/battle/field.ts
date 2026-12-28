@@ -53,8 +53,8 @@ export function theirStart(f: Field, seed: number, n: number): number[] {
   return shuffle({ rng: seed }, HEXES.map((_, i) => i).filter(i => HEXES[i][1] <= -2 && f.kind[i] === 0)).slice(0, n);
 }
 
-function walk(f: Field, from: number, most: number, through: (i: number) => boolean): Map<number, { in: number; back: number }> {
-  const seen = new Map([[from, { in: 0, back: -1 }]]);
+function walk(f: Field, from: number | readonly number[], most: number, through: (i: number) => boolean): Map<number, { in: number; back: number }> {
+  const seen = new Map([from].flat().map(i => [i, { in: 0, back: -1 }]));
   for (const [i, here] of seen) {
     if (here.in >= most) continue;
     for (const n of next(i)) if (n >= 0 && !seen.has(n) && f.kind[n] === 0 && through(n)) seen.set(n, { in: here.in + 1, back: i });
@@ -62,8 +62,8 @@ function walk(f: Field, from: number, most: number, through: (i: number) => bool
   return seen;
 }
 
-/** Every hexagon that can be reached in at most `most` steps, and in how many. `through` says no to what is in the way. */
-export function reach(f: Field, from: number, most: number, through: (i: number) => boolean = () => true): Map<number, number> {
+/** Every hexagon that can be reached in at most `most` steps, and in how many, from the nearest of `from`. `through` says no to what is in the way. */
+export function reach(f: Field, from: number | readonly number[], most: number, through: (i: number) => boolean = () => true): Map<number, number> {
   return new Map([...walk(f, from, most, through)].map(([i, w]) => [i, w.in]));
 }
 

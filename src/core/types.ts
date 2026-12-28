@@ -376,6 +376,7 @@ export interface Fighter {
   /** Shots they still have while they keep watch. */ watch?: number;
   /** Whoever they have on their back. */ carries?: string;
   /** Has had the experience of this battle. */ learned?: true;
+  /** Theirs only: turns of theirs since their last shot. */ idle?: number;
   /** Theirs only: the envoys who spoke to them in this turn. */ heard?: string[];
   /** Theirs only: the envoys they do not shoot at, from their turn after the talk until the one after that. */ spares?: string[];
   /** Theirs only: they have had somebody else in sight, so those envoys stay spared while somebody else stands. */ held?: true;
