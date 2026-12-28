@@ -58,6 +58,7 @@ export class BattleView {
   clear(): void {
     this.squad.clear();
     this.squad.root.removeFromParent();
+    this.squad.sides.dispose();
     const { geometry: sparks, material } = this.squad.effects.mesh;
     sparks.dispose(); (material as THREE.Material).dispose();
     this.grid.dispose();

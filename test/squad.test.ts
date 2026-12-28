@@ -89,7 +89,7 @@ describe('the people of a battle', () => {
     await run(s, 0.2);
     s.clear(); await Promise.resolve();
     expect(all.map(done => done())).toEqual([true, true, true, true, true]);
-    expect(s.root.children).toEqual([s.effects.mesh]);
+    expect(s.root.children).toEqual([s.effects.mesh, s.sides.mesh]);
   });
   it('keeps the promise of a walk that another walk replaces', async () => {
     const s = squad([ours('a', FIVE[0])]), first = kept(s.walk('a', FIVE));
@@ -253,7 +253,7 @@ describe('the people of a battle', () => {
     const done = kept(s.leave('a'));
     await run(s, 6);
     expect(done()).toBe(true);
-    expect(s.root.children).toEqual([s.effects.mesh]);
+    expect(s.root.children).toEqual([s.effects.mesh, s.sides.mesh]);
   });
   it('runs away from the gate without leaving the hexagon, and is gone', async () => {
     const s = squad([theirs('f', hexAt(0, -3))]), done = kept(s.run(['f']));
@@ -261,7 +261,7 @@ describe('the people of a battle', () => {
     await run(s, 3);
     expect(done()).toBe(true);
     expect(Math.hypot(root.position.x - at[hexAt(0, -3)].x, root.position.z - at[hexAt(0, -3)].z)).toBeLessThan(WIDE / 2);
-    expect(s.root.children).toEqual([s.effects.mesh]);
+    expect(s.root.children).toEqual([s.effects.mesh, s.sides.mesh]);
   });
   it('has somebody over the shoulder right from the start', async () => {
     const s = squad([ours('a', FIVE[0], { carries: 'b' }), ours('b', FIVE[0], { down: true })]);
@@ -299,6 +299,80 @@ describe('the people of a battle', () => {
     done.push(...[s.leave('a'), s.run(['f'])].map(kept));
     await Promise.resolve();
     expect(done.map(d => d())).toEqual(done.map(() => true));
-    expect(s.root.children).toEqual([s.effects.mesh]);
+    expect(s.root.children).toEqual([s.effects.mesh, s.sides.mesh]);
+  });
+});
+
+describe('the marks that say whose somebody is', () => {
+  beforeAll(() => loadMoves(new Blob([readFileSync('public/art/moves.bin')])));
+
+  const rings = (s: Squad) => {
+    const { mesh } = s.sides, who = mesh.geometry.getAttribute('aWho'), m = new THREE.Matrix4();
+    return Array.from({ length: mesh.count }, (_, i) => {
+      mesh.getMatrixAt(i, m);
+      const p = new THREE.Vector3().setFromMatrixPosition(m);
+      return { x: +p.x.toFixed(4), z: +p.z.toFixed(4), kind: ['ours', 'theirs', 'head'][who.getX(i)], strength: +who.getY(i).toFixed(2) };
+    });
+  };
+  /** What there should be: one under everybody on the field who is not over a shoulder. */
+  const expected = (s: Squad) => [...s['members'].values()].filter(m => !m.leaving && !m.held).map(m => ({ x: +m.piece.root.position.x.toFixed(4), z: +m.piece.root.position.z.toFixed(4), kind: m.head ? 'head' : m.side, strength: m.piece.down ? 0.33 : 1 }));
+  const start = (calm = false) => squad([ours('a', FIVE[0]), ours('b', hexAt(-1, 5)), theirs('f', hexAt(0, -3)), { ...theirs('g', hexAt(1, -3)), head: true }], calm);
+
+  it('are under everybody at once, with the side of each, and the leader of theirs apart', () => {
+    const s = start();
+    expect(rings(s)).toEqual(expected(s));
+    expect(rings(s).map(r => r.kind)).toEqual(['ours', 'ours', 'theirs', 'head']);
+    expect(rings(s).map(r => r.strength)).toEqual([1, 1, 1, 1]);
+  });
+
+  it.each([false, true])('are where they belong after each kind of event (calm: %s)', async calm => {
+    const s = start(calm), foe = hexAt(0, -3);
+    const events: [string, () => unknown][] = [
+      ['walk', () => s.walk('a', FIVE)], ['shoot', () => s.shoot('a', 'f', true)], ['duck', () => s.duck('a', true)], ['watch', () => s.watch('f', true)],
+      ['fall', () => s.fall('b')], ['lift', () => s.lift('a', 'b')], ['walk back', () => s.walk('a', [...FIVE].reverse())], ['drop', () => s.drop('a')], ['rise', () => s.rise('b')],
+      ['talk', () => s.talk('a', 'f')], ['treat', () => s.treat('a', 'a')], ['hit', () => s.hit('f', foe)], ['throw', () => s.throwAt('a', foe)], ['pulse', () => s.pulse('a')], ['flinch', () => s.flinch(['f'])],
+      ['leave', () => s.leave('a')], ['run', () => s.run(['f', 'g'])],
+    ];
+    for (const [what, happen] of events) {
+      void happen(); await run(s, 12);
+      expect(rings(s), what).toEqual(expected(s));
+    }
+    expect(rings(s).map(r => r.kind)).toEqual(['ours']);
+  });
+
+  it('go along with whoever walks', async () => {
+    const s = start();
+    void s.walk('a', FIVE); await run(s, 1.5);
+    expect(off(s, 'a', FIVE[0])).toBeGreaterThan(0.02);
+    expect(off(s, 'a', FIVE[5])).toBeGreaterThan(0.02);
+    expect(rings(s)).toEqual(expected(s));
+  });
+
+  it('are faint under whoever is down, and none under whoever is carried or gone', async () => {
+    const s = start();
+    void s.fall('f'); await run(s, 2);
+    expect(rings(s)[2]).toMatchObject({ kind: 'theirs', strength: 0.33 });
+    void s.lift('a', 'f'); await run(s, 2);
+    expect(rings(s).map(r => r.kind)).toEqual(['ours', 'ours', 'head']);
+    void s.leave('a');
+    s.tick(1 / 60);
+    expect(rings(s).map(r => r.kind)).toEqual(['ours', 'head']);
+    s.clear();
+    expect([s.sides.mesh.count, s.sides.mesh.visible]).toEqual([0, false]);
+  });
+
+  it('lie on the slope of the ground', () => {
+    const rise = at.map(h => ({ ...h, y: h.x * 0.4 + h.z * 0.2 })), s = new Squad({ ...stage, height: (x: number, z: number) => x * 0.4 + z * 0.2 } as Floor, rise), m = new THREE.Matrix4();
+    s.place([ours('a', hexAt(1, 2))]);
+    s.sides.mesh.getMatrixAt(0, m);
+    const centre = new THREE.Vector3().setFromMatrixPosition(m), edge = new THREE.Vector3(0.03, 0, 0.02).applyMatrix4(m);
+    expect(edge.y - centre.y).toBeCloseTo(0.03 * 0.4 + 0.02 * 0.2, 6);
+  });
+
+  it('are drawn in one call for all of them, under the marks of the grid and behind what stands in front', () => {
+    const s = start(), { mesh } = s.sides;
+    expect(s.root.children.filter(c => c instanceof THREE.InstancedMesh && c !== s.effects.mesh)).toEqual([mesh]);
+    expect(mesh.count).toBe(4);
+    expect([mesh.material.depthTest, mesh.material.depthWrite, mesh.renderOrder < 2]).toEqual([true, false, true]);
   });
 });

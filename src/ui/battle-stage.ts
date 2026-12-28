@@ -36,7 +36,7 @@ export function forgetField(): boolean { const had = !!shown; shown = null; wher
 
 function places(s: GameState, b: Battle): Place[] {
   const models = modelsFor(s.field!.clash!.foe), theirs = b.who.filter(p => p.side === 'theirs');
-  return b.who.filter(p => stillThere(p) || p.out === 'carried').map(p => ({ id: p.id, side: p.side, hex: p.at, model: p.side === 'ours' ? byId(s, p.id)! : models[theirs.indexOf(p) % models.length], down: !!p.out, ducked: !!p.ducked, ...(p.carries ? { carries: p.carries } : {}) }));
+  return b.who.filter(p => stillThere(p) || p.out === 'carried').map(p => ({ id: p.id, side: p.side, hex: p.at, model: p.side === 'ours' ? byId(s, p.id)! : models[theirs.indexOf(p) % models.length], down: !!p.out, ducked: !!p.ducked, ...(p.head ? { head: true } : {}), ...(p.carries ? { carries: p.carries } : {}) }));
 }
 
 /** Cover and watch as the rules have them now. */
