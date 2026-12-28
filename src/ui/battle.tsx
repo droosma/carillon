@@ -14,7 +14,7 @@ import { list } from '../core/text.ts';
 import type { Battle, Fighter, GameState } from '../core/types.ts';
 import { BARS } from '../view/battle-view.ts';
 import { AimLayer, name } from './battle-aim.tsx';
-import { mark, onField as inBattle, seen, type Seen } from './battle-stage.ts';
+import { inBattle, mark, seen, type Seen } from './battle-stage.ts';
 import { leaveReport, OVER, Round } from './fight.tsx';
 import { Icon } from './icons.tsx';
 import { Bar, Button, cx, Dots, Face, Health, hideTip, Key, Strain, tip } from './parts.tsx';

@@ -21,7 +21,7 @@ import type { Slot } from '../view/cutaway.ts';
 import type { Ground, Plot } from '../view/landing.ts';
 import { Theatre } from '../view/theatre.ts';
 import { BLADES } from '../view/gate-shape.ts';
-import { forgetField, onField, showEvents, showingField, setField } from './battle-stage.ts';
+import { forgetField, inBattle, showEvents, showingField, setField } from './battle-stage.ts';
 import { game, onAct, onRefuse, onTakeBack, playing, redraw, set, settings, ui } from './session.ts';
 
 export let theatre: Theatre;
@@ -138,7 +138,7 @@ let doing = 0, before = '';
 /** After every change: look at the right place, with the right things in it. */
 export function sync(): void {
   if (!whole || !theatre?.film || !playing() || ui.stage !== 'game') return; theatre.drift = 0; const s = game(), fresh = before === ''; theatre.far(s.worlds.some(w => w.coda && w.know > 0)); theatre.map.update(systems(s), fresh || settings.calm); before = 'x'; if (doing) return;
-  if (onField(s)) { theatre.map.hub = -1; landed = ''; fromHome = !!s.field!.opened || bladeBroken(s); if (!showingField(s)) { setField(s); sound.place(standing(s).biome); } return; }
+  if (inBattle(s)) { theatre.map.hub = -1; landed = ''; fromHome = !!s.field!.opened || bladeBroken(s); if (!showingField(s)) { setField(s); sound.place(standing(s).biome); } return; }
   if (s.field) { if (ui.leap) return; theatre.map.hub = -1; if (forgetField()) theatre.endBattle(); if (landed !== `${s.field.world}:${s.field.planet}:${s.stats.openings}`) land(s, true); else if (theatre.place !== 'world') { theatre.map.course(0, null); theatre.toWorld(1.35); sound.place(standing(s).biome); } if (mute !== bladeBroken(s)) show(s, standing(s)); fromHome = !!s.field.opened || mute; return; } landed = ''; theatre.map.hub = -1;
   const f = front(s); if (s.ending || f?.type === 'ending') return; if (ui.land && !f && ui.panel !== 'station') { show(s, placeOf(s.worlds[ui.land.world], ui.land.planet)); theatre.company.clear(); if (theatre.place !== 'world' || !theatre.wide) theatre.toLand(); theatre.choose({ i: ui.land.at, planet: -1 }); return; }
   const inside = !!f || ui.panel === 'station'; if (inside) { rooms(s); if (f?.type === 'raid') { siege(s); return; } if (theatre.place !== 'station') { theatre.toStation(); if (ui.panel !== 'station') theatre.toRoom(null); } } else if (theatre.place !== 'map') theatre.toMap();
