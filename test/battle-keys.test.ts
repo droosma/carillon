@@ -1,9 +1,8 @@
 import * as THREE from 'three';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
-import { BAL } from '../src/content/balance.ts';
 import { playBattle, type BattleAct } from '../src/core/battle/battle.ts';
-import { HEXES, hexAt, next, steps, WAY_OUT } from '../src/core/battle/field.ts';
+import { HEXES, hexAt, next, WAY_OUT } from '../src/core/battle/field.ts';
 import { sensible } from '../src/core/battle/player.ts';
 import { targets } from '../src/core/battle/shots.ts';
 import { newClash } from '../src/core/clash.ts';
@@ -103,13 +102,20 @@ describe('the keys of a battle', () => {
     Object.assign(document, { activeElement: held });
     key('w'); Object.assign(document, { activeElement: null }); expect(blur).toHaveBeenCalledOnce();
   });
-  it('names Enter wherever a second click confirms', () => {
+  const hints = (): string[] => {
     const hint = () => text(screen().find(n => n.props.class === 'battle-hint'));
     const { s, b, us, them } = led(['envoy', 'medic', 'engineer']); them[0].at = free(b, us[0].at); us[2].at = free(b, us[1].at); s.crew.find(c => c.id === us[2].id)!.hp--;
-    key('r'); expect(hint()).toContain('press Enter');
-    key('2'); key('r'); expect(hint()).toContain('press Enter');
-    key('Escape'); key('3'); key('r'); expect(hint()).toContain('press Enter');
-    for (const k of route(us[2].at, us[0].at)) key(k); key('Enter'); expect(hint()).toContain('Enter throws too');
+    key('r'); const talk = hint(); key('2'); key('r'); const patch = hint(); key('Escape'); key('3'); key('r'); const aimless = hint();
+    for (const k of route(us[2].at, us[0].at)) key(k); key('Enter');
+    return [talk, patch, aimless, hint()];
+  };
+  it('names Enter wherever a second click confirms, with a mouse', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: fine)' }));
+    const said = hints(); vi.stubGlobal('matchMedia', undefined);
+    for (const hint of said) expect(hint).toContain('Enter');
+  });
+  it('does not name Enter to a finger', () => {
+    for (const hint of hints()) expect(hint).not.toContain('Enter');
   });
   it('moves the pointer with six keys and walks there with Enter', () => {
     const { s, b, us } = led(), p = us[0], to = free(b, p.at);
@@ -221,63 +227,40 @@ describe('taking back', () => {
     key('g'); const up = structuredClone(game()); key('g'); expect(takeBackName()).toMatch(/put .* down/);
     key('z'); expect(game()).toEqual(up); expect(takeBackName()).toMatch(/picked up/); key('z'); expect(game()).toEqual(was);
   });
-  it('keeps the cover that somebody else took afterwards, and not that of the one who is taken back', () => {
-    const { b, us } = led();
-    walk(b, us[0]); key('2'); key('c'); key('1'); key('x'); key('z');
-    expect(now().who[0]).toMatchObject({ actions: 2 }); expect(now().who[0].watch).toBeUndefined();
-    expect(now().who[1]).toMatchObject({ actions: 0, ducked: true }); expect(takeBackName()).toBe('');
+  it.each([['c', 'took cover'], ['x', 'kept watch']])('takes back what %s does, and says so', (k, said) => {
+    const { s, us } = led(), was = structuredClone(s);
+    key(k); expect(takeBackName()).toBe(`${s.crew[0].short} ${said}`); expect(us[0].actions).toBe(0);
+    key('z'); expect(game()).toEqual(was); expect(takeBackName()).toBe('');
   });
-  it('takes back a walk after somebody else has left, who stays gone', () => {
-    const { b, us } = led(), was = us[0].at;
-    us[1].at = WAY_OUT[0]; walk(b, us[0]); key('2'); key('l'); expect(now().who[1].out).toBe('left');
-    expect(takeBackName()).toContain('walked'); key('z');
-    expect(now().who[0].at).toBe(was); expect(now().who[1].out).toBe('left');
+  it('takes back the last thing first, whoever did it', () => {
+    const { s, b, us } = led(), was = structuredClone(s);
+    walk(b, us[0]); const walked = structuredClone(game()); key('2'); key('c'); const covered = structuredClone(game()); key('1'); key('x');
+    key('z'); expect(game()).toEqual(covered); key('z'); expect(game()).toEqual(walked); key('z'); expect(game()).toEqual(was);
   });
-  it('takes back a walk after a charge of somebody else, which stays, with the cover it took', () => {
-    const { b, us } = led(['vanguard', 'engineer', 'medic']), was = us[0].at;
-    const to = HEXES.findIndex((_, i) => steps(us[1].at, i) <= BAL.battle.reach.charge && !b.who.some(q => steps(q.at, i) <= 1) && steps(was, i) > 1 && steps(free(b, was), i) > 1);
-    b.field.kind[to] = 1; walk(b, us[0]); const field = now().field;
-    key('2'); key('r'); for (const k of route(us[1].at, to)) key(k); key('Enter'); key('Enter'); expect(now().field.kind[to]).toBe(0);
-    expect(takeBackName()).toContain('walked'); key('z');
-    expect(now().who[0].at).toBe(was); expect(now().field).toBe(field); expect(field.kind[to]).toBe(0);
-    expect(game().field!.clash!.used).toEqual(['charge']);
-  });
-  it('takes back a walk after the pulse of somebody else, which stays', () => {
-    const { b, us } = led(['vanguard', 'signals', 'medic']), was = us[0].at;
-    walk(b, us[0]); key('2'); key('r'); expect(takeBackName()).toContain('walked'); key('z');
-    expect(now().who[0].at).toBe(was); expect(now().who[1].actions).toBe(1);
-    expect(game().field!.clash!.used).toEqual(['tone']);
-  });
-  it.each([['leaves', 'l', ['vanguard', 'engineer', 'medic']], ['sends a pulse', 'r', ['vanguard', 'signals', 'medic']]] as [string, string, Roles][])('takes back a walk from before somebody else walked and then %s, which both stay', (_, act, roles) => {
-    const { b, us } = led(roles), was = us[0].at;
-    us[1].at = next(WAY_OUT[0]).find(i => i >= 0 && !WAY_OUT.includes(i) && !b.who.some(q => q.at === i))!;
-    walk(b, us[0]); key('2'); for (const k of route(us[1].at, WAY_OUT[0])) key(k); key('Enter'); key(act);
-    const then = structuredClone(now().who[1]); expect(then.at).toBe(WAY_OUT[0]); expect(then.actions).toBeLessThan(2);
-    expect(takeBackName()).toBe(`${game().crew[0].short} walked`); key('z');
-    expect(now().who[0]).toMatchObject({ at: was, actions: 2 }); expect(now().who[1]).toEqual(then); expect(takeBackName()).toBe('');
-  });
-  it('is over after a charge that would have hit whoever walked, had they stayed', () => {
-    const { b, us } = led(['vanguard', 'engineer', 'medic']), was = us[0].at;
-    walk(b, us[0]); const walked = now().who[0].at;
-    const to = HEXES.findIndex((_, i) => steps(was, i) <= 1 && steps(walked, i) > 1 && steps(us[1].at, i) <= BAL.battle.reach.charge);
-    key('2'); key('r'); for (const k of route(us[1].at, to)) key(k); key('Enter'); key('Enter');
-    expect(game().field!.clash!.used).toContain('charge'); expect(takeBackName()).toBe('');
-  });
-  it('is over after the pulse of the one who walked', () => {
-    const { b, us } = led(['signals', 'engineer', 'medic']);
-    walk(b, us[0]); key('1'); key('r'); expect(game().field!.clash!.used).toContain('tone'); expect(takeBackName()).toBe('');
-  });
-  it('is over after a shot', () => {
-    const { b, us } = led(); walk(b, us[0]); key('2'); key('f'); key('Enter');
+  it.each([
+    ['a shot', ['vanguard', 'engineer', 'medic'], ['2', 'f', 'Enter']],
+    ['leaving', ['vanguard', 'engineer', 'medic'], ['2', 'l']],
+    ['a pulse', ['vanguard', 'signals', 'medic'], ['2', 'r']],
+    ['the end of the turn', ['vanguard', 'engineer', 'medic'], ['Space']],
+  ] as [string, Roles, string[]][])('has nothing to take back after %s', (_, roles, keys) => {
+    const { b, us } = led(roles); us[1].at = WAY_OUT[0]; walk(b, us[0]);
+    for (const k of keys) key(k);
     expect(takeBackName()).toBe(''); expect(button('back')).toBeUndefined();
     const then = structuredClone(game()); key('z'); expect(game()).toEqual(then);
   });
-  it('is over after a shot of somebody who kept watch', () => {
-    const { s, b, us, them } = led(); them[0].watch = 1; const rng = s.rng; walk(b, us[0]);
-    expect(s.rng).not.toBe(rng); expect(takeBackName()).toBe('');
+  it('has nothing to take back after a charge', () => {
+    const { b, us } = led(); walk(b, us[0]); key('2'); key('r'); for (const k of route(us[1].at, us[1].at)) key(k); key('w'); key('Enter'); key('Enter');
+    expect(game().field!.clash!.used).toContain('charge'); expect(takeBackName()).toBe('');
   });
-  it('is over at the end of the turn', () => {
-    const { b, us } = led(); walk(b, us[0]); key('Space'); expect(takeBackName()).toBe('');
+  it.each([['a word', 'talk', ['envoy', 'medic', 'engineer']], ['surgery', 'patch', ['medic', 'vanguard', 'engineer']]] as [string, string, Roles][])('has nothing to take back after %s', (_, act, roles) => {
+    const { s, b, us, them } = led(roles); them[0].at = free(b, us[0].at); s.crew.find(c => c.id === us[1].id)!.hp--;
+    us[1].at = next(us[0].at).find(i => i >= 0 && !b.who.some(q => q.at === i))!;
+    key('3'); walk(b, us[2]); expect(takeBackName()).not.toBe(''); key('1'); key('r'); expect(ui.battle.doing).toBe(act); key('Enter');
+    expect(game().field!.clash!.battle!.who[0].actions).toBeLessThan(2); expect(takeBackName()).toBe('');
+  });
+  it('has nothing to take back after a walk that drew a shot from a watch', () => {
+    const { s, b, us, them } = led(); walk(b, us[0]); them[0].watch = 1; const rng = s.rng; key('2'); walk(b, us[1]);
+    expect(game().rng).not.toBe(rng); expect(takeBackName()).toBe('');
   });
 });
 

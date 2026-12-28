@@ -193,7 +193,7 @@ const KEYS: { name: string; keys: [string[], string][] }[] = [
     [['N'], 'The next system worth visiting'], [['Shift', 'N'], 'The one before it'], [['\u2190', '\u2191', '\u2192', '\u2193'], 'Look around'], [['+', '\u2212'], 'Nearer, farther'], [['0'], 'The whole map']] },
   { name: 'On a mission', keys: [[['V'], 'Read this aloud, or stop'], [['1', '9'], 'Take that choice'], [['Enter'], 'Go on, or press on'], [['H'], 'Come home']] },
   { name: 'In a battle', keys: [[['Tab'], 'The next one of ours who can still do something. With Shift, the one before'], [['1', '5'], 'Choose this person'], [['Q', 'W', 'E', 'A', 'S', 'D'], 'Move the pointer over the ground'], [['Enter'], 'Go there, or shoot'],
-    [['F'], 'Aim at the best target. Again, or the arrows: the next one'], [['C'], 'Take cover'], [['X'], 'Keep watch'], [['R'], 'What the role adds'], [['G'], 'Pick up, or put down'], [['L'], 'Leave by the way out'], [['Space'], 'End the turn'], [['Z'], 'Take back a move, while no dice were rolled'], [['Escape'], 'Stop aiming']] },
+    [['F'], 'Aim at the best target. Again, or the arrows: the next one'], [['C'], 'Take cover'], [['X'], 'Keep watch'], [['R'], 'What the role adds'], [['G'], 'Pick up, or put down'], [['L'], 'Leave by the way out'], [['Space'], 'End the turn'], [['Z'], 'Take back a walk, a load, cover or watch'], [['Escape'], 'Stop aiming']] },
   { name: 'Mouse and fingers', keys: [[['Drag'], 'Move the map'], [['Right drag'], 'Turn it'], [['Wheel'], 'Nearer, farther. Or use two fingers'], [['Point'], 'Explain it. Or hold a finger on it']] },
 ];
 /** The words that answer to what was typed, the closest first. */

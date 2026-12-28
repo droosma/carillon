@@ -6,8 +6,8 @@ import { newClash } from '../src/core/clash.ts';
 import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import type { Battle, GameState } from '../src/core/types.ts';
-import { mark, onField, setField, showEvents } from '../src/ui/battle-stage.ts';
-import { act, begin, game, loadText, saveText, settings, ui } from '../src/ui/session.ts';
+import { mark, onField, seen, setField, showEvents } from '../src/ui/battle-stage.ts';
+import { act, begin, game, loadText, saveText, settings, takeBack, ui } from '../src/ui/session.ts';
 import { forget, loadRest, openTheatre, skip, sync } from '../src/ui/stage.ts';
 import { BLADES } from '../src/view/gate-shape.ts';
 
@@ -20,13 +20,21 @@ const heard = vi.hoisted(() => {
   });
   // what the picture answers: who it has wrong, and whether somebody is through the gate yet
   const wrong: string[] = [], doors: (() => void)[] = [];
+  const slow = { by: 0 }, takes = (what: string, ms: (args: any[]) => number) => (...args: any[]) => { if (broken.has(what)) throw new Error(`${what} is broken`); list.push({ what, args, at: Date.now() }); return slow.by ? new Promise<void>(done => { setTimeout(done, ms(args) * slow.by); }) : undefined; };
+  // a shot that says when it hits, and is over later: only where a test asks for it
+  const aimed: { hits: number; over: number } = { hits: 0, over: 0 }, shoots = takes('battle.squad.shoot', () => 700);
   const answers = {
+    'battle.squad.walk': takes('battle.squad.walk', args => args[2] * 1000),
+    'battle.squad.shoot': (...args: any[]) => {
+      if (!aimed.over) return shoots(...args);
+      list.push({ what: 'battle.squad.shoot', args, at: Date.now() }); setTimeout(args[3], aimed.hits); return new Promise<void>(done => { setTimeout(done, aimed.over); });
+    },
     'battle.squad.differs': (...args: any[]) => { list.push({ what: 'battle.squad.differs', args, at: Date.now() }); return wrong; },
     'battle.squad.leave': (...args: any[]) => { list.push({ what: 'battle.squad.leave', args, at: Date.now() }); return new Promise<void>(done => { doors.push(done); }); },
     // the charge goes off a little after it is thrown
     'battle.squad.throwAt': (...args: any[]) => { list.push({ what: 'battle.squad.throwAt', args, at: Date.now() }); setTimeout(args[2], 1150); return Promise.resolve(); },
   };
-  return { list, stand, broken, given, wrong, doors, answers };
+  return { list, stand, broken, given, wrong, doors, slow, aimed, answers };
 });
 vi.mock('../src/view/theatre.ts', () => ({ Theatre: function () { return heard.stand('', { place: 'world', 'company.walking': 0, ...heard.answers }); } }));
 vi.mock('../src/audio/sound.ts', () => ({ sound: heard.stand('sound', {}) }));
@@ -49,7 +57,7 @@ const ended = async (p: Promise<void>): Promise<void> => { await vi.advanceTimer
 
 beforeAll(async () => { vi.stubGlobal('window', globalThis); await openTheatre({} as HTMLCanvasElement, () => {}); await loadRest(() => {}); });
 afterAll(() => vi.unstubAllGlobals());
-beforeEach(() => { vi.useFakeTimers(); heard.broken.clear(); heard.wrong.length = 0; return async () => { for (const open of heard.doors.splice(0)) open(); await vi.advanceTimersByTimeAsync(0); vi.useRealTimers(); }; });
+beforeEach(() => { vi.useFakeTimers(); heard.broken.clear(); heard.wrong.length = 0; heard.slow.by = 0; heard.aimed.over = 0; return async () => { for (const open of heard.doors.splice(0)) open(); await vi.advanceTimersByTimeAsync(0); vi.useRealTimers(); }; });
 
 describe('a battle begins', () => {
   it('puts the field on the screen with everybody in place, and nothing moves', () => {
@@ -84,7 +92,7 @@ describe('what happened', () => {
     const at = (what: string) => calls(what)[0].at - start;
     expect(told().slice(0, 10)).toEqual(['follow', 'sound.step', 'battle.squad.walk', 'follow', 'battle.squad.shoot', 'follow', 'battle.squad.fall', 'battle.squad.duck', 'battle.squad.watch', 'battle.squad.duck']);
     expect(last('battle.squad.walk')).toEqual([a.id, [a.at, a.at + 1, a.at + 2], 0.32]);
-    expect(last('battle.squad.shoot')).toEqual([a.id, foe.id, true]);
+    expect(last('battle.squad.shoot')).toEqual([a.id, foe.id, true, expect.any(Function)]);
     expect([at('battle.squad.walk'), at('battle.squad.shoot'), at('battle.squad.fall')]).toEqual([0, 320, 1020]);
     expect(at('battle.squad.duck')).toBe(1920);
     expect(calls('battle.squad.place')).toEqual([]);
@@ -207,6 +215,120 @@ describe('what happened', () => {
   });
 });
 
+describe('the screen and the picture', () => {
+  function hitTwice() {
+    const { s, b } = led(), [a] = b.who, foe = b.who.find(p => p.side === 'theirs')!, c = s.crew.find(p => p.id === a.id)!;
+    c.hp = 2; c.strain = 0; const resolve = b.resolve;
+    const list: BattleEvent[] = [
+      { e: 'turn', side: 'theirs', turn: 1 }, { e: 'shot', who: foe.id, at: a.id, band: 'success', hurt: 1 },
+      { e: 'shot', who: foe.id, at: a.id, band: 'setback', hurt: 0, near: true }, { e: 'shot', who: foe.id, at: a.id, band: 'success', hurt: 1 },
+      { e: 'down', who: a.id }, { e: 'turn', side: 'ours', turn: 2 },
+    ];
+    const apply = () => { c.hp = 0; c.strain = 1; a.out = 'down'; a.actions = 0; b.turn = 2; b.resolve = resolve; };
+    return { s, b, a, c, list, apply };
+  }
+  const card = (s: GameState, id: string) => { const w = seen(s).who[id]; return [w.hp, w.strain, w.actions, w.out ?? '']; };
+
+  it('has on the card what has been seen at that moment, and not what comes', async () => {
+    const { s, a, list, apply } = hitTwice();
+    const before = card(s, a.id);
+    const done = showEvents(s, list); apply();
+    const moments: unknown[] = [];
+    for (let i = 0; i < 100; i++) {
+      const now = JSON.stringify(card(s, a.id));
+      if (moments.at(-1) !== now) moments.push(now);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    await done;
+    expect(moments.map(m => JSON.parse(m as string))).toEqual([before, [1, 0, 2, ''], [1, 1, 2, ''], [0, 1, 2, ''], [0, 1, 0, 'down']]);
+    expect(seen(s).turn).toBe(2);
+  });
+
+  it('has a hit on the card as soon as the picture says it lands, and counts it once', async () => {
+    const { s, a, list, apply } = hitTwice();
+    heard.aimed.hits = 300; heard.aimed.over = 900;
+    const before = card(s, a.id), start = Date.now(), done = showEvents(s, list); apply();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(card(s, a.id)).toEqual(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(card(s, a.id)).toEqual([1, 0, 2, '']);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(calls('battle.squad.shoot')[1].at - start).toBe(900);
+    expect(card(s, a.id)).toEqual([1, 0, 2, '']);
+    await ended(done);
+  });
+
+  it('has what the rules have at once when somebody hurries in the middle', async () => {
+    const { s, a, list, apply } = hitTwice();
+    const done = showEvents(s, list); apply();
+    await vi.advanceTimersByTimeAsync(800);
+    expect(card(s, a.id)).toEqual([1, 0, 2, '']);
+    skip(); await vi.advanceTimersByTimeAsync(0); await done;
+    expect(card(s, a.id)).toEqual([0, 1, 0, 'down']);
+  });
+
+  it('does not count a shot that lands after somebody hurried and something new is being shown', async () => {
+    const { s, a, list, apply } = hitTwice();
+    const done = showEvents(s, list); apply();
+    await vi.advanceTimersByTimeAsync(0);
+    const late = last('battle.squad.shoot')[3];
+    skip(); await vi.advanceTimersByTimeAsync(0); await done;
+    const next = showEvents(s, [{ e: 'move', who: a.id, path: [a.at, a.at + 1, a.at + 2] }]);
+    await vi.advanceTimersByTimeAsync(0);
+    const then = card(s, a.id);
+    late();
+    expect(card(s, a.id)).toEqual(then);
+    await ended(next);
+  });
+
+  it('has what the rules of another battle have, when the state is replaced while something is shown', async () => {
+    const { s, a, list, apply } = hitTwice();
+    const done = showEvents(s, list); apply();
+    const other = structuredClone(s), who = other.field!.clash!.battle!.who;
+    who.push({ ...who.find(p => p.side === 'theirs')!, id: 'newcomer' });
+    expect(seen(other).who.newcomer).toBeDefined();
+    expect(seen(other).who[a.id].out).toBe('down');
+    await ended(done);
+  });
+
+  it('keeps what was there before a command until its picture has been seen', async () => {
+    const { s, b } = led(), [a] = b.who;
+    expect(act({ do: 'battle', act: { a: 'duck', who: a.id } }).ok).toBe(true);
+    expect([a.actions, ui.busy, seen(s).who[a.id].actions]).toEqual([0, true, 2]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect([ui.busy, seen(s).who[a.id].actions]).toEqual([false, 0]);
+  });
+
+  it('tells the resolve and the blade when they are seen', async () => {
+    const { s, b } = led(), [a] = b.who; b.blade = 2;
+    expect(act({ do: 'battle', act: { a: 'duck', who: a.id } }).ok).toBe(true);
+    await vi.advanceTimersByTimeAsync(5000);
+    const resolve = b.resolve, done = showEvents(s, [{ e: 'talk', who: a.id, at: 'foe1', band: 'success' }, { e: 'resolve', left: resolve - 2, lost: 2 }, { e: 'blade', who: 'foe1', left: 1 }]);
+    b.resolve -= 2; b.blade = 1;
+    await vi.advanceTimersByTimeAsync(100);
+    expect([seen(s).resolve, seen(s).blade]).toEqual([resolve, 2]);
+    await ended(done);
+    expect([seen(s).resolve, seen(s).blade]).toEqual([resolve - 2, 1]);
+  });
+
+  it('begins nothing before what came before has been seen, on a computer three times as slow', async () => {
+    const { s, b } = led(), [a, c] = b.who; heard.slow.by = 3;
+    const start = Date.now(), done = showEvents(s, [{ e: 'move', who: a.id, path: [a.at, a.at + 1, a.at + 2] }, { e: 'shot', who: a.id, at: 'foe1', band: 'failure', hurt: 0 }, { e: 'move', who: c.id, path: [c.at, c.at + 1] }]);
+    let over = 0; void done.then(() => { over = Date.now() - start; });
+    await ended(done);
+    const at = (what: string, i = 0) => calls(what)[i].at - start;
+    expect([at('battle.squad.shoot'), at('battle.squad.walk', 1), over]).toEqual([960, 3060, 3540]);
+    expect(calls('battle.squad.place')).toEqual([]);
+  });
+
+  it('waits no more than 3 seconds for a picture that is stuck, and then puts everybody in place', async () => {
+    const { s, b } = led(), [a] = b.who, start = Date.now(); heard.slow.by = 1000;
+    await ended(showEvents(s, [{ e: 'move', who: a.id, path: [a.at, a.at + 1] }, { e: 'duck', who: a.id }]));
+    expect(calls('battle.squad.duck')[0].at - start).toBe(3160);
+    expect(last('battle.squad.place')[0].map((p: any) => [p.id, p.hex])).toEqual(b.who.map(p => [p.id, p.at]));
+  });
+});
+
 describe('leaving, carrying, talking and the blade', () => {
   const ids = (b: Battle) => [b.who[0].id, b.who[1].id, b.who.find(p => p.side === 'theirs')!.id];
   /** Every kind of these events: the call it leads to, and how long the next one waits for it. */
@@ -224,6 +346,7 @@ describe('leaving, carrying, talking and the blade', () => {
 
   it.each(TABLE)('shows %s, and waits for it', async (_, event, what, args, ms) => {
     const { s, b } = led(), [a, c, foe] = ids(b), start = Date.now();
+    setTimeout(() => { for (const open of heard.doors.splice(0)) open(); }, 100);
     await ended(showEvents(s, [event(a, c, foe), { e: 'duck', who: a }]));
     expect(last(what)).toEqual(args(a, c, foe, b));
     expect(calls(what)[0].at - start).toBe(0);
@@ -427,5 +550,16 @@ describe('the grid', () => {
       expect(red).toEqual([to, ...next(to).filter(i => i >= 0)].sort((x, y) => x - y));
       expect(marks.length).toBe(HEXES.length);
     }
+  });
+});
+
+describe('a move that is taken back', () => {
+  it('is taken back in the picture and in what the screen reads, too', () => {
+    const { s, b } = led(); setField(s);
+    const p = b.who[0], was = p.at, to = next(was).find(i => i >= 0 && !b.field.kind[i] && !b.who.some(q => q.at === i))!;
+    expect(act({ do: 'battle', act: { a: 'move', who: p.id, to } }).ok).toBe(true); heard.list.length = 0;
+    expect(takeBack()).toBe(true);
+    expect(last('battle.squad.place')[0].find((q: any) => q.id === p.id).hex).toBe(was);
+    expect(seen(game()).who[p.id].actions).toBe(2); expect(onField(game())).toBe(true);
   });
 });
