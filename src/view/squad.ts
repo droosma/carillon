@@ -98,11 +98,11 @@ export class Squad implements Cast {
     });
   }
 
-  shoot(id: string, at: string, hits: boolean): Promise<void> {
-    const m = this.up(id), t = this.members.get(at); if (!m || !t || m.carries) return DONE;
-    if (this.calm) { m.piece.put(m.piece.root.position.clone(), faceTo(m.piece, m.piece.root.position, t.piece.root.position)); this.onNoise(m.side === 'theirs' ? 'theirs' : 'shot'); return DONE; }
+  shoot(id: string, at: string, hits: boolean, lands: () => void = () => {}): Promise<void> {
+    const m = this.up(id), t = this.members.get(at); if (!m || !t || m.carries) { lands(); return DONE; }
+    if (this.calm) { m.piece.put(m.piece.root.position.clone(), faceTo(m.piece, m.piece.root.position, t.piece.root.position)); this.onNoise(m.side === 'theirs' ? 'theirs' : 'shot'); lands(); return DONE; }
     return this.deed(m, 1.3, t.piece.root.position, () => {
-      m.piece.act('aim', 0.2); this.later(450, () => this.deeds.fire(m.piece, t.piece, m.side === 'theirs', hits));
+      m.piece.act('aim', 0.2); this.later(450, () => { this.deeds.fire(m.piece, t.piece, m.side === 'theirs', hits); this.later(110, lands); });
     });
   }
 
