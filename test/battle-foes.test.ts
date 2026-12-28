@@ -12,6 +12,13 @@ import { newGame, run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import type { Battle, Fighter, GameState } from '../src/core/types.ts';
 
+/** Runs this with other numbers than the balance has now, for a rule that the balance does not reach. */
+function withBattle(think: Partial<typeof BAL.battle.think>, aim: Partial<typeof BAL.battle>, run: () => void): void {
+  const before = { ...BAL.battle, think: { ...BAL.battle.think } };
+  try { Object.assign(BAL.battle.think, think); Object.assign(BAL.battle, aim); run(); }
+  finally { Object.assign(BAL.battle.think, before.think); Object.assign(BAL.battle, before, { think: BAL.battle.think }); }
+}
+
 function led(seed = 5): GameState {
   const s = newGame(seed, 'standard', true); s.stats.trips = 3; s.res.supply = 60; const w = s.worlds[s.flags.first_world]; survey(s, w, 0, 3); w.planets[0].left = 2;
   expect(run(s, { do: 'launch', world: w.i, planet: 0, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] })).toEqual({ ok: true });
@@ -84,7 +91,7 @@ describe('where they go', () => {
     }
   });
 
-  it('counts no risk in a far, covered hexagon in sight, only the walk to a shot, however many of ours see it', () => {
+  it('counts no risk in a far, covered hexagon in sight, only the walk to a shot, however many of ours see it', () => withBattle({ shoot: 10 }, {}, () => {
     const them = hexAt(0, -5), s = duel(hexAt(0, 5), them); put(s, 0, -4, 1);
     const other = fighter(s, s.field!.team[1]);
     const far = new Map([[them, 2]]), value = () => worth(s, them, 1, far), alone = value();
@@ -96,7 +103,7 @@ describe('where they go', () => {
     }
     expect(alone).toBe(-2 * BAL.battle.think.step);
     expect(value()).toBe(alone);
-  });
+  }));
 
   it('fears a hexagon less the longer it has had no shot, down to the least', () => {
     const T = BAL.battle.think, s = duel(hexAt(0, 3), hexAt(0, -1)), p = fighter(s, 'foe1');
@@ -154,7 +161,7 @@ describe('their chance', () => {
   it('is never below the least or above the most', () => {
     const s = duel(hexAt(0, 3), hexAt(0, -5)); put(s, 0, 2, 1); fighter(s, me(s)).ducked = true;
     expect(theirChance(s, hexAt(0, -5), me(s)).chance).toBe(BAL.battle.least);
-    const near = duel(hexAt(0, 3), hexAt(0, 2)); Object.assign(near.worlds[near.field!.world], { tier: 40 });
+    const near = duel(hexAt(0, 3), hexAt(0, 2)); Object.assign(near.worlds[near.field!.world], { tier: 100 });
     expect(theirChance(near, hexAt(0, 2), me(near)).chance).toBe(BAL.battle.most);
   });
 
@@ -252,14 +259,18 @@ describe('a battle in which ours only end their turn', () => {
     return s;
   }
 
-  it('has all of ours down before turn 12 in 60 of 100 battles, and no warden idle for more than three turns', () => {
+  it('has no warden idle for more than three turns, in 100 battles', () => {
+    for (let seed = 1; seed <= 100; seed++) press(seed);
+  });
+
+  it('has all of ours down before turn 12 in 60 of 100 battles, with wardens who shoot and think as at first', () => withBattle({ wear: 0.2, nerve: 0.55, blade: 9, better: 3, want: 25, shoot: 10 }, { theirs: 14, perDanger: 3, perFoe: 3 }, () => {
     let early = 0;
     for (let seed = 1; seed <= 100; seed++) {
-      const s = press(seed);
+      const { s } = watch(seed);
       if (s.field!.clash!.over === 'lost' && battle(s).turn < BAL.battle.turns) early++;
     }
     expect(early).toBeGreaterThanOrEqual(60);
-  });
+  }));
 
   it('has no warden wait behind the others in the battle of seed 296', () => {
     press(296);

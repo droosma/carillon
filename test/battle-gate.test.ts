@@ -32,7 +32,7 @@ const BLADE = () => hexAt(1, 1);
 
 /** Open ground with the blade at (1,1). `a`, `b`, `c` are ours; only those who are placed take part. */
 function field(places: Record<string, [number, number]>, blade = 2): GameState {
-  const s = led(5, blade), b = battle(s); b.field.kind = HEXES.map(() => 0); b.field.blade = BLADE(); b.field.kind[BLADE()] = 1;
+  const s = led(5, blade), b = battle(s); b.field.kind = HEXES.map(() => 0); b.field.blade = BLADE(); b.field.kind[BLADE()] = 1; b.blade = blade || null;
   const names: Record<string, string> = { [who(s, 0)]: 'a', [who(s, 1)]: 'b', [who(s, 2)]: 'c' };
   b.who = b.who.filter(p => p.side === 'theirs' || places[names[p.id]]);
   for (const p of b.who) {

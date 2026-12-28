@@ -4,13 +4,13 @@ import { bladeOut } from '../blade.ts';
 import { byId } from '../people.ts';
 import type { Battle, Fighter, GameState } from '../types.ts';
 import { moves, playBattle, type BattleAct, type BattleEvent } from './battle.ts';
-import { HEXES, reach, steps, WAY_OUT } from './field.ts';
+import { HEXES, movesOf, reach, steps, WAY_OUT } from './field.ts';
 import { blast } from './loud.ts';
 import { aim, standing, theirChance } from './shots.ts';
 import { cover, sees } from './sight.ts';
 import { check } from './words.ts';
 
-const THINK = { last: 1.25, open: 12, fear: 0.55, step: 2, better: 3, shoot: 20, charge: 2, pulse: 3, low: 4 };
+const THINK = { last: 1.25, open: 12, fear: 0.55, step: 2, better: 3, shoot: 20, charge: 2, pulse: 3, low: 4, sure: 50 };
 
 interface Spot { h: number; shot: number; value: number; cost: number; exposed: boolean; covered: boolean }
 
@@ -69,12 +69,31 @@ function home(s: GameState, p: Fighter): BattleAct | null {
   return to < 0 ? null : { a: 'move', who: p.id, to };
 }
 
+const wounded = (s: GameState, id: string): boolean => byId(s, id)!.hp < byId(s, id)!.maxHp;
+
+/** A covered hexagon, one action away, next to one of these. */
+function beside(s: GameState, p: Fighter, whom: readonly Fighter[]): number {
+  const [to] = options(s, p).spots.filter(k => k.cost === 1 && !k.exposed && whom.some(q => steps(k.h, q.at) <= 1)).sort((x, y) => y.value - x.value || x.h - y.h);
+  return to ? to.h : -1;
+}
+
+/** Whether a warden who is out of sight can walk into it with one move. */
+function comesRound(s: GameState, p: Fighter): boolean {
+  const b = s.field!.clash!.battle!;
+  return wardens(b).some(w => !sees(b.field, p.at, w.at) && [...movesOf(b, { ...w, actions: 1 }).keys()].some(h => sees(b.field, p.at, h)));
+}
+
 function ability(s: GameState, p: Fighter): BattleAct | null {
   const c = s.field!.clash!, b = c.battle!, who = byId(s, p.id)!;
-  if (who.role === TACTICS.patch.role && !('why' in check(s, 'patch', p.id))) {
-    const hurt = standing(b).find(q => q !== p && steps(p.at, q.at) <= 1 && byId(s, q.id)!.hp === 1 && byId(s, q.id)!.maxHp > 1);
-    if (hurt) return { a: 'patch', who: p.id, whom: hurt.id };
+  const poor = (bestShot(s, p, p.at)?.chance ?? 0) < THINK.sure;
+  if (who.role === TACTICS.patch.role && !c.used.includes('patch') && !p.carries) {
+    const hurt = standing(b).filter(q => q !== p && wounded(s, q.id)).sort((x, y) => byId(s, x.id)!.hp - byId(s, y.id)!.hp);
+    const near = hurt.find(q => steps(p.at, q.at) <= 1);
+    if (near && (poor || byId(s, near.id)!.hp === 1) && !('why' in check(s, 'patch', p.id))) return { a: 'patch', who: p.id, whom: near.id };
+    const to = !near && poor && p.actions > 1 ? beside(s, p, hurt) : -1;
+    if (to >= 0) return { a: 'move', who: p.id, to };
   }
+  if (who.role === 'vanguard' && !p.carries && poor && comesRound(s, p)) return { a: 'watch', who: p.id };
   if (who.role === TACTICS.charge.role && !c.used.includes('charge') && !p.carries) {
     let to = -1, most = THINK.charge - 1;
     HEXES.forEach((_, h) => {
