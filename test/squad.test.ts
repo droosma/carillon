@@ -118,6 +118,25 @@ describe('the people of a battle', () => {
     expect(shot.mock.calls).toEqual([['shot']]);
     expect(done()).toBe(true);
   });
+  it('says that a shot hits once, just after it is fired and not before', async () => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3))]), said: string[] = [];
+    const fire = vi.spyOn(s['deeds'], 'fire').mockImplementation(() => { said.push('fire'); });
+    void s.shoot('a', 'f', true, () => said.push('lands'));
+    await run(s, 0.4);
+    expect(said).toEqual([]);
+    await run(s, 0.1);
+    expect(said).toEqual(['fire']);
+    await run(s, 2);
+    expect(said).toEqual(['fire', 'lands']);
+    fire.mockRestore();
+  });
+  it.each<[string, boolean, string, string]>([['calm', true, 'a', 'f'], ['nobody shoots', false, 'nobody', 'f'], ['nobody is aimed at', false, 'a', 'nobody']])('says at once, and only once, that a shot hits when %s', async (_, calm, who, at) => {
+    const s = squad([ours('a', hexAt(0, 3)), theirs('f', hexAt(0, -3))], calm), lands = vi.fn();
+    void s.shoot(who, at, true, lands);
+    expect(lands).toHaveBeenCalledTimes(1);
+    await run(s, 2);
+    expect(lands).toHaveBeenCalledTimes(1);
+  });
   it('stops where they are when they fall on the way', async () => {
     const s = squad([ours('a', FIVE[0])]), done = kept(s.walk('a', FIVE));
     await run(s, 1.5);

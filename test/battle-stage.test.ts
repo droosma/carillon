@@ -21,15 +21,20 @@ const heard = vi.hoisted(() => {
   // what the picture answers: who it has wrong, and whether somebody is through the gate yet
   const wrong: string[] = [], doors: (() => void)[] = [];
   const slow = { by: 0 }, takes = (what: string, ms: (args: any[]) => number) => (...args: any[]) => { if (broken.has(what)) throw new Error(`${what} is broken`); list.push({ what, args, at: Date.now() }); return slow.by ? new Promise<void>(done => { setTimeout(done, ms(args) * slow.by); }) : undefined; };
+  // a shot that says when it hits, and is over later: only where a test asks for it
+  const aimed: { hits: number; over: number } = { hits: 0, over: 0 }, shoots = takes('battle.squad.shoot', () => 700);
   const answers = {
     'battle.squad.walk': takes('battle.squad.walk', args => args[2] * 1000),
-    'battle.squad.shoot': takes('battle.squad.shoot', () => 700),
+    'battle.squad.shoot': (...args: any[]) => {
+      if (!aimed.over) return shoots(...args);
+      list.push({ what: 'battle.squad.shoot', args, at: Date.now() }); setTimeout(args[3], aimed.hits); return new Promise<void>(done => { setTimeout(done, aimed.over); });
+    },
     'battle.squad.differs': (...args: any[]) => { list.push({ what: 'battle.squad.differs', args, at: Date.now() }); return wrong; },
     'battle.squad.leave': (...args: any[]) => { list.push({ what: 'battle.squad.leave', args, at: Date.now() }); return new Promise<void>(done => { doors.push(done); }); },
     // the charge goes off a little after it is thrown
     'battle.squad.throwAt': (...args: any[]) => { list.push({ what: 'battle.squad.throwAt', args, at: Date.now() }); setTimeout(args[2], 1150); return Promise.resolve(); },
   };
-  return { list, stand, broken, given, wrong, doors, slow, answers };
+  return { list, stand, broken, given, wrong, doors, slow, aimed, answers };
 });
 vi.mock('../src/view/theatre.ts', () => ({ Theatre: function () { return heard.stand('', { place: 'world', 'company.walking': 0, ...heard.answers }); } }));
 vi.mock('../src/audio/sound.ts', () => ({ sound: heard.stand('sound', {}) }));
@@ -52,7 +57,7 @@ const ended = async (p: Promise<void>): Promise<void> => { await vi.advanceTimer
 
 beforeAll(async () => { vi.stubGlobal('window', globalThis); await openTheatre({} as HTMLCanvasElement, () => {}); await loadRest(() => {}); });
 afterAll(() => vi.unstubAllGlobals());
-beforeEach(() => { vi.useFakeTimers(); heard.broken.clear(); heard.wrong.length = 0; heard.slow.by = 0; return async () => { for (const open of heard.doors.splice(0)) open(); await vi.advanceTimersByTimeAsync(0); vi.useRealTimers(); }; });
+beforeEach(() => { vi.useFakeTimers(); heard.broken.clear(); heard.wrong.length = 0; heard.slow.by = 0; heard.aimed.over = 0; return async () => { for (const open of heard.doors.splice(0)) open(); await vi.advanceTimersByTimeAsync(0); vi.useRealTimers(); }; });
 
 describe('a battle begins', () => {
   it('puts the field on the screen with everybody in place, and nothing moves', () => {
@@ -237,6 +242,20 @@ describe('the screen and the picture', () => {
     await done;
     expect(moments.map(m => JSON.parse(m as string))).toEqual([before, [1, 0, 2, ''], [1, 1, 2, ''], [0, 1, 2, ''], [0, 1, 0, 'down']]);
     expect(seen(s).turn).toBe(2);
+  });
+
+  it('has a hit on the card as soon as the picture says it lands, and counts it once', async () => {
+    const { s, a, list, apply } = hitTwice();
+    heard.aimed.hits = 300; heard.aimed.over = 900;
+    const before = card(s, a.id), start = Date.now(), done = showEvents(s, list); apply();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(card(s, a.id)).toEqual(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(card(s, a.id)).toEqual([1, 0, 2, '']);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(calls('battle.squad.shoot')[1].at - start).toBe(900);
+    expect(card(s, a.id)).toEqual([1, 0, 2, '']);
+    await ended(done);
   });
 
   it('has what the rules have at once when somebody hurries in the middle', async () => {
