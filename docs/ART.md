@@ -67,7 +67,8 @@ One hexagon is `WIDE` (0.12) from side to side. A model may stick out at most 0.
 
 1. In `src/view/arena.ts`, give the biome `low` and `tall` in `COVER`. Each entry is the model, the size that brings it to the height above, and, if needed, how far it is
    raised off the ground (less than zero sinks it). A thing of several pieces is a list of entries, each with its place from the middle and its turn.
-2. Add the biome to `describe.each` in `test/arena.test.ts` and in `test/battle-view.test.ts` and run `npx vitest run test/arena.test.ts test/battle-view.test.ts`.
+2. Add the biome to one of the `test/arena-*.test.ts` and one of the `test/battle-view-*.test.ts` files, two or three kinds to a file (`test/arena.test.ts` says when a kind is
+   in none), and run `npx vitest run test/arena test/battle-view`. `test/arena-kinds.ts` and `test/battle-view-kinds.ts` hold what a kind has to pass.
    They check the sizes, how much of a person each thing hides, that there is room on every open hexagon, that the cover hides no more of the field than on the meadow,
    and that the ground is level under the field: one limit for all kinds.
 
