@@ -9,6 +9,8 @@ import { run } from '../src/core/game.ts';
 import { survey } from '../src/core/map.ts';
 import { byId } from '../src/core/people.ts';
 import type { Battle, Fighter, GameState } from '../src/core/types.ts';
+import { mark } from '../src/ui/battle-stage.ts';
+import { theatre } from '../src/ui/stage.ts';
 import { actionsOf, BattleScreen, chanceKey, chosenOf, onHex, person } from '../src/ui/battle.tsx';
 import { FieldFight } from '../src/ui/fight.tsx';
 import { listen } from '../src/ui/keys.ts';
@@ -19,6 +21,7 @@ import type { Ground } from '../src/view/landing.ts';
 import { loadPack } from '../src/view/models.ts';
 import { Theatre } from '../src/view/theatre.ts';
 
+vi.mock('../src/ui/stage.ts', async original => ({ ...await original<object>(), theatre: {} }));
 vi.mock('../src/audio/sound.ts', () => ({ sound: new Proxy({}, { get: () => () => {} }) }));
 vi.mock('../src/view/glow.ts', () => ({ glow: () => new THREE.Texture() }));
 vi.mock('preact/hooks', async original => ({ ...await original<object>(), useMemo: (f: () => unknown) => f(), useEffect: () => {}, useLayoutEffect: () => {}, useRef: (v: unknown) => ({ current: v }), useState: (v: unknown) => [v, () => {}] }));
@@ -54,7 +57,7 @@ describe('what can be done', () => {
     expect(button('leave')!.props['aria-disabled']).toBe('true');
     expect(text(button('leave'))).toContain('They are not on the way out.');
     expect(text(button('lift'))).toContain('There is nobody to pick up.');
-    expect(text(button('duck'))).toContain('the rest');
+    expect(text(button('duck'))).toContain('all that is left');
     us[0].actions = 0; ui.battle.chosen = us[0].id;
     for (const id of ['shoot', 'duck', 'watch']) expect(text(button(id)), id).toContain('They have no actions left.');
   });
@@ -159,6 +162,47 @@ describe('each button leads to the right command', () => {
   });
   it('does nothing with a click that only made the picture hurry', () => {
     const { s, us } = led(); ui.hurried = true; press('duck'); onHex(s, us[1].at, 'click'); expect(us[0].ducked).toBeUndefined(); expect(ui.battle.chosen).toBe('');
+  });
+});
+
+describe('aiming', () => {
+  it.each(['charge', 'patch', 'talk', 'shoot'] as const)('draws no way and no reach while a %s is aimed', doing => {
+    const { s, b, us, them } = led(); clear(b);
+    const to = next(us[0].at).find(i => i >= 0 && !b.who.some(q => q.at === i))!, drawn: Record<string, any[]> = {};
+    const grid = new Proxy({}, { get: (_, key: string) => (...args: any[]) => { drawn[key] = args; } });
+    theatre.battle = { grid } as unknown as Theatre['battle'];
+    try {
+      mark(s, us[0].id, to, null);
+      expect(drawn.way[0]).toEqual([us[0].at, to]); expect(drawn.show[0]).toContain('near');
+      mark(s, us[0].id, to, doing === 'shoot' || doing === 'talk' ? them[0].id : null, -1, doing);
+      expect(drawn.way[0]).toEqual([]); expect(drawn.show[0]).not.toContain('near'); expect(drawn.show[0]).not.toContain('far');
+    } finally { theatre.battle = undefined as unknown as Theatre['battle']; }
+  });
+});
+
+describe('the hint', () => {
+  const ROOM = 150;
+  it('has what to do first, and is short enough for its box with the longest names', () => {
+    const { s, b, us, them } = led(['engineer', 'medic', 'envoy']), seenHints: string[] = [];
+    us.forEach((p, i) => { byId(s, p.id)!.short = ['Haverkamp', 'Salvatore', 'Agnieszka'][i]; });
+    clear(b); const centre = hexAt(0, 0), spots = [centre, ...next(centre)];
+    [...us, ...them].slice(0, spots.length).forEach((p, i) => { p.at = spots[i]; });
+    b.field.kind = b.field.kind.map((_, i) => (spots.includes(i) ? 1 : 0));
+    byId(s, us[0].id)!.hp = 1;
+    const tell = (p: Fighter, doing: typeof ui.battle.doing, at = ''): string => { ui.battle = { chosen: p.id, doing, at }; const hint = words('battle-hint'); seenHints.push(hint); return hint; };
+    expect(tell(us[0], 'charge', String(centre))).toMatch(/^Click again to throw\. Hits .*Haverkamp/);
+    expect(tell(us[0], 'shoot', them[0].id)).toMatch(/^Click again to shoot\./);
+    expect(tell(us[1], 'patch', us[0].id)).toMatch(/^Click them again to operate\./);
+    expect(tell(us[2], 'talk', them[0].id)).toMatch(/^Click them again to speak\./);
+    for (const doing of ['', 'charge', 'patch', 'talk', 'lift'] as const) tell(us[0], doing);
+    us[0].actions = 0; tell(us[0], '');
+    for (const p of us) p.out = 'down'; tell(us[0], '');
+    for (const hint of seenHints) expect(hint.length, hint).toBeLessThanOrEqual(ROOM);
+  });
+  it('has the whole width of a narrow screen, above the team', () => {
+    const css = readFileSync(new URL('../src/ui/battle.css', import.meta.url), 'utf8');
+    expect(css).toContain('.battle-head{max-height:100px;overflow:hidden;padding:4px 4px 0;gap:2px}');
+    expect(css).toContain('top:100px;justify-content:center;gap:4px;max-height:calc(var(--top-narrow) - 100px)');
   });
 });
 
