@@ -193,7 +193,7 @@ export class Landing {
     }
     const grown = g.home ? homeTile() : compose({ biome: g.biome, seed: g.look, marks: g.marks }),
       field = g.field && arena(grown, g.field, g.look, g.home ? 'meadow' : g.biome),
-      art = field ? { ...grown, props: field.props, blade: field.blade, lights: field.lights } : grown,
+      art = field ? { ...grown, props: field.props, gate: field.gate, blade: field.blade, lights: field.lights } : grown,
       water = new Water(),
       a = art.gate;
     if (g.mute && art.blade) art.blade = { ...art.blade, model: 'call_blade_out' };

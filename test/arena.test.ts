@@ -57,10 +57,10 @@ function hidden(things: Placed[], at: { x: number; y: number; z: number }): numb
   return total / 8;
 }
 
-/** The steps that the ground of a kind of planet has of itself, under the field: ice has ridges, salt has basins, the dry city has streets below the street. */
-const STEP = { meadow: 0.06, lantern: 0.06, rime: 0.11, salt: 0.09, drowned: 0.19, reef: 0.06 };
+/** The steps that the ground of a kind of planet has of itself, under the field: ice has ridges, salt has basins, the dry city has streets below the street, the glass desert and the storm plains have crusts that stand up, the works have a split floor and a hulk has decks. */
+const STEP = { meadow: 0.06, lantern: 0.06, rime: 0.11, salt: 0.09, drowned: 0.19, reef: 0.06, glass: 0.1, storm: 0.08, works: 0.19, hulk: 0.13 };
 
-describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)('the field of a battle on a %s planet', biome => {
+describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef', 'glass', 'storm', 'works', 'hulk'] as const)('the field of a battle on a %s planet', biome => {
   const planets = () => Array.from({ length: 40 }, (_, i) => {
     const seed = i * 977 + 1, art = compose({ biome, seed, marks: i % 4 ? [] : [{ model: 'great_bell' }] }), field = makeField(seed);
     return { seed, art, field, a: arena(art, field, seed, biome) };
@@ -85,7 +85,7 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)
         const want = !!field.kind[i] && !isGate(i) && i !== field.blade, here = by.get(i) ?? [], where = `seed ${seed}, hexagon ${HEXES[i]}`;
         // several pieces that stand close together are one thing
         expect(here.length, where).toBeGreaterThanOrEqual(want ? 1 : 0);
-        expect(here.length, where).toBeLessThanOrEqual(want ? (biome === 'reef' || biome === 'lantern' ? 4 : 1) : 0);
+        expect(here.length, where).toBeLessThanOrEqual(want ? (['reef', 'lantern', 'storm', 'works'].includes(biome) ? 4 : 1) : 0);
         if (!want) return;
         const mid = new THREE.Box3().setFromPoints(here.flatMap(corners)).getCenter(new THREE.Vector3());
         expect(Math.hypot(mid.x - a.at[i].x, mid.z - a.at[i].z), where).toBeLessThan(0.02);
@@ -134,7 +134,7 @@ describe.each(['meadow', 'lantern', 'rime', 'salt', 'drowned', 'reef'] as const)
 
   it('leaves room for a person on every open hexagon', () => {
     for (const { a, art, field, seed } of all) {
-      const points = [...a.props, a.blade, art.gate].flatMap(p => corners(p).map(v => ({ v, model: p.model })));
+      const points = [...a.props, a.blade, a.gate].flatMap(p => corners(p).map(v => ({ v, model: p.model })));
       // what is under the ground, as the foundation of the gate, is in nobody's way
       const low = points.filter(({ v }) => { const up = v.y - ground(art, v.x, v.z); return up > 0.005 && up < 0.2; });
       HEXES.forEach((_, i) => {
