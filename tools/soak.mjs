@@ -6,18 +6,21 @@
 // of seconds is given it may take a minute for every week. --album: take so many pictures of every kind of screen it meets, and put them
 // together in .cache/shots/soak/album-<seed>.png.
 // A week is 150 seconds of the game, and at the fastest speed twelve and a half of ours. Only seconds in which the page answers are counted,
-// so that a busy computer makes the run longer instead of poorer.
+// so that a busy computer makes the run longer instead of poorer. The run has the lowest priority and others go first, so its
+// limits count drawn frames where they can: the start of the game may take START of them, and a dead end needs frames as well as seconds. The
+// browser, the address and a screenshot have only seconds to go by, and may take LOAD.
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { createServer } from 'vite';
 import './slots.mjs';
+const LOAD = 2 * 3600_000, START = 36_000;
 const flag = k => +(process.argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3) ?? 0), args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const battle = process.argv.includes('--battle'), start = battle ? 0 : flag('start'), until = battle ? 0 : flag('until'), album = flag('album'), seed = +(args[1] ?? 1), out = '.cache/shots/soak', pictures = [];
 const seconds = +(args[0] ?? (until ? 60 * Math.max(1, until - Math.max(1, start)) : 45)); mkdirSync(out, { recursive: true });
 const root = `${homedir()}/.cache/ms-playwright`, dir = readdirSync(root).filter(d => /^chromium-\d+$/.test(d)).sort().at(-1), exe = ['chrome-linux-arm64', 'chrome-linux', 'chrome-linux64'].map(p => `${root}/${dir}/${p}/chrome`).find(existsSync);
-const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } }); await server.listen(); const browser = await chromium.launch({ executablePath: exe, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] }), page = await browser.newPage({ viewport: battle && seed % 3 === 0 ? { width: 390, height: 740 } : { width: 1100, height: 640 } }); const errors = [];
+const server = await createServer({ logLevel: 'error', server: { port: 0, host: '127.0.0.1', hmr: false, watch: null } }); await server.listen(); const browser = await chromium.launch({ timeout: LOAD, executablePath: exe, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] }), page = await browser.newPage({ viewport: battle && seed % 3 === 0 ? { width: 390, height: 740 } : { width: 1100, height: 640 } }); const errors = [];
 page.on('console', m => { if (m.type() === 'error' && !/404|GPU|GL Driver/.test(m.text())) errors.push(m.text().slice(0, 500)); }); page.on('pageerror', e => errors.push(String(e.stack ?? e).slice(0, 700)));
 await page.addInitScript(() => localStorage.setItem('carillon:settings', JSON.stringify({ quality: 'low', calm: true, muted: true, sound: 0, music: 0, drawn: {}, finished: [], text: 'normal' })));
 const stop = async bad => {
@@ -25,10 +28,11 @@ const stop = async bad => {
   await browser.close(); await server.close(); process.exit(bad ? 1 : 0);
 };
 try {
-  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/${battle ? '?battle' : ''}`, { timeout: 120000 });
-  await page.waitForFunction('window.__ready === true', null, { timeout: 170000 });
+  await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/${battle ? '?battle' : ''}`, { timeout: LOAD });
+  await page.waitForFunction(`window.__ready === true || (window.__frames = (window.__frames ?? 0) + 1) > ${START}`, null, { timeout: 0, polling: 'raf' });
+  if (!(await page.evaluate('window.__ready === true'))) throw new Error(`not ready after ${START} frames`);
 } catch (e) { console.log(`seed ${seed}: the game did not start. ${String(e).split('\n')[0]}`); await stop(true); }
-await page.exposeFunction('__picture', async name => { pictures.push({ name, image: await page.screenshot({ timeout: 60000 }) }); });
+await page.exposeFunction('__picture', async name => { pictures.push({ name, image: await page.screenshot({ timeout: LOAD }) }); });
 const done = await page.evaluate(async ({ seconds, seed, start, until, album, battle }) => {
   const c = window.__c, wait = ms => new Promise(r => setTimeout(r, ms)), game = () => { try { return c.game(); } catch { return null; } };
   let q = seed * 7919 + 1; const r = () => (q = (q * 48271) % 2147483647) / 2147483647, any = l => l[Math.floor(r() * l.length)];
@@ -61,7 +65,7 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
     return u.panel ? `panel ${u.panel}` : u.land ? 'ground' : u.world >= 0 ? 'system' : u.back ? 'while we were gone' : 'map';
   };
   /** Without a graphics card a picture takes long, so most of the time there are only two a second. The rest is for the clock and the screens. */
-  const th = c.theatre; th.freeze(true); setInterval(() => th.still && th.frame(0.1), 500);
+  let drawn = 0; const th = c.theatre, frame = th.frame.bind(th); th.frame = dt => { frame(dt); drawn++; }; th.freeze(true); setInterval(() => th.still && th.frame(0.1), 500);
   const picture = async () => {
     const eye = () => (th.place === 'world' ? th.close : th.place === 'station' ? th.base : th.rig); th.freeze(false);
     await wait(1300); for (let i = 0; i < 90 && eye().away > 0.03; i++) await wait(100);
@@ -143,13 +147,13 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
     };
   };
   const fight = battle ? await player() : null;
-  if (!fight) await begin(seed); await wait(600); let used = 0, last = performance.now(), before = '', same = 0, moved = 0;
+  if (!fight) await begin(seed); await wait(600); let used = 0, last = performance.now(), before = '', same = 0, moved = 0, movedAt = 0;
   while (used < seconds * 1000 && !(until && (game()?.week ?? 0) >= until)) {
     // Either the clock moves or the screen does. When neither has for a while, whatever was tried, there is no way on from here.
     const s = game(), u = c.ui, t = performance.now(), now = s?.field?.clash?.battle, field = now ? JSON.stringify([now.turn, now.who.map(p => [p.actions, p.at, p.out])]) : '';
     const sign = `${s?.week} ${s?.second} ${u.stage} ${field} ${document.querySelector('#app').textContent}`;
-    used += Math.min(250, t - last); last = t; if (sign !== before) { before = sign; same = 0; moved = used; } else same++;
-    if (same > 25 && used - moved > 8000)
+    used += Math.min(250, t - last); last = t; if (sign !== before) { before = sign; same = 0; moved = used; movedAt = drawn; } else same++;
+    if (same > 25 && used - moved > 8000 && drawn - movedAt > 16)
       return { stuck: trail.slice(-12), at: kind(), busy: u.busy, speed: u.speed, screen: sign.slice(0, 300), count, steps, week: s?.week, ...(fight && { battles: fight.ended, pressed: fight.pressed }) };
     if (fight && !u.busy && (hand('pointermove'), await fight.turn())) continue;
     if (u.stage === 'title') { // it pressed "To the title", or the story is over
@@ -192,5 +196,5 @@ if (pictures.length) {
   const tiles = await Promise.all(pictures.map(async (p, i) => ({ input: await sharp(p.image).resize(w, h).composite([{ input: label(p.name) }]).toBuffer(), left: (i % across) * (w + 4), top: Math.floor(i / across) * (h + 4) })));
   await sharp({ create: { width: across * (w + 4), height: Math.ceil(tiles.length / across) * (h + 4), channels: 3, background: '#333' } }).composite(tiles).png().toFile(`${out}/album-${seed}.png`);
 }
-await page.screenshot({ path: `${out}/end-${seed}.png`, timeout: 60000 }).catch(() => {});
+await page.screenshot({ path: `${out}/end-${seed}.png`, timeout: LOAD }).catch(() => {});
 console.log(`seed ${seed}:`, JSON.stringify(done)); await stop(errors.length || done.stuck);

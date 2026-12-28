@@ -43,6 +43,7 @@ node tools/sim.ts 40 steady standard    # bots play whole campaigns: compare bef
 sh tools/checks/smoke.sh          # plays the build in dist/ the way GitHub Pages serves it
 ```
 Pictures and play-throughs need a Chromium from Playwright (`npx playwright-core install chromium`), and Linux or WSL: the scripts look for it only there.
+Every script that draws in a browser imports `tools/slots.mjs`: it gives way to other work and waits for its turn.
 
 A change of the saved data needs a higher `VERSION` and a step in `upgrade()` in `src/core/game.ts`: people have games they want to go on with.
 A recording is found by the exact words of its text: change a text and it falls silent until it is recorded again (`docs/VOICES.md`).
