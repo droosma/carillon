@@ -265,6 +265,10 @@ describe('a battle in which ours only end their turn', () => {
     press(296);
   });
 
+  it('has no warden stand still while ours close every way to a shot, in the battle of seed 858', () => {
+    press(858);
+  });
+
   it('is driven after the last turn', () => {
     const s = duel(hexAt(0, 5), hexAt(0, -5)); battle(s).turn = BAL.battle.turns;
     expect(end(s).at(-1)).toEqual({ e: 'over', how: 'driven' });
