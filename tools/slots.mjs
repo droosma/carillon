@@ -1,8 +1,8 @@
 // One queue for every script that renders.
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, loadavg, setPriority } from 'node:os';
+import { cpus, getPriority, loadavg, setPriority } from 'node:os';
 
-setPriority(0, 10); // whatever else this computer is doing goes first; the browser that a script starts inherits this
+if (getPriority() < 10) setPriority(0, 10); // whatever else this computer is doing goes first; the browser that a script starts inherits this. Lower than that already: only an administrator may raise it
 
 // Software rendering is heavy, so only a few of these run at a time on one machine, and fewer when it is busy; the rest wait their turn.
 const most = () => (loadavg()[0] > cpus().length * 4 ? 1 : loadavg()[0] > cpus().length * 1.2 ? 2 : 4);

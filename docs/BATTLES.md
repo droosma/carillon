@@ -245,6 +245,7 @@ screen, which starts one at once.
 `src/ui/trial.ts` makes the game with the rules: ten weeks in the base, then a team of four lands on a meadow planet (every third time on a lantern planet) of a danger 3 world, against wardens. The second and the fourth of the team
 are one level further than the others. The battle is meant to be a little on the hard side: `test/trial.test.ts` lets the computer play 100 trials and fails when they become much easier or much harder. After
 the report there is "Another one" and "To the first screen". Nothing of it is saved.
+`node tools/soak.mjs 60 1 --battle` clicks through battles at random and reports errors and dead ends.
 
 ## Left for later
 
