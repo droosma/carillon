@@ -97,8 +97,13 @@ export function comeBack(seconds: number): void {
   if (ui.back) ui.back = { seconds: ui.back.seconds + seconds, lines: [...ui.back.lines, ...r.lines], worked: worked || ui.back.worked };
   else if (seconds >= 60 && !state.field && !state.queue.length) ui.back = { seconds, lines: r.lines, worked }; else tellNews(r.lines); redraw();
 }
-export function begin(difficulty: Difficulty, veteran: boolean, seed = (Math.random() * 2 ** 31) | 0): GameState { state = newGame(seed, difficulty, veteran, settings.drawn); past.length = 0; Object.assign(ui, { panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, fresh: {}, slot: null, person: '', power: '', topic: '', speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); redraw(); return state; }
-export function leave(): void { state = null; past.length = 0; redraw(); }
+export function begin(difficulty: Difficulty, veteran: boolean, seed = (Math.random() * 2 ** 31) | 0): GameState { state = newGame(seed, difficulty, veteran, settings.drawn); past.length = 0; clean(); mine = Date.now(); redraw(); return state; }
+function clean(): void { tried = false; Object.assign(ui, { panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, fresh: {}, slot: null, person: '', power: '', topic: '', battle: { chosen: '', doing: '', at: '' }, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); }
+let tried = false;
+/** Is this a game that is only being tried? Nothing of it is ever saved. */
+export const trying = (): boolean => tried;
+export function tryOut(s: GameState): void { clearTimeout(timer); state = s; past.length = 0; clean(); tried = true; Object.assign(ui, { stage: 'game', busy: false }); redraw(); }
+export function leave(): void { state = null; tried = false; past.length = 0; redraw(); }
 
 // ---- settings and saves ----------------------------------------------------------------------------------------------
 export interface Settings { sound: number; music: number; /** How loud the voices are. */ voice: number; /** Read the story aloud by itself. */ aloud: boolean; muted: boolean; calm: boolean; quality: 'auto' | 'high' | 'low'; text: 'normal' | 'large'; /** Stop the clock once a mission plan has been changed. */ wait: boolean; drawn: Record<string, number>; finished: string[] }
@@ -119,17 +124,19 @@ const whenOf = (text: string | null): number => Number(/"when":(\d+)/.exec(text 
 /** Does saving work here? Some browsers forbid it. */
 export const saving = (): boolean => works;
 /** Somebody went on with this game in another tab: do not write over it. */
-function overtaken(text: string | null): boolean { if (!state || whenOf(text) <= mine) return false; Object.assign(ui, { speed: 0, elsewhere: true }); redraw(); return true; }
+function overtaken(text: string | null): boolean { if (!state || tried || whenOf(text) <= mine) return false; Object.assign(ui, { speed: 0, elsewhere: true }); redraw(); return true; }
 if (typeof addEventListener === 'function') addEventListener('storage', e => { if (e.key === 'carillon:save:auto' && ui.stage === 'game') overtaken(e.newValue); });
 /** Go on in this tab after all. */
 export function goOnHere(): void { mine = Math.max(Date.now(), whenOf(box.get('save:auto'))); set({ elsewhere: false }); saveTo('auto'); }
 const wrap = (): string => JSON.stringify({ version: VERSION, when: Date.now(), state } satisfies Omit<Save, 'state'> & { state: GameState | null });
 /** Save by itself, a moment after things have settled. */
 function keep(): void { clearTimeout(timer); timer = setTimeout(() => saveTo('auto'), 400) as unknown as number; }
-export function saveTo(slot: SlotName): boolean { if (!state || (slot === 'auto' && (ui.elsewhere || overtaken(box.get('save:auto'))))) return false; if (state.ending) { settings.finished = [...new Set([...settings.finished, state.ending])]; change({ drawn: { ...state.drawn } }); } const text = wrap(), ok = box.put(`save:${slot}`, text); cloud.put?.(slot, text); if (ok && slot === 'auto') mine = whenOf(text); if (!ok && (slot !== 'auto' || works)) toast('This browser will not let us save. Copy the save as text from the menu before you leave.', 'bad', 9000); works = ok; return ok; }
+export function saveTo(slot: SlotName): boolean { if (!state || tried || (slot === 'auto' && (ui.elsewhere || overtaken(box.get('save:auto'))))) return false; if (state.ending) { settings.finished = [...new Set([...settings.finished, state.ending])]; change({ drawn: { ...state.drawn } }); } const text = wrap(), ok = box.put(`save:${slot}`, text); cloud.put?.(slot, text); if (ok && slot === 'auto') mine = whenOf(text); if (!ok && (slot !== 'auto' || works)) toast('This browser will not let us save. Copy the save as text from the menu before you leave.', 'bad', 9000); works = ok; return ok; }
 export const saveText = (): string => wrap();
+/** What the page keeps for itself when a new version of it arrives. */
+export const snapshot = (): { save?: string; speed?: Ui['speed'] } => (playing() && !trying() ? { save: saveText(), speed: ui.speed } : {});
 /** Take in a save from anywhere. Says what is wrong with it, if anything. */
-export function loadText(text: string, resume = false): string { const v = parse<Save>(text); if (!v?.state?.worlds || !v.state.crew) return 'That is not a save of this game.'; if (!upgrade(v.state)) return 'That save is from another version of the game.'; state = v.state; past.length = 0; Object.assign(ui, { stage: 'game', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, busy: false, speed: 0, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); if (resume) comeBack((Date.now() - (v.when || Date.now())) / 1000); redraw(); return ''; }
+export function loadText(text: string, resume = false): string { const v = parse<Save>(text); if (!v?.state?.worlds || !v.state.crew) return 'That is not a save of this game.'; if (!upgrade(v.state)) return 'That save is from another version of the game.'; state = v.state; tried = false; past.length = 0; Object.assign(ui, { stage: 'game', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, busy: false, battle: { chosen: '', doing: '', at: '' }, speed: 0, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); if (resume) comeBack((Date.now() - (v.when || Date.now())) / 1000); redraw(); return ''; }
 export function loadFrom(slot: SlotName): string { const t = box.get(`save:${slot}`); return t ? loadText(t, slot === 'auto') : 'There is nothing in that slot.'; }
 export const importSave = (slot: SlotName, text: string): void => { const have = parse<Save>(box.get(`save:${slot}`)), v = parse<Save>(text); if (v?.state && v.when > (have?.when ?? 0)) box.put(`save:${slot}`, text); redraw(); };
 export function saves(): SaveInfo[] { return (['auto', 'one', 'two', 'three'] as SlotName[]).flatMap(slot => { const v = parse<Save>(box.get(`save:${slot}`)); if (!v?.state?.worlds || v.version < 4 || (slot === 'auto' && v.state.ending)) return []; const s = v.state; return [{ slot, week: s.week, season: s.season, when: v.when, crew: s.crew.filter(c => c.state !== 'dead').length, worlds: s.worlds.filter(w => w.know === 3).length, difficulty: s.difficulty }]; }); }

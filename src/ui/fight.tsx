@@ -15,7 +15,8 @@ import { asks, Before } from './before.tsx';
 import { Icon } from './icons.tsx';
 import { BAND, Button, Changes, cx, Dots, Face, Health, hideTip, Key, Mask, OddsBar, OddsSum, SKILL_NAME, Strain, tip } from './parts.tsx';
 import { Haul, Team } from './scene.tsx';
-import { act, set, ui } from './session.ts';
+import { act, set, trying, ui } from './session.ts';
+import { toTitle, tryBattle } from './trial.ts';
 
 const HOT: Record<TacticId, string> = { hold: '1', assault: '2', flank: '3', charge: '4', tone: '5', parley: '6', patch: '7', fallback: '9' };
 /** What the price of failing means for the call blade, when somebody is after it. */
@@ -42,9 +43,15 @@ function Score({ s, c, st }: { s: GameState; c: Clash; st: Stage & { team: Crew[
 export const OVER: Record<string, string> = { won: 'They have had enough', talked: 'Talked down', fled: 'We got out', driven: 'Driven back', lost: 'Nobody is left standing' };
 export function Round({ s, c }: { s: GameState; c: Clash }) { const l = c.last; useAloud(`${c.foe}${c.round}${c.over}`, l ? l.lines : [FOES[c.foe].opening], l ? peopleOf(s, l.who) : {}, l ? 0.9 : 0.5); if (!l) return <p class="story foe-line">{FOES[c.foe].opening}</p>; return <div class={cx('round', l.band)} key={c.round}><p class="story">{l.band && <b>{BAND[l.band].name}. </b>}{l.text}</p><Changes list={l.changes} /></div>; }
 
+/** What comes after the report of a fight on a planet. */
+export function leaveReport(go: () => void) {
+  if (!trying()) return <Button kind="gold" hot="Enter" onClick={go}>Go on</Button>;
+  return <><p class="story">Was it exciting? Was it clear? Was it too long? What was missing?</p><div class="two"><Button kind="gold" hot="Enter" onClick={tryBattle}>Another one</Button><Button onClick={toTitle}>To the first screen</Button></div></>;
+}
+
 export function FieldFight({ s }: { s: GameState }) {
   const f = s.field!, c = f.clash!, st = stageOf(s); if (asks(s)) return <Before s={s} />;
-  return <><section class="scene fight" role="dialog" aria-label={`A fight with ${FOES[c.foe].name}`}><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={f} /></header><Score s={s} c={c} st={st} /><Round s={s} c={c} />{c.over ? <><h3>{OVER[c.over]}</h3><Button kind="gold" hot="Enter" onClick={() => act({ do: 'field_next' })}>Go on</Button></> : <Tactics c={c} views={tacticViews(s, c, st)} team={able(st.team)} pick={(tactic, lead) => act({ do: 'field_fight', tactic, lead })} />}</section><Team s={s} /></>;
+  return <><section class="scene fight" role="dialog" aria-label={`A fight with ${FOES[c.foe].name}`}><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={f} /></header><Score s={s} c={c} st={st} /><Round s={s} c={c} />{c.over ? <><h3>{OVER[c.over]}</h3>{leaveReport(() => act({ do: 'field_next' }))}</> : <Tactics c={c} views={tacticViews(s, c, st)} team={able(st.team)} pick={(tactic, lead) => act({ do: 'field_fight', tactic, lead })} />}</section><Team s={s} /></>;
   void teamOf; void SKILL_NAME;
 }
 
