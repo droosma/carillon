@@ -11,7 +11,6 @@ goal = "epic"
 
 [select]
 # Only a ticket with the label type:task is work for the factory. Everything else waits for a person.
-claimable_kinds = ["task"]
 unlabeled_is_task = false
 
 [worktrees]
@@ -31,7 +30,7 @@ command = ["claude", "-p", "--permission-mode", "auto", "--model", "{model}", "{
 model = "opus"
 command = ["claude", "-p", "--allowedTools", "Read,Grep,Glob,Bash(factory docs show:*)", "--model", "{model}",
            "Read and follow the review prompt in {prompt_file}."]
-timeout_seconds = 900
+timeout = "15m"
 
 [runtime]
 # "none": no panes, so the loop can be started from any terminal. "herdr" shows every worker in a pane.
@@ -49,11 +48,9 @@ steps = [
   { name = "build",     run = ["npm", "run", "build"] },
 ]
 
-[submit]
+[changes]
 template = ".factory/templates/pull_request.md"
 title_template = "{item.title} (#{item.number})"
-
-[shepherd]
 merge_method = "squash"
 # The owner merges. Do not change this to "bypass_when_green" without their word: that merges without a person.
 approval = "required"
@@ -62,6 +59,7 @@ blocking_severities = ["medium", "high", "critical"]
 
 [update]
 source = "https://github.com/xebia/xms-factory"
-# Releases only, and by hand. `factory update install` replaces the `factory` command of the whole computer: change apm.yml here at the same time.
+# Releases only, and by hand: change apm.yml here at the same time. Other projects on the same computer may need another version, so do not
+# replace the `factory` command of the whole computer: put the new program in a folder of its own, and start the loop with that folder first in PATH.
 channel = "release"
 enforce = false
