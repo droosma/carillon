@@ -156,9 +156,23 @@ A battle belongs to a `Clash` and ends in it, so spoils, story and reports go on
 
 ## How they think
 
-For every hexagon within reach: how good is my best shot from there, how many of them can shoot at me there and how well, how far is it to the blade (for the one who goes for it) or to a place from where I can see
-somebody. Go there if it is clearly better than staying, otherwise shoot the one who is easiest to hit, otherwise take cover. The danger of a fight is the tier of the world. The distance to somebody who is out of sight is the distance to walk, round what is in the way. They never look at a die that is still to be rolled. The computer plays our side the same way, for
-`tools/battles.ts` and for the balance.
+For every hexagon within reach of one action a warden works out what it is worth (`BAL.battle.think`):
+
+```
+the best chance to hit somebody from there (nothing under `shoot` 10, or without an action left)
+- fear x the sum, over ours who see it, of `seen` 45 and the lines for cover, the open and distance there
+- `step` 3 for each hexagon to walk to one with a shot worth taking (`want` 25), when there is none here
+```
+
+Go there when it is more than `better` 3 above staying, otherwise shoot the one who is easiest to hit, otherwise keep watch or take cover. When equal: the lower number.
+
+- **A shot worth taking.** Once a turn each warden looks for every open hexagon where their best chance is `want` or better, and counts the steps to the nearest one, over the ground, round ours and round the other wardens. When there
+  is no such hexagon, they count to the nearest of ours. When the other wardens close every way, they count through them. When our people,
+  standing or down, close every way, they count through everybody, so that they still close in. When our people fill every nearer hexagon, the warden can only wait.
+- **Fear wears off.** `fear` is 0.2. It is multiplied by `1 - wear x turns without a shot`, with `wear` 0.2, and never by less than `nerve` 0.55, so that half cover stays worth more than the open. A shot puts it back.
+- The one who goes for the blade counts the way to the blade instead, `blade` 9 for each hexagon.
+
+The danger of a fight is the tier of the world. They never look at a die that is still to be rolled. The computer plays our side too, for `tools/battles.ts` and for the balance.
 
 **Our side, played by the computer** (`src/core/battle/player.ts`). Whoever has least health goes first. A hexagon is worth the best shot from there (1.25 times when the warden can
 take only 1 more, 12 more when they stand in the open, nothing without an action left), less 0.55 times the chances of the wardens to hit there, and less 2 for each hexagon to the nearest

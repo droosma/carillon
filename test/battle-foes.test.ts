@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { BAL } from '../src/content/balance.ts';
 import type { BattleEvent } from '../src/core/battle/battle.ts';
 import { HEXES, hexAt, movesOf, reach } from '../src/core/battle/field.ts';
-import { theirTurn, worth } from '../src/core/battle/foes.ts';
+import { theirTurn, toShot, worth } from '../src/core/battle/foes.ts';
+import { goer } from '../src/core/battle/gate.ts';
 import { theirChance } from '../src/core/battle/shots.ts';
 import { cover, sees } from '../src/core/battle/sight.ts';
 import { newClash } from '../src/core/clash.ts';
@@ -45,12 +46,11 @@ function watch(seed: number) {
 }
 
 describe('where they go', () => {
-  it('stands behind the low one, not in the open, with one of ours in sight', () => {
-    const s = duel(hexAt(0, 3), hexAt(0, -2)); put(s, 0, -1, 1);
-    fighter(s, 'foe1').at = hexAt(1, -2); expect(cover(battle(s).field, fighter(s, 'foe1').at, hexAt(0, 3))).toBe(0);
+  it.each([0, 3])('stands behind the low one, not in the open, with one of ours in sight, after %i turns without a shot', idle => {
+    const us = hexAt(0, 1), s = duel(us, hexAt(2, -2)); put(s, 0, -1, 1); fighter(s, 'foe1').idle = idle;
+    expect(cover(battle(s).field, fighter(s, 'foe1').at, us)).toBe(0);
     theirTurn(s);
-    const at = fighter(s, 'foe1').at;
-    expect(cover(battle(s).field, at, hexAt(0, 3))).toBe(1);
+    expect(cover(battle(s).field, fighter(s, 'foe1').at, us)).toBe(1);
   });
 
   it('comes round to the open side of somebody when the odds are clearly better', () => {
@@ -84,18 +84,44 @@ describe('where they go', () => {
     }
   });
 
-  it('gets nothing from a far, covered hexagon in sight, however many of ours see it', () => {
+  it('counts no risk in a far, covered hexagon in sight, only the walk to a shot, however many of ours see it', () => {
     const them = hexAt(0, -5), s = duel(hexAt(0, 5), them); put(s, 0, -4, 1);
     const other = fighter(s, s.field!.team[1]);
-    const value = () => worth(s, them, 1, [reach(battle(s).field, fighter(s, me(s)).at, HEXES.length)]), alone = value();
+    const far = new Map([[them, 2]]), value = () => worth(s, them, 1, far), alone = value();
     delete other.out; other.at = hexAt(1, 4);
     for (const at of [fighter(s, me(s)).at, other.at]) {
       expect(sees(battle(s).field, them, at)).toBe(true);
       expect(cover(battle(s).field, them, at)).toBe(1);
       expect(theirChance(s, them, at === other.at ? other.id : me(s)).chance).toBeLessThan(BAL.battle.think.shoot);
     }
-    expect(alone).toBe(0);
-    expect(value()).toBe(0);
+    expect(alone).toBe(-2 * BAL.battle.think.step);
+    expect(value()).toBe(alone);
+  });
+
+  it('fears a hexagon less the longer it has had no shot, down to the least', () => {
+    const T = BAL.battle.think, s = duel(hexAt(0, 3), hexAt(0, -1)), p = fighter(s, 'foe1');
+    const value = (idle: number) => worth(s, p.at, 0, new Map([[p.at, 0]]), new Map([[p.at, 0]]), { ...p, idle });
+    expect(value(1)).toBeCloseTo(value(0) * (1 - T.wear));
+    expect(value(3)).toBeCloseTo(value(0) * T.nerve);
+    expect(value(10)).toBeCloseTo(value(3));
+  });
+
+  it('counts the turns without a shot, and begins again after one', () => {
+    const us = hexAt(0, 5), s = duel(us, hexAt(0, -5));
+    for (let q = -5; q <= 2; q++) put(s, q, 1, 2);
+    end(s); expect(fighter(s, 'foe1').idle).toBe(1);
+    const near = duel(hexAt(0, 2), hexAt(0, 0)); fighter(near, 'foe1').idle = 4;
+    theirTurn(near);
+    expect(fighter(near, 'foe1').idle).toBeUndefined();
+  });
+
+  it('comes round the side of somebody in full cover far away, instead of waiting', () => {
+    const us = hexAt(0, 5), them = hexAt(0, -5), s = duel(us, them), p = () => fighter(s, 'foe1'); put(s, 0, 4, 2);
+    expect(theirChance(s, them, me(s)).chance).toBeLessThan(BAL.battle.think.want);
+    const fired: BattleEvent[] = [];
+    for (let turn = 0; turn < 3 && !fired.length; turn++) fired.push(...end(s).filter(e => e.e === 'shot'));
+    expect(fired).not.toEqual([]);
+    expect(cover(battle(s).field, us, p().at)).toBeLessThan(2);
   });
 
   it('never shoots at somebody it cannot see, and never through a tall one', () => {
@@ -202,6 +228,45 @@ describe('a battle in which ours only end their turn', () => {
       expect(events.at(-1)).toEqual({ e: 'over', how: c.over });
       expect(c.last, `seed ${seed}`).not.toBeNull(); expect(c.blade).toBe(0);
     }
+  });
+
+  it('has every warden of the battle of seed 5 shoot by turn 5', () => {
+    const s = led(5), fired = new Set<string>();
+    for (let turn = 1; turn <= 5 && !s.field!.clash!.over; turn++) for (const e of end(s)) if (e.e === 'shot') fired.add(e.who);
+    expect([...fired].sort()).toEqual(battle(s).who.filter(p => p.side === 'theirs').map(p => p.id).sort());
+  });
+
+  function press(seed: number): GameState {
+    const s = led(seed), c = s.field!.clash!, waited = new Map<string, number>();
+    while (!c.over) {
+      const to = battle(s).blade ? goer(battle(s)) : undefined;
+      const before = battle(s).who.filter(p => p.side === 'theirs' && !p.out).map(p => ({ p, at: p.at, goes: p === to?.who ? to.walk : toShot(s, p) }));
+      const events = end(s);
+      for (const { p, at, goes } of before) {
+        const did = events.some(e => (e.e === 'shot' || e.e === 'blade') && e.who === p.id);
+        const n = did || goes.get(p.at)! < goes.get(at)! ? 0 : (waited.get(p.id) ?? 0) + 1;
+        waited.set(p.id, n);
+        expect(n, `seed ${seed}, turn ${battle(s).turn}, ${p.id}`).toBeLessThanOrEqual(3);
+      }
+    }
+    return s;
+  }
+
+  it('has all of ours down before turn 12 in 60 of 100 battles, and no warden idle for more than three turns', () => {
+    let early = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const s = press(seed);
+      if (s.field!.clash!.over === 'lost' && battle(s).turn < BAL.battle.turns) early++;
+    }
+    expect(early).toBeGreaterThanOrEqual(60);
+  });
+
+  it('has no warden wait behind the others in the battle of seed 296', () => {
+    press(296);
+  });
+
+  it('has no warden stand still while ours close every way to a shot, in the battle of seed 858', () => {
+    press(858);
   });
 
   it('is driven after the last turn', () => {

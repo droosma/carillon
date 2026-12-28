@@ -84,6 +84,12 @@ describe('the field of a battle', () => {
 });
 
 describe('the way over a field', () => {
+  it('counts from the nearest of several hexagons', () => {
+    const { f } = FIELDS[0], a = WAY_OUT[0], z = OUR_START[0], one = reach(f, a, 91), two = reach(f, z, 91), both = reach(f, [a, z], 91);
+    for (const [i, n] of both) expect(n).toBe(Math.min(one.get(i)!, two.get(i)!));
+    expect(both.size).toBe(one.size);
+  });
+
   it('is as long as reach says, goes over neighbours and never over cover', () => {
     for (const { f } of FIELDS) {
       const from = WAY_OUT[0];
