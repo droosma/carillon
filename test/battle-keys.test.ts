@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
+import { BAL } from '../src/content/balance.ts';
 import { playBattle, type BattleAct } from '../src/core/battle/battle.ts';
-import { HEXES, hexAt, next, WAY_OUT } from '../src/core/battle/field.ts';
+import { HEXES, hexAt, next, steps, WAY_OUT } from '../src/core/battle/field.ts';
 import { sensible } from '../src/core/battle/player.ts';
 import { targets } from '../src/core/battle/shots.ts';
 import { newClash } from '../src/core/clash.ts';
@@ -92,6 +93,22 @@ describe('the keys of a battle', () => {
   it('chooses a person by number, and does nothing for a number nobody has', () => {
     const { us } = led(); key('3'); expect(ui.battle.chosen).toBe(us[2].id); key('2'); expect(ui.battle.chosen).toBe(us[1].id);
     expect(key('5')).toBe(true); expect(ui.battle.chosen).toBe(us[1].id);
+  });
+  it('keeps the pointer for Enter after a number nobody has', () => {
+    const { s, b, us } = led(), p = us[0], to = free(b, p.at);
+    for (const k of route(p.at, to)) key(k); key('5'); key('Enter'); expect(s.field!.clash!.battle!.who[0].at).toBe(to);
+  });
+  it('takes the focus away from a button, so that Enter and Space stay with the battle', () => {
+    led(); const blur = vi.fn(), held = Object.assign(new HTMLButtonElement(), { matches: () => false, blur });
+    Object.assign(document, { activeElement: held });
+    key('w'); Object.assign(document, { activeElement: null }); expect(blur).toHaveBeenCalledOnce();
+  });
+  it('names Enter wherever a second click confirms', () => {
+    const hint = () => text(screen().find(n => n.props.class === 'battle-hint'));
+    const { b, us, them } = led(['envoy', 'medic', 'engineer']); them[0].at = free(b, us[0].at);
+    key('r'); expect(hint()).toContain('press Enter');
+    key('2'); key('r'); expect(hint()).toContain('press Enter');
+    key('3'); key('r'); expect(hint()).toContain('press Enter');
   });
   it('moves the pointer with six keys and walks there with Enter', () => {
     const { s, b, us } = led(), p = us[0], to = free(b, p.at);
@@ -188,6 +205,38 @@ describe('taking back', () => {
     walk(b, us[0]); key('2'); key('c'); key('1'); key('x'); key('z');
     expect(now().who[0]).toMatchObject({ actions: 2 }); expect(now().who[0].watch).toBeUndefined();
     expect(now().who[1]).toMatchObject({ actions: 0, ducked: true }); expect(takeBackName()).toBe('');
+  });
+  it('takes back a walk after somebody else has left, who stays gone', () => {
+    const { b, us } = led(), was = us[0].at;
+    us[1].at = WAY_OUT[0]; walk(b, us[0]); key('2'); key('l'); expect(now().who[1].out).toBe('left');
+    expect(takeBackName()).toContain('walked'); key('z');
+    expect(now().who[0].at).toBe(was); expect(now().who[1].out).toBe('left');
+  });
+  it('takes back a walk after a charge of somebody else, which stays, with the cover it took', () => {
+    const { b, us } = led(['vanguard', 'engineer', 'medic']), was = us[0].at;
+    const to = HEXES.findIndex((_, i) => steps(us[1].at, i) <= BAL.battle.reach.charge && !b.who.some(q => steps(q.at, i) <= 1) && steps(was, i) > 1 && steps(free(b, was), i) > 1);
+    b.field.kind[to] = 1; walk(b, us[0]); const field = now().field;
+    key('2'); key('r'); for (const k of route(us[1].at, to)) key(k); key('Enter'); key('Enter'); expect(now().field.kind[to]).toBe(0);
+    expect(takeBackName()).toContain('walked'); key('z');
+    expect(now().who[0].at).toBe(was); expect(now().field).toBe(field); expect(field.kind[to]).toBe(0);
+    expect(game().field!.clash!.used).toEqual(['charge']);
+  });
+  it('takes back a walk after the pulse of somebody else, which stays', () => {
+    const { b, us } = led(['vanguard', 'signals', 'medic']), was = us[0].at;
+    walk(b, us[0]); key('2'); key('r'); expect(takeBackName()).toContain('walked'); key('z');
+    expect(now().who[0].at).toBe(was); expect(now().who[1].actions).toBe(1);
+    expect(game().field!.clash!.used).toEqual(['tone']);
+  });
+  it('is over after a charge that would have hit whoever walked, had they stayed', () => {
+    const { b, us } = led(['vanguard', 'engineer', 'medic']), was = us[0].at;
+    walk(b, us[0]); const walked = now().who[0].at;
+    const to = HEXES.findIndex((_, i) => steps(was, i) <= 1 && steps(walked, i) > 1 && steps(us[1].at, i) <= BAL.battle.reach.charge);
+    key('2'); key('r'); for (const k of route(us[1].at, to)) key(k); key('Enter'); key('Enter');
+    expect(game().field!.clash!.used).toContain('charge'); expect(takeBackName()).toBe('');
+  });
+  it('is over after the pulse of the one who walked', () => {
+    const { b, us } = led(['signals', 'engineer', 'medic']);
+    walk(b, us[0]); key('1'); key('r'); expect(game().field!.clash!.used).toContain('tone'); expect(takeBackName()).toBe('');
   });
   it('is over after a shot', () => {
     const { b, us } = led(); walk(b, us[0]); key('2'); key('f'); key('Enter');

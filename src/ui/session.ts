@@ -62,20 +62,33 @@ const listeners: ((c: Command, r: Done) => void)[] = [];
 let refused: () => void = () => {}; export const onRefuse = (f: () => void): void => { refused = f; };
 /** Told after every command that went through. */
 export const onAct = (f: (typeof listeners)[number]): void => { listeners.push(f); };
-/** What leaves the way back open in a battle. A walk and a load can be taken back; cover and watch stay when somebody else's walk is. */
-const KEPT: Partial<Record<BattleAct['a'], (name: string, load: string) => string>> = { move: n => `${n} walked`, lift: (n, load) => `${n} picked up ${load}`, drop: (n, load) => `${n} put ${load} down`, duck: () => '', watch: () => '' };
+/** What can leave the way back open in a battle, if it rolls no dice. Only a walk and a load have a name here and can be taken back. */
+const KEPT: Partial<Record<BattleAct['a'], (name: string, load: string) => string>> = { move: n => `${n} walked`, lift: (n, load) => `${n} picked up ${load}`, drop: (n, load) => `${n} put ${load} down`, duck: () => '', watch: () => '', leave: () => '', charge: () => '', pulse: () => '' };
 /** `name` is empty for what cannot be taken back by itself. */
-const battlePast: { act: Extract<BattleAct, { who: string }>; before: string; name: string }[] = [];
+const battlePast: { act: Extract<BattleAct, { who: string }>; before: string; name: string; events: string }[] = [];
 function deedName(s: GameState, a: BattleAct): string {
   const b = s.field?.clash?.battle, say = KEPT[a.a]; if (!b || !say || !('who' in a)) return '';
   const load = a.a === 'lift' ? a.whom : b.who.find(q => q.id === a.who)?.carries;
   return say(byId(s, a.who)?.short ?? '', (load && byId(s, load)?.short) || '');
 }
+const lastNamed = (): number => battlePast.findLastIndex(k => k.name);
+/** The battle as if the walk or load at `i` had never been. Null when that would change what somebody has done since. */
+function without(i: number): { state: GameState; later: typeof battlePast } | null {
+  const [gone, ...after] = battlePast.slice(i), s = JSON.parse(gone.before) as GameState, later: typeof battlePast = [];
+  for (const k of after) {
+    if (k.act.who === gone.act.who) { if (k.act.a === 'duck' || k.act.a === 'watch') continue; return null; }
+    const before = JSON.stringify(s), rng = s.rng, r: Done = run(s, { do: 'battle', act: k.act });
+    if (!r.ok || s.rng !== rng || JSON.stringify(r.events) !== k.events) return null;
+    later.push({ ...k, before });
+  }
+  return { state: s, later };
+}
+function closeWayBack(): void { const i = lastNamed(); if (i >= 0 && !without(i)) battlePast.splice(0, i + 1); }
 /** Carry out a command. A refusal is shown to the player in the rules' own words. */
 export function act(c: Command): Done {
   const s = game(), deed = c.do === 'battle' && c.act.a in KEPT ? c.act as Extract<BattleAct, { who: string }> : null, before = UNDOABLE.has(c.do) || deed ? JSON.stringify(s) : '', rng = s.rng, name = deed ? deedName(s, deed) : ''; let r: Done;
   try { r = run(s, c); } catch (e) { console.error(e); toast('Something went wrong, and nothing was changed. The last save is safe.', 'bad', 6000); if (before) state = JSON.parse(before) as GameState; redraw(); return { ok: false, why: String(e) }; }
-  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (UNDOABLE.has(c.do)) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; if (deed && s.rng === rng && s.field?.clash?.battle && !s.field.clash.over) battlePast.push({ act: deed, before, name }); else battlePast.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
+  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (UNDOABLE.has(c.do)) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; if (deed && s.rng === rng && s.field?.clash?.battle && !s.field.clash.over) { battlePast.push({ act: deed, before, name, events: JSON.stringify(r.events) }); closeWayBack(); } else battlePast.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
 }
 /** Anything without dice can be taken back for this long, in seconds of the clock. */
 const REGRET = 40;
@@ -90,14 +103,14 @@ export function undo(): boolean {
 let tookBack: () => void = () => {};
 /** Told when a move in a battle has been taken back: the picture is behind. */
 export const onTakeBack = (f: () => void): void => { tookBack = f; };
-export const takeBackName = (): string => battlePast.findLast(k => k.name)?.name ?? '';
-/** Take back the last walk or load of a battle, while no dice have been rolled since. Cover and watch that others took after it stay. */
+export const takeBackName = (): string => battlePast[lastNamed()]?.name ?? '';
+/** Take back the last walk or load of a battle, while no dice have been rolled since. What others did after it stays. */
 export function takeBack(): boolean {
-  const i = battlePast.findLastIndex(k => k.name), battle = state?.field?.clash?.battle; if (i < 0 || !battle) return false;
-  const [gone, ...later] = battlePast.splice(i), was = JSON.parse(gone.before) as GameState, clash = was.field!.clash!;
+  const i = lastNamed(), battle = state?.field?.clash?.battle, back = i < 0 ? null : without(i); if (!battle || !back) return false;
+  const gone = battlePast[i], clash = back.state.field!.clash!;
   // the battle and its field stay the same objects: the picture holds on to them
-  clash.battle = Object.assign(battle, clash.battle, { field: battle.field }); state = was;
-  for (const k of later) if (k.act.who !== gone.act.who) { const before = JSON.stringify(state); if (run(state, { do: 'battle', act: k.act }).ok) battlePast.push({ ...k, before }); }
+  clash.battle = Object.assign(battle, clash.battle, { field: Object.assign(battle.field, clash.battle!.field) }); state = back.state;
+  battlePast.splice(i, Infinity, ...back.later); closeWayBack();
   ui.battle = { chosen: gone.act.who, doing: '', at: '' };
   tookBack(); toast(`Took back: ${gone.name}`); keep(); redraw(); return true;
 }

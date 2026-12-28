@@ -153,7 +153,8 @@ export function battleKey(s: GameState, key: string, shift: boolean, press: (hot
   else if (aiming && k === 'f') nextTarget(s, 1);
   else if (/^([1-5cxrglfz]|Space)$/.test(k)) {
     const no = p && actionsOf(s, p).find(a => a.hot === k)?.no;
-    if (/^[1-5]$/.test(k)) pointed = -1;
+    const mate = /^[1-5]$/.test(k) ? ourOwn(battleOf(s))[Number(k) - 1] : undefined;
+    if (mate && !mate.out) pointed = -1;
     if (no) toast(no, 'bad'); else press(k);
   }
   else return false;
@@ -212,12 +213,12 @@ function hint(s: GameState, p: Fighter | undefined): string {
   const { doing, at } = ui.battle, b = battleOf(s), q = b.who.find(k => k.id === at);
   if (!p) return 'Nobody of ours can stand.';
   if (doing === 'shoot' && q) { const a = aim(s, p.id, q.id); if (!('why' in a)) return `${name(s, q)}: ${a.odds.chance}% to hit. Click again or press Enter to shoot.`; }
-  if (doing === 'talk') { const o = check(s, 'talk', p.id); return q && !('why' in o) ? `${name(s, q)}: ${o.chance}% to be heard. Click them again to speak.` : 'Click the warden to speak to.'; }
-  if (doing === 'patch') { const o = check(s, 'patch', p.id); return q && !('why' in o) ? `${name(s, q)}: ${o.chance}% to mend a wound. Click them again to operate.` : 'Click who to treat.'; }
+  if (doing === 'talk') { const o = check(s, 'talk', p.id); return q && !('why' in o) ? `${name(s, q)}: ${o.chance}% to be heard. Click them again or press Enter to speak.` : 'Click the warden to speak to, or point at them and press Enter.'; }
+  if (doing === 'patch') { const o = check(s, 'patch', p.id); return q && !('why' in o) ? `${name(s, q)}: ${o.chance}% to mend a wound. Click them again or press Enter to operate.` : 'Click who to treat, or point at them and press Enter.'; }
   if (doing === 'charge') {
-    if (!at || !HEXES[Number(at)]) return 'Click where the charge goes.';
+    if (!at || !HEXES[Number(at)]) return 'Click where the charge goes, or point there and press Enter.';
     const { hurt, gone } = blast(s, Number(at)), hit = b.who.filter(k => hurt.includes(k.id));
-    return `Hits ${hit.length ? list(hit.map(k => name(s, k))) : 'nobody'}. Clears ${gone.length} ${gone.length === 1 ? 'hexagon' : 'hexagons'} of cover. Click again to throw.`;
+    return `Hits ${hit.length ? list(hit.map(k => name(s, k))) : 'nobody'}. Clears ${gone.length} ${gone.length === 1 ? 'hexagon' : 'hexagons'} of cover. Click again or press Enter to throw.`;
   }
   if (doing === 'lift') return 'Click who to pick up.';
   if (!doing && at) return 'Touch it again to walk there.';

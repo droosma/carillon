@@ -22,7 +22,11 @@ export function listen(): void {
     sound.wake(); ui.hurried = false; if (e.ctrlKey || e.metaKey || e.altKey || typing()) return; if (ui.busy) { if (skip()) e.preventDefault(); return; }
     const k = e.key === ' ' ? 'Space' : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key; if ((k === 'Enter' || (k === 'Space' && !document.activeElement?.matches('[data-roam]'))) && document.activeElement instanceof HTMLButtonElement && document.activeElement.matches(':focus-visible')) return;
     const fight = playing() && ui.stage === 'game' ? game().field?.clash : undefined;
-    if (fight?.battle && !fight.over && battleKey(game(), k, e.shiftKey, press)) { e.preventDefault(); return; }
+    if (fight?.battle && !fight.over && battleKey(game(), k, e.shiftKey, press)) {
+      // a button that keeps the focus would take the next Enter or Space for itself
+      if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+      e.preventDefault(); return;
+    }
     if (press(k === 'Backspace' ? 'Escape' : k)) { e.preventDefault(); return; } if (!playing() || ui.stage !== 'game') return; const map = !game().field && !front(game());
     if (k === 'Escape' || k === 'Backspace') { hideTip(); if (map) { if (ui.panel || ui.world >= 0) back(); else openPanel('menu'); } e.preventDefault(); return; }
     if (map && (k === '.' || k === ',') && shown(game(), 'clock')) { shift(k === '.' ? 1 : -1); e.preventDefault(); return; }

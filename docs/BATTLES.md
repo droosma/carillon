@@ -183,8 +183,9 @@ Every button shows its key. In a battle the keys below do only this.
 | Z | take back |
 | Escape | stop aiming |
 
-**Taking back:** a walk, picking up and putting down, as long as no dice have been rolled since. Cover and watch that somebody else took afterwards stay; those of the one
-who is taken back go with their walk. A charge, a pulse, leaving, the end of the turn and every roll throw the way back away. It is not part of a save.
+**Taking back:** a walk, picking up and putting down, as long as no dice have been rolled since. What somebody else did afterwards without dice stays: cover, watch,
+leaving, a charge, a pulse. The way back closes when that would then turn out differently, for example a charge that would hit whoever walked. Cover and watch of the
+one who is taken back go with their walk; their own charge, pulse or leaving closes the way back. So do the end of the turn and every roll. It is not part of a save.
 
 ## How they think
 
