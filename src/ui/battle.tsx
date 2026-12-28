@@ -15,7 +15,7 @@ import type { Battle, Fighter, GameState } from '../core/types.ts';
 import { BARS } from '../view/battle-view.ts';
 import { AimLayer, name } from './battle-aim.tsx';
 import { mark, seen, type Seen } from './battle-stage.ts';
-import { OVER, Round } from './fight.tsx';
+import { leaveReport, OVER, Round } from './fight.tsx';
 import { Icon } from './icons.tsx';
 import { Bar, Button, cx, Dots, Face, Health, hideTip, Strain, tip } from './parts.tsx';
 import { Haul } from './scene.tsx';
@@ -194,7 +194,7 @@ function Actions({ s, p, locked, now }: { s: GameState; p: Fighter | undefined; 
 
 function End({ s }: { s: GameState }) {
   const c = s.field!.clash!;
-  return <section class="scene fight battle-over" role="dialog" aria-label="How it ended"><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={s.field!} /></header><h2>{OVER[c.over]}</h2><Round s={s} c={c} /><Button kind="gold" hot="Enter" onClick={() => { choose({ chosen: '' }); act({ do: 'field_next' }); }}>Go on</Button></section>;
+  return <section class="scene fight battle-over" role="dialog" aria-label="How it ended"><header><p class="where"><b>{standing(s).name}</b><span>a fight</span></p><Haul f={s.field!} /></header><h2>{OVER[c.over]}</h2><Round s={s} c={c} />{leaveReport(() => { choose({ chosen: '' }); act({ do: 'field_next' }); })}</section>;
 }
 
 export function chanceKey(s: GameState): string {

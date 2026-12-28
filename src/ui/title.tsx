@@ -25,9 +25,10 @@ import { surfaceMaterial } from '../view/surface.ts';
 import { Water } from '../view/water.ts';
 import { ago, pageName, PasteSave, rescue, SaveList, setAside, SettingsForm } from './menu.tsx';
 import { Button, cx, Face, Key, Mask, tip } from './parts.tsx';
-import { begin, game, knowsTheGame, leave, loadFrom, playing, saves, set, settings, toast, ui, type SaveInfo } from './session.ts';
+import { begin, game, knowsTheGame, leave, loadFrom, playing, saves, set, settings, toast, trial, ui, type SaveInfo } from './session.ts';
 import { forget, showHome, theatre } from './stage.ts';
 import { glow } from '../view/glow.ts';
+import { tryBattle } from './trial.ts';
 
 // ---- loading ---------------------------------------------------------------------------------------------------------
 export let part = 0; export const setPart = (n: number): void => { part = n; };
@@ -67,6 +68,7 @@ export function Title() {
     {!leaf ? <nav class="t-doors" aria-label="Start">
       {last && <Button kind="gold" hot="Enter" class="t-door first" label={`Continue, week ${last.week}`} onClick={() => resume(last.slot)}><b>Continue</b><small>Week {last.week}, {SEASONS[last.season as 1 | 2 | 3].title}. {ago(last.when)}.</small></Button>}
       <Button kind={last ? 'plain' : 'gold'} hot={last ? 'n' : 'Enter'} class="t-door" onClick={() => open('new')}><b>New game</b><small>{last ? 'Another Director, other stars.' : 'Three seasons. About three hours.'}</small>{import.meta.env.DEV && <i hidden>keeper</i>}</Button>
+      {trial && <Button class="t-door" hot="b" onClick={tryBattle}><b>Try a battle</b><small>A fight with wardens, at once. Nothing of it is saved.</small></Button>}
       <div class="t-lesser"><Button kind="quiet" icon="story" hot="l" onClick={() => open('load')}>Load</Button><Button kind="quiet" icon="sound" hot="s" onClick={() => open('settings')}>Settings</Button></div>
     </nav> : <section class="t-leaf" role="dialog" aria-label={NAMES[leaf]}><header><h2>{NAMES[leaf]}</h2><Button kind="quiet" icon="back" hot="Escape" label="Back to the title" onClick={() => open(null)}>Back</Button></header>
       {leaf === 'new' ? <NewGame /> : leaf === 'load' ? <><SaveList open={resume} /><PasteSave /></> : <SettingsForm />}</section>}

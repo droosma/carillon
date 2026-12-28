@@ -195,6 +195,10 @@ When more people lie there than those who stand can carry, nobody can go, becaus
 Only with the word `battle` in the address of the page (`?battle`) until the owner has tried it. With it: "Lead it yourself" or "Auto resolve" before a fight with wardens on a planet, and "Try a battle" on the first
 screen, which starts one at once.
 
+**Try a battle:** open the game with `?battle` in the address and choose "Try a battle" on the first screen (key `b`), then "Lead it yourself" or "Auto resolve". `trialGame` in
+`src/ui/trial.ts` makes the game with the rules: ten weeks in the base, then a team of four lands on a meadow planet (every third time on a lantern planet) against wardens. After
+the report there is "Another one" and "To the first screen". Nothing of it is saved.
+
 ## Left for later
 
 Height, hiding, other enemies, other goals, reinforcements through the gate, attacks on the base, a first battle that explains itself, sound of its own, kits that are used on the field, covering one direction only.
