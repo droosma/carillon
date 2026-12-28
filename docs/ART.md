@@ -36,20 +36,31 @@ Everybody on the field has a thin mark under their feet: ours a closed teal ring
 The rules say which of the 91 hexagons are open, low or tall (`src/core/battle/field.ts`). `src/view/arena.ts` turns a planet into that ground: it takes away what
 grows on the field and what hangs low over it, and puts one model in the middle of every low and tall hexagon. The gate and the call blade fill their own.
 
-| | what it means | height above the ground | width | meadow | lantern |
-|---|---|---|---|---|---|
-| low | half cover, up to the waist | 0.05 to 0.07 | 0.1 to 0.13 | `rock_1`, `rock_2`, `rock_3`, `meadow_crag_2` | `lantern_stone_1`, `lantern_stone_2` |
-| tall | full cover, nothing is seen through it | 0.15 to 0.24 | at most 0.14 | `meadow_snag_1`, `meadow_tier_2` | `lantern_spire_2`, `lantern_husk_2` |
+| | what it means | height above the ground | width |
+|---|---|---|---|
+| low | half cover, up to the waist | 0.05 to 0.07 | 0.1 to 0.13 |
+| tall | full cover, nothing is seen through it | 0.15 to 0.24 | at most 0.14 |
+
+| kind of planet | low | tall |
+|---|---|---|
+| meadow | `rock_1`, `rock_2`, `rock_3`, `meadow_crag_2` | `meadow_snag_1`, `meadow_tier_2` |
+| lantern | `lantern_stone_1`, `lantern_stone_2` | `lantern_spire_2`, `lantern_husk_2` |
+| rime, ice | `rime_slab_1`, `rime_slab_2` | `rime_slab_3`, `rime_pipes_1` |
+| salt | `salt_fin_1`, `salt_valve_2` | `salt_crystal_1`, `salt_crystal_3` |
+| drowned lands | `drowned_low_1`, `drowned_low_2`, sunk into the paving | `drowned_shard_1`, `drowned_shard_2` |
+| reef | `reef_fan_1`, `reef_fan_2` | `reef_rib_1`, `reef_rib_2`: the only bone that is tall enough and narrow enough |
+
+Nothing with a lamp of its own in the recipe of its planet, where another model will do: at night it draws the eye away from the people.
 
 One hexagon is `WIDE` (0.12) from side to side. A model may stick out at most 0.02 over its edge.
 
-**Another kind of planet.** Only meadow and lantern have their own cover; every other planet gets that of the meadow.
+**Another kind of planet.** A kind without a row above gets the cover of the meadow.
 
-1. In `src/view/arena.ts`, add the kind to `Kind` and give it `low` and `tall` in `COVER`. Each entry is the model, the size that brings it to the height above, and, if
-   needed, how far it is raised off the ground.
-2. In the same file, change the line that picks `kind` from the name of the tile: today it knows `lantern`, and takes everything else for meadow.
-3. Add the biome to `describe.each` in `test/arena.test.ts` and run `npx vitest run test/arena.test.ts`. It checks the sizes, that there is room on every open
-   hexagon, and that neighbours are at nearly the same height on the tiles of that biome.
+1. In `src/view/arena.ts`, add the biome to `Kind` and give it `low` and `tall` in `COVER`. Each entry is the model, the size that brings it to the height above, and, if
+   needed, how far it is raised off the ground (less than zero sinks it).
+2. Add the biome to `describe.each` in `test/arena.test.ts` and in `test/battle-view.test.ts` and run `npx vitest run test/arena.test.ts test/battle-view.test.ts`.
+   They check the sizes, that there is room on every open hexagon, that the cover hides no more of the field than on the meadow, and the steps of the ground
+   (`STEP`: ice, salt and the drowned lands have steps of their own under the field).
 
 Models that glow bring their lights with them, from the recipe of the biome.
 

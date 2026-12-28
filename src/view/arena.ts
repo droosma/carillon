@@ -27,16 +27,16 @@ const COVER: Record<Kind, { low: Cover[]; tall: Cover[] }> = {
     tall: [['rime_slab_3', 0.35, 0.012], ['rime_pipes_1', 0.25, 0.015]],
   },
   salt: {
-    low: [['salt_fin_1', 0.28], ['salt_valve_1', 0.45]],
-    tall: [['salt_tower_1', 0.26], ['salt_crystal_1', 0.65, 0.006]],
+    low: [['salt_fin_1', 0.28], ['salt_valve_2', 0.635, -0.013]],
+    tall: [['salt_crystal_3', 0.435, 0.015], ['salt_crystal_1', 0.65, 0.006]],
   },
   drowned: {
     low: [['drowned_low_1', 0.26, -0.025], ['drowned_low_2', 0.3, -0.045]],
     tall: [['drowned_shard_1', 0.3], ['drowned_shard_2', 0.35]],
   },
   reef: {
-    low: [['reef_fan_2', 0.28], ['reef_stump_1', 0.4]],
-    tall: [['reef_rib_1', 0.29], ['reef_rib_2', 0.45]],
+    low: [['reef_fan_2', 0.28], ['reef_fan_1', 0.25, -0.018]],
+    tall: [['reef_rib_1', 0.27], ['reef_rib_2', 0.45]],
   },
 };
 const covered = (b: BiomeId): b is Kind => Object.hasOwn(COVER, b);
