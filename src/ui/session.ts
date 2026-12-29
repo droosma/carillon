@@ -2,8 +2,8 @@
 // Screens read `game()` and `ui`, and change things with `act()` and `set()`.
 import { useEffect, useState } from 'preact/hooks';
 import { front, newGame, run, UNDOABLE, upgrade, VERSION, type Command } from '../core/game.ts';
-import { toMeet, type System } from '../core/adviser.ts';
-import { numberIds, type NumberId } from '../content/numbers.ts';
+import { stillHeard, toMeet, type System } from '../core/adviser.ts';
+import { type NumberId } from '../content/numbers.ts';
 import type { BattleAct, BattleEvent } from '../core/battle/battle.ts';
 import { underWay } from '../core/labour.ts';
 import { byId } from '../core/people.ts';
@@ -85,8 +85,7 @@ const REGRET = 40;
 export const undoName = (): string => past.at(-1)?.name ?? '';
 /** Take back the last thing. The time that has gone by since then stays gone: it is played again without it. */
 export function undo(): boolean {
-  const p = past.pop(); if (!p || !state) return false; const until = now(state), met = numberIds.filter(id => state!.flags[`met_${id}`]); state = JSON.parse(p.text) as GameState;
-  for (const id of met) run(state, { do: 'meet', number: id });
+  const p = past.pop(); if (!p || !state) return false; const until = now(state), after = state; state = JSON.parse(p.text) as GameState; stillHeard(after, state);
   while (now(state) < until) { const r = run(state, { do: 'pass', seconds: until - now(state) }); if (!r.ok || !r.passed) break; }
   toast(`Took back ${p.name}`); keep(); redraw(); return true;
 }
@@ -108,10 +107,10 @@ export function takeBack(): boolean {
 // ---- numbers of the top bar --------------------------------------------------------------------------------------
 /** Not in the middle of anything: a mission, a scene, an animation, the news of an absence. */
 const atLeisure = (s: GameState): boolean => ui.stage === 'game' && !ui.busy && !ui.back && !ui.elsewhere && !s.field && !front(s) && !s.ending;
-/** A number that nobody has explained yet, when there is room to do so. It does not come over the menu or the help. */
+/** A card that is due, when there is room for it. It does not come over the menu or the help. */
 export const newNumber = (): NumberId | '' => (state && atLeisure(state) && ui.panel !== 'menu' && ui.panel !== 'help' ? toMeet(state) ?? '' : '');
 /** The number that is being explained now, or nothing. */
-export const explaining = (): NumberId | '' => newNumber() || (state && atLeisure(state) ? ui.explain : '');
+export const explaining = (): NumberId | '' => (state && atLeisure(state) ? ui.explain : '') || newNumber();
 
 // ---- time ------------------------------------------------------------------------------------------------------------
 let news = 0, saved = 0;

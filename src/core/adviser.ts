@@ -3,7 +3,7 @@ import { addressCost, addressPoints, signals } from './address.ts';
 import { POWERS } from '../content/powers.ts';
 import { ROOMS } from '../content/rooms.ts';
 import { BAL } from '../content/balance.ts';
-import { numberIds, type NumberId } from '../content/numbers.ts';
+import { type NumberId } from '../content/numbers.ts';
 import { SCENES } from '../content/index.ts';
 import { RES_NAME } from './fx.ts';
 import { echoOf, launchReply, suggest, targets } from './field.ts';
@@ -15,7 +15,7 @@ import { ledger, opinion, powerIds } from './powers.ts';
 import { buildReply, fit, repairPrice, repairWait, roomCost, roomIds, stationCost, stationReply, topicIds, topicOpen } from './station.ts';
 import { endingsShown, episode, lastLit, routes } from './story.ts';
 import { holdOdds, incomeOf, nextWindow, raidOdds, windowsFor } from './week.ts';
-import { now, span } from './time.ts';
+import { now, span, WEEK } from './time.ts';
 import type { GameState, Place, Res, Target } from './types.ts';
 
 export type { Target };
@@ -31,9 +31,20 @@ export function shown(s: GameState, k: System): boolean {
 export function numberShown(s: GameState, id: NumberId): boolean {
   switch (id) { case 'echo': case 'mandate': return shown(s, id); case 'wall': return shown(s, 'raids'); case 'supply': return true; default: return s.week > 1 || s.res[id] !== BAL.start.res[id]; }
 }
-/** The next number in the bar that nobody has explained yet. A veteran knows them all. */
-export const toMeet = (s: GameState): NumberId | null => (s.flags.veteran ? null : numberIds.find(id => !s.flags[`met_${id}`] && numberShown(s, id)) ?? null);
-export const meet = (s: GameState, id: NumberId): void => { s.flags[`met_${id}`] = 1; };
+/** The numbers that Haverkamp brings up by herself, in this order. The stores only light up. */
+export const CARDS: NumberId[] = ['echo', 'mandate', 'wall'];
+/** In the bar, and nobody has said or asked what it is. A veteran knows them all. */
+export const unmet = (s: GameState, id: NumberId): boolean => !s.flags.veteran && !s.flags[`met_${id}`] && numberShown(s, id);
+/** The number whose card is due. There is one card between two missions, or one a week when nobody goes. */
+export function toMeet(s: GameState): NumberId | null {
+  const id = CARDS.find(k => !s.flags[`met_${k}`]), f = s.flags;
+  if (!id || !unmet(s, id)) return null;
+  return f.card_at !== undefined && s.stats.trips <= f.card_trips && now(s) - f.card_at < WEEK ? null : id;
+}
+/** `card`: it was the card that came by itself, so the next one waits. */
+export function meet(s: GameState, id: NumberId, card = false): void { s.flags[`met_${id}`] = 1; if (card) { s.flags.card_at = now(s); s.flags.card_trips = s.stats.trips; } }
+/** What was heard stays heard when something is taken back, and the next card still waits. */
+export function stillHeard(from: GameState, to: GameState): void { for (const [k, v] of Object.entries(from.flags)) if (k.startsWith('met_') || k.startsWith('card_')) to.flags[k] = v; }
 /** Every planet we could go to right now: the story first, then new systems, safest and nearest first. */
 export const reachable = (s: GameState): Place[] => s.worlds.filter(w => connects(s, s.worlds[0], w)).flatMap(w => targets(s, w)).sort((a, b) => (a.site ? -9 : 0) - (b.site ? -9 : 0) || (a.know === 3 ? 1 : 0) - (b.know === 3 ? 1 : 0) || a.tier - b.tier || a.ring - b.ring || a.i - b.i || a.planet - b.planet);
 

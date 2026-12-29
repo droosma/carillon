@@ -4,7 +4,6 @@ import { act, begin, change, comeBack, elapse, game, goOnHere, loadText, plannin
 import { still } from '../src/ui/beat.ts';
 import { back, choosePlanet, openWorld, putPlan, toggleSeat } from '../src/ui/map.tsx';
 import { signals } from '../src/core/address.ts';
-import { meet } from '../src/core/adviser.ts';
 import { survey } from '../src/core/map.ts';
 import { now } from '../src/core/time.ts';
 
@@ -44,7 +43,7 @@ describe('two absences in a row', () => { it('are told together', () => { game()
 describe('the clock while a system is open', () => {
   let near = 0, far = 0;
   beforeEach(() => {
-    const s = begin('standard', false, 11); meet(s, 'supply'); s.stats.trips = 1; ui.stage = 'game'; near = s.flags.first_world; far = s.worlds.find(w => w.kind === 'world' && w.i !== near && w.planets.length)!.i; survey(s, s.worlds[near], 0, 0); survey(s, s.worlds[far], 0, 0);
+    const s = begin('standard', false, 11); s.stats.trips = 1; ui.stage = 'game'; near = s.flags.first_world; far = s.worlds.find(w => w.kind === 'world' && w.i !== near && w.planets.length)!.i; survey(s, s.worlds[near], 0, 0); survey(s, s.worlds[far], 0, 0);
   });
   const goesOn = () => { expect(planning()).toBe(false); expect(still()).toBe(''); };
   const waits = () => { expect(planning()).toBe(true); expect(still()).toBe('planning'); };
