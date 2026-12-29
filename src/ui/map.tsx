@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import * as THREE from 'three';
 import { BAL } from '../content/balance.ts';
 import { BIOMES, FEATURES } from '../content/biomes.ts';
+import { EARS, NUMBERS, type NumberId } from '../content/numbers.ts';
 import { KITS, RELICS } from '../content/gear.ts';
 import { SCENES } from '../content/index.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
@@ -11,7 +12,7 @@ import { TOPICS } from '../content/topics.ts';
 import { sound } from '../audio/sound.ts';
 import { SEASONS } from '../content/voices.ts';
 import { WORKS } from '../content/works.ts';
-import { advise, gainText, HUSHABLE, NOTHING, running, shown, type Target } from '../core/adviser.ts';
+import { advise, gainText, HUSHABLE, NOTHING, numberShown, running, shown, type Target } from '../core/adviser.ts';
 import { bladeBack, bladeOut } from '../core/blade.ts';
 import { asks, bestPlanet, echoOf, hazardOf, launchReply, suggest, suggestKits, targets, teamChance, tripCost, tripTime } from '../core/field.ts';
 import { ideas, job, landIncome, TILES, working, type Idea } from '../core/ground.ts';
@@ -32,9 +33,10 @@ import { AddressBox, door as toSignal } from './address.tsx';
 import { Signs } from './signs.tsx';
 import { Clock, door as toPlace, GoOn, Left, Openings } from './clock.tsx';
 import { Icon } from './icons.tsx';
-import { away, Bar, Button, Count, Crest, cx, Danger, Dots, Face, Health, hideTip, Mask, RES_NAME, ResTag, roleName, SKILL_NAME, Strain, Sum, tip } from './parts.tsx';
+import { Ears, explain } from './numbers.tsx';
+import { away, Bar, Button, Count, Crest, cx, Danger, Dots, Face, Health, hideTip, Mask, ResTag, roleName, SKILL_NAME, Strain, Sum, tip } from './parts.tsx';
 import { globePicture } from './pictures.ts';
-import { act, game, set, toast, ui, undo, undoName, type Panel, type Plan } from './session.ts';
+import { act, explaining, game, set, toast, ui, undo, undoName, type Panel, type Plan } from './session.ts';
 import { lookAt, theatre } from './stage.ts';
 
 /** "a depot", "an embassy". */
@@ -69,25 +71,24 @@ export function toggleSeat(id: string): void {
 export function launch(): void { const p = ui.plan; if (!p) return; act({ do: 'launch', world: p.world, planet: p.planet, team: p.team, approach: p.approach, kits: p.kits }); }
 
 // ---- top -------------------------------------------------------------------------------------------------------------
-const FOR: Record<Res, string> = { supply: 'Food, fuel, ammunition and spare parts. Missions, rooms and outposts are paid in Supply.', insight: 'What we have found out. It goes into the current project, and into calculating gate addresses.', influence: 'What others would do for us. For recruits, envoys and treaties.', bellmetal: 'The metal gates are made of. For the largest rooms, and for the end of all this.' };
 function Store({ s, res }: { s: GameState; res: Res }) {
-  const n = incomeOf(s, res), topic = res === 'insight' && s.study.current ? s.study.current : null;
-  return <button type="button" class={cx('store', res)} {...tip(() => <Sum title={RES_NAME[res]} lines={incomeLines(s, res)} total={n} unit=" a week" note={topic ? `${FOR[res]} Now: ${TOPICS[topic].name}, ${Math.floor(s.study.points[topic] ?? 0)} of ${topicCost(topic)}, done in ${span(topicTime(s, topic))}.` : `${FOR[res]} It comes in bit by bit, all week.`} />)} onClick={() => (res === 'insight' && shown(s, 'research') ? openPanel('research') : undefined)}>
-    <Icon name={res} size={19} /><Count v={topic ? Math.floor(s.study.points[topic] ?? 0) : s.res[res]} />{topic && <small>/{topicCost(topic)}</small>}{n !== 0 && <i class={n < 0 ? 'bad' : ''}>{signed(n)}</i>}<span class="sr">{RES_NAME[res]}</span></button>;
+  const n = incomeOf(s, res), topic = res === 'insight' && s.study.current ? s.study.current : null, { name, text } = NUMBERS[res];
+  return <button type="button" class={cx('store', res, explaining() === res && 'lit')} {...tip(() => <Sum title={name} lines={incomeLines(s, res)} total={n} unit=" a week" note={topic ? `${text} Now: ${TOPICS[topic].name}, ${Math.floor(s.study.points[topic] ?? 0)} of ${topicCost(topic)}, done in ${span(topicTime(s, topic))}.` : `${text} It comes in bit by bit, all week.`} />)} onClick={() => explain(res)}>
+    <Icon name={res} size={19} /><span><span><Count v={topic ? Math.floor(s.study.points[topic] ?? 0) : s.res[res]} />{topic && <small>/{topicCost(topic)}</small>}</span>{n !== 0 && <i class={n < 0 ? 'bad' : ''}>{signed(n)} a week</i>}</span><span class="sr">{name}</span></button>;
 }
-function Gauge({ icon, name, v, drift, tone, marks, children }: { icon: string; name: string; v: number; drift: number; tone: string; marks?: number[]; children: () => preact.ComponentChildren }) {
-  return <div class={cx('gauge', tone)} tabIndex={0} {...tip(children)}><Icon name={icon} size={19} /><span><em>{name}</em><Count v={v} />{drift !== 0 && <i>{signed(drift)}</i>}</span><Bar v={v} tone={tone} marks={marks} label={name} /></div>;
+function Gauge({ id, v, drift, tone, marks, children }: { id: NumberId; v: number; drift: number; tone: string; marks?: number[]; children?: preact.ComponentChildren }) {
+  const { name, icon, text, more } = NUMBERS[id];
+  return <button type="button" class={cx('gauge', tone, explaining() === id && 'lit')} {...tip(() => <div class="sum"><b>{name}</b><small>{text}{more && ` ${more}`}</small>{children}</div>)} onClick={() => explain(id)}><Icon name={icon} size={19} /><span><em>{name}</em><Count v={v} /></span><Bar v={v} tone={tone} marks={marks} label={name} />{drift !== 0 && <i>{signed(drift)} a week</i>}</button>;
 }
-const EARS = [[BAL.raid.from, 'Reign patrols may find our gate'], [45, 'the Reign sends somebody to look at us'], [70, 'they come in force']] as const;
 export function Top({ s }: { s: GameState }) {
   const lasting = (Object.keys(s.lasting) as LastingId[]).filter(k => s.lasting[k] !== undefined && LASTING[k]), tab = (p: Panel, icon: string, name: string, hot: string, on: boolean, n = 0) => on && <Button kind="quiet" icon={icon} hot={hot} label={name} on={ui.panel === p} class={cx('tab', n > 0 && 'new')} onClick={() => openPanel(p)}>{name}</Button>;
   return <header class="top">
     <Clock s={s} />
     {!ui.panel && !ui.land && <Openings s={s} />}
-    <div class="stores">{(['supply', 'insight', 'influence', 'bellmetal'] as Res[]).filter(r => r === 'supply' || s.week > 1 || s.res[r] !== BAL.start.res[r]).map(r => <Store key={r} s={s} res={r} />)}</div>
-    {shown(s, 'mandate') && <Gauge icon="mandate" name="Mandate" v={s.mandate} drift={mandateDrift(s)} tone={s.mandate <= 25 ? 'red' : 'green'}>{() => <div class="sum"><b>Mandate</b><small>The patience of the eleven governments that know we exist, and pay. At nothing they seal the shaft. Every {BAL.income.perMandate} points bring 1 Supply a week. It falls by {-mandateDrift(s)} a week, a little at a time, and rises when we reach new systems, answer the big questions and hold the base.</small></div>}</Gauge>}
-    {shown(s, 'echo') && <Gauge icon="echo" name="Echo" v={s.echo} drift={echoDrift(s)} tone={s.echo >= 45 ? 'red' : s.echo >= BAL.raid.from ? 'amber' : 'bronze'} marks={EARS.map(e => e[0])}>{() => <div class="sum"><b>Echo</b><small>How far our gate can be traced. Every activation sends a pulse through the network, and part of it dies away all the time: {-echoDrift(s)} a week, as loud as we are now.</small>{EARS.map(([n, t]) => <p key={n} class={s.echo >= n ? 'bad' : ''}><span>From {n} {t}</span></p>)}</div>}</Gauge>}
-    {shown(s, 'raids') && <Gauge icon="wall" name="Integrity" v={s.wall} drift={0} tone={s.wall <= 35 ? 'red' : 'stone'}>{() => <div class="sum"><b>Integrity</b><small>What is left of the base: shields, blast doors, rock. Attacks break it, and so does the purge system. At nothing the base falls. Repairs are ordered from the base screen.</small></div>}</Gauge>}
+    <div class="stores">{(['supply', 'insight', 'influence', 'bellmetal'] as Res[]).filter(r => numberShown(s, r)).map(r => <Store key={r} s={s} res={r} />)}</div>
+    {numberShown(s, 'mandate') && <Gauge id="mandate" v={s.mandate} drift={mandateDrift(s)} tone={s.mandate <= 25 ? 'red' : 'green'} />}
+    {numberShown(s, 'echo') && <Gauge id="echo" v={s.echo} drift={echoDrift(s)} tone={s.echo >= 45 ? 'red' : s.echo >= BAL.raid.from ? 'amber' : 'bronze'} marks={EARS.map(e => e[0])}><Ears echo={s.echo} /></Gauge>}
+    {numberShown(s, 'wall') && <Gauge id="wall" v={s.wall} drift={0} tone={s.wall <= 35 ? 'red' : 'stone'} />}
     {lasting.length > 0 && <div class="lasting">{lasting.map(k => <span key={k} class={LASTING[k].good ? 'good' : 'bad'} tabIndex={0} {...tip(() => <div class="sum"><b>{LASTING[k].name}</b><small>{LASTING[k].text}{k === 'promise' && `: ${s.flags.promise_echo}, weighed every Monday`}{s.lasting[k]! > 0 ? `. ${span(s.lasting[k]! - now(s))} more.` : '.'}</small></div>)}>{LASTING[k].name}{s.lasting[k]! > 0 && <i>{clock(s.lasting[k]! - now(s))}</i>}</span>)}</div>}
     <nav>{tab('station', 'station', 'Base', 's', shown(s, 'station'))}{tab('crew', 'crew', 'Crew', 'c', shown(s, 'crew'), s.crew.filter(c => c.choose.length).length)}{tab('research', 'research', 'Research', 'r', shown(s, 'research') || s.week > 1, (s.study.current || !shown(s, 'research')) && (s.computer.list.length || !signals(s).length || !running(s)) ? 0 : 1)}{tab('envoys', 'envoys', 'Envoys', 'v', shown(s, 'envoys'))}{tab('questions', 'questions', 'Questions', 't', shown(s, 'threads'))}<Button kind="quiet" icon="help" hot="h" label="Names and keys" class="tab short" on={ui.panel === 'help'} onClick={() => openPanel('help')} /><Button kind="quiet" icon="menu" label="Menu" class="tab short" on={ui.panel === 'menu'} onClick={() => openPanel('menu')} /></nav>
   </header>;

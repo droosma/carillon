@@ -1,8 +1,9 @@
 // The game in progress, and everything around it that is not a rule: undo, saves, settings, what is open on screen.
 // Screens read `game()` and `ui`, and change things with `act()` and `set()`.
 import { useEffect, useState } from 'preact/hooks';
-import { newGame, run, UNDOABLE, upgrade, VERSION, type Command } from '../core/game.ts';
-import type { System } from '../core/adviser.ts';
+import { front, newGame, run, UNDOABLE, upgrade, VERSION, type Command } from '../core/game.ts';
+import { toMeet, type System } from '../core/adviser.ts';
+import { numberIds, type NumberId } from '../content/numbers.ts';
 import type { BattleAct, BattleEvent } from '../core/battle/battle.ts';
 import { underWay } from '../core/labour.ts';
 import { byId } from '../core/people.ts';
@@ -27,6 +28,7 @@ export interface Ui {
   toasts: Toast[]; /** Rule number of advice that was waved away, and in which week. */ quiet: Record<number, number>;
   /** Seen for the first time this session, to make new things light up. */ fresh: Partial<Record<System, boolean>>;
   hover: number; error: string;
+  /** The number of the top bar whose explanation was asked for. */ explain: NumberId | '';
   battle: { chosen: string; doing: '' | 'shoot' | 'charge' | 'talk' | 'patch' | 'lift'; at: string; why?: boolean };
   hurried: boolean;
   /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number; /** What is looked at for that hexagon, and whether all of it is listed. */ pick?: WorkId; all?: boolean } | null;
@@ -40,7 +42,7 @@ export interface Ui {
   /** The same game has gone on in another tab. This one stands still until somebody decides. */ elsewhere: boolean;
 }
 export interface FeedItem extends News { id: number }
-export const ui: Ui = { stage: 'loading', panel: null, world: -1, plan: null, slot: null, person: '', power: '', topic: '', guard: [], leads: {}, busy: false, toasts: [], quiet: {}, fresh: {}, hover: -1, error: '', battle: { chosen: '', doing: '', at: '' }, hurried: false, found: [], from: 0, land: null, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false };
+export const ui: Ui = { stage: 'loading', panel: null, world: -1, plan: null, slot: null, person: '', power: '', topic: '', guard: [], leads: {}, busy: false, toasts: [], quiet: {}, fresh: {}, hover: -1, error: '', explain: '', battle: { chosen: '', doing: '', at: '' }, hurried: false, found: [], from: 0, land: null, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false };
 
 const subs = new Set<() => void>(); let turn = 0, asked = false;
 /** Draw everything again, once, soon. */
@@ -76,14 +78,15 @@ function deedName(s: GameState, a: BattleAct): string {
 export function act(c: Command): Done {
   const s = game(), deed = c.do === 'battle' && c.act.a in KEPT ? c.act as Extract<BattleAct, { who: string }> : null, before = UNDOABLE.has(c.do) || deed ? JSON.stringify(s) : '', rng = s.rng, name = deed ? deedName(s, deed) : ''; let r: Done;
   try { for (const f of askers) f(c); r = run(s, c); } catch (e) { console.error(e); toast('Something went wrong, and nothing was changed. The last save is safe.', 'bad', 6000); if (before) state = JSON.parse(before) as GameState; redraw(); return { ok: false, why: String(e) }; }
-  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (UNDOABLE.has(c.do)) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; if (deed && s.rng === rng && s.field?.clash?.battle && !s.field.clash.over) battlePast.push({ before, name, who: deed.who }); else battlePast.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
+  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (c.do === 'meet') { for (const f of listeners) f(c, r); keep(); redraw(); return r; } if (UNDOABLE.has(c.do)) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; if (deed && s.rng === rng && s.field?.clash?.battle && !s.field.clash.over) battlePast.push({ before, name, who: deed.who }); else battlePast.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
 }
 /** Anything without dice can be taken back for this long, in seconds of the clock. */
 const REGRET = 40;
 export const undoName = (): string => past.at(-1)?.name ?? '';
 /** Take back the last thing. The time that has gone by since then stays gone: it is played again without it. */
 export function undo(): boolean {
-  const p = past.pop(); if (!p || !state) return false; const until = now(state); state = JSON.parse(p.text) as GameState;
+  const p = past.pop(); if (!p || !state) return false; const until = now(state), met = numberIds.filter(id => state!.flags[`met_${id}`]); state = JSON.parse(p.text) as GameState;
+  for (const id of met) run(state, { do: 'meet', number: id });
   while (now(state) < until) { const r = run(state, { do: 'pass', seconds: until - now(state) }); if (!r.ok || !r.passed) break; }
   toast(`Took back ${p.name}`); keep(); redraw(); return true;
 }
@@ -101,6 +104,15 @@ export function takeBack(): boolean {
   ui.battle = { chosen: last.who, doing: '', at: '' };
   tookBack(); toast(`Took back: ${last.name}`); keep(); redraw(); return true;
 }
+
+// ---- numbers of the top bar --------------------------------------------------------------------------------------
+/** A number that nobody has explained yet, unless the player is in the middle of something: a mission, a scene, the news of an absence, the menu. */
+export function newNumber(): NumberId | '' {
+  const s = state; if (!s || ui.stage !== 'game' || ui.busy || ui.back || ui.elsewhere || ui.panel === 'menu' || ui.panel === 'help' || s.field || front(s) || s.ending) return '';
+  return toMeet(s) ?? '';
+}
+/** The number that is being explained now, or nothing. */
+export const explaining = (): NumberId | '' => (state && ui.stage === 'game' ? newNumber() || ui.explain : '');
 
 // ---- time ------------------------------------------------------------------------------------------------------------
 let news = 0, saved = 0;
@@ -121,7 +133,7 @@ export function comeBack(seconds: number): void {
   else if (seconds >= 60 && !state.field && !state.queue.length) ui.back = { seconds, lines: r.lines, worked }; else tellNews(r.lines); redraw();
 }
 export function begin(difficulty: Difficulty, veteran: boolean, seed = (Math.random() * 2 ** 31) | 0): GameState { state = newGame(seed, difficulty, veteran, settings.drawn); past.length = battlePast.length = 0; clean(); mine = Date.now(); redraw(); return state; }
-function clean(): void { tried = false; Object.assign(ui, { panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, fresh: {}, slot: null, person: '', power: '', topic: '', battle: { chosen: '', doing: '', at: '' }, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); }
+function clean(): void { tried = false; Object.assign(ui, { explain: '', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, fresh: {}, slot: null, person: '', power: '', topic: '', battle: { chosen: '', doing: '', at: '' }, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); }
 let tried = false;
 /** Is this a game that is only being tried? Nothing of it is ever saved. */
 export const trying = (): boolean => tried;
@@ -159,7 +171,7 @@ export const saveText = (): string => wrap();
 /** What the page keeps for itself when a new version of it arrives. */
 export const snapshot = (): { save?: string; speed?: Ui['speed'] } => (playing() && !trying() ? { save: saveText(), speed: ui.speed } : {});
 /** Take in a save from anywhere. Says what is wrong with it, if anything. */
-export function loadText(text: string, resume = false): string { const v = parse<Save>(text); if (!v?.state?.worlds || !v.state.crew) return 'That is not a save of this game.'; if (!upgrade(v.state)) return 'That save is from another version of the game.'; state = v.state; tried = false; past.length = battlePast.length = 0; Object.assign(ui, { stage: 'game', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, busy: false, battle: { chosen: '', doing: '', at: '' }, speed: 0, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); if (resume) comeBack((Date.now() - (v.when || Date.now())) / 1000); redraw(); return ''; }
+export function loadText(text: string, resume = false): string { const v = parse<Save>(text); if (!v?.state?.worlds || !v.state.crew) return 'That is not a save of this game.'; if (!upgrade(v.state)) return 'That save is from another version of the game.'; state = v.state; tried = false; past.length = battlePast.length = 0; Object.assign(ui, { stage: 'game', explain: '', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, busy: false, battle: { chosen: '', doing: '', at: '' }, speed: 0, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); if (resume) comeBack((Date.now() - (v.when || Date.now())) / 1000); redraw(); return ''; }
 export function loadFrom(slot: SlotName): string { const t = box.get(`save:${slot}`); return t ? loadText(t, slot === 'auto') : 'There is nothing in that slot.'; }
 export const importSave = (slot: SlotName, text: string): void => { const have = parse<Save>(box.get(`save:${slot}`)), v = parse<Save>(text); if (v?.state && v.when > (have?.when ?? 0)) box.put(`save:${slot}`, text); redraw(); };
 export function saves(): SaveInfo[] { return (['auto', 'one', 'two', 'three'] as SlotName[]).flatMap(slot => { const v = parse<Save>(box.get(`save:${slot}`)); if (!v?.state?.worlds || v.version < 4 || (slot === 'auto' && v.state.ending)) return []; const s = v.state; return [{ slot, week: s.week, season: s.season, when: v.when, crew: s.crew.filter(c => c.state !== 'dead').length, worlds: s.worlds.filter(w => w.know === 3).length, difficulty: s.difficulty }]; }); }

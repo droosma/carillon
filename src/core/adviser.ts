@@ -3,6 +3,7 @@ import { addressCost, addressPoints, signals } from './address.ts';
 import { POWERS } from '../content/powers.ts';
 import { ROOMS } from '../content/rooms.ts';
 import { BAL } from '../content/balance.ts';
+import { numberIds, type NumberId } from '../content/numbers.ts';
 import { SCENES } from '../content/index.ts';
 import { RES_NAME } from './fx.ts';
 import { echoOf, launchReply, suggest, targets } from './field.ts';
@@ -26,6 +27,13 @@ export function shown(s: GameState, k: System): boolean {
   if (s.flags.veteran) return true; const f = s.flags;
   switch (k) { case 'clock': return s.stats.trips >= 1 || s.week > 1; case 'mandate': return s.done.includes('low_water') || s.week > 1; case 'echo': case 'crew': return s.week > 1; case 'approach': return s.stats.trips >= 1 && s.week > 1; case 'station': return s.stats.trips >= 2 || s.week > 2; case 'envoys': return powerIds.some(p => s.powers[p].met); case 'bold': return !!f.fought || s.week >= 4; case 'research': return s.stats.trips >= 1 || s.week > 1; case 'threads': case 'raids': return s.done.includes('notice') || s.week >= 6; case 'kits': return s.kits.length > 0 && s.stats.trips >= 2; case 'full_lists': return s.study.done.length > 0 || s.week >= 6; }
 }
+/** Is this number in the top bar? */
+export function numberShown(s: GameState, id: NumberId): boolean {
+  switch (id) { case 'echo': case 'mandate': return shown(s, id); case 'wall': return shown(s, 'raids'); case 'supply': return true; default: return s.week > 1 || s.res[id] !== BAL.start.res[id]; }
+}
+/** The next number in the bar that nobody has explained yet. A veteran knows them all. */
+export const toMeet = (s: GameState): NumberId | null => (s.flags.veteran ? null : numberIds.find(id => !s.flags[`met_${id}`] && numberShown(s, id)) ?? null);
+export const meet = (s: GameState, id: NumberId): void => { s.flags[`met_${id}`] = 1; };
 /** Every planet we could go to right now: the story first, then new systems, safest and nearest first. */
 export const reachable = (s: GameState): Place[] => s.worlds.filter(w => connects(s, s.worlds[0], w)).flatMap(w => targets(s, w)).sort((a, b) => (a.site ? -9 : 0) - (b.site ? -9 : 0) || (a.know === 3 ? 1 : 0) - (b.know === 3 ? 1 : 0) || a.tier - b.tier || a.ring - b.ring || a.i - b.i || a.planet - b.planet);
 

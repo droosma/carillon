@@ -67,6 +67,10 @@ The rest, with the words the screens use for it, is in `docs/CLOCK.md`.
   there may be an attack, on any night.
 - **Integrity** (0 to 100, `wall`) is what is left of the base. Attacks break it. At nothing the base falls: an ending.
 
+The first time one of these numbers is in the top bar, Haverkamp says what it is and what to do about it, one number at a time, and the clock waits.
+A click or a touch on the number says it again. The words are in `src/content/numbers.ts`, for the card, the hint and the help. A veteran hears none of
+it, and a game saved before this was built is not told what has been in its bar already.
+
 ## Trips and checks
 
 A trip costs Supply for the distance and for each person. **Quiet**, **Standard** and **Bold** go one, two or three encounters deep

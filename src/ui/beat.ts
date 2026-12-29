@@ -6,7 +6,7 @@ import { sixOf } from '../core/symbols.ts';
 import { clockReply } from '../core/week.ts';
 import type { News } from '../core/types.ts';
 import { sound } from '../audio/sound.ts';
-import { comeBack, elapse, game, onAct, planning, playing, redraw, saveTo, set, tellNews, toast, ui } from './session.ts';
+import { comeBack, elapse, explaining, game, onAct, planning, playing, redraw, saveTo, set, tellNews, toast, ui } from './session.ts';
 import { nextStop } from '../core/labour.ts';
 import { door } from './clock.tsx';
 import { settle, theatre } from './stage.ts';
@@ -21,7 +21,7 @@ const NOBODY = 240_000;
 /** Why the clock is not running, or nothing if it is. */
 export type Still = '' | 'paused' | 'reading' | 'menu' | 'planning' | 'busy' | 'early';
 export function still(): Still {
-  if (!playing() || ui.stage !== 'game') return 'busy'; const s = game(); if (ui.busy || !clockReply(s).ok) return 'busy'; if (!shown(s, 'clock')) return 'early'; if (ui.back || ui.elsewhere) return 'reading';
+  if (!playing() || ui.stage !== 'game') return 'busy'; const s = game(); if (ui.busy || !clockReply(s).ok) return 'busy'; if (!shown(s, 'clock')) return 'early'; if (ui.back || ui.elsewhere || explaining()) return 'reading';
   if (s.owed > 0) return ''; if (ui.panel === 'menu' || ui.panel === 'help') return 'menu'; if (planning()) return 'planning'; return ui.speed ? '' : 'paused';
 }
 export function setSpeed(n: 0 | 1 | 2 | 3): void { if (ui.speed === n) return; sound.click(); set({ speed: n, idle: false }); }
@@ -55,7 +55,7 @@ function beat(): void {
   // skipping ahead ends at the thing that was promised, not a little after it
   const goal = ui.speed === 3 && !gone && !catching ? Math.ceil(nextStop(s)?.seconds ?? Infinity) : Infinity, there = n >= goal; if (there) n = goal;
   const r = elapse(catching ? Math.min(n, s.owed) : n, gone); part = r.passed < n ? 0 : part - n; if (gone) unseen.push(...r.lines); announce(r.lines, catching); if (there) calm(); if (ui.speed > 1 && !gone) theatre?.map.hurry(r.passed * 0.17);
-  if (s.queue.length) { calm(); settle(); } if (r.lines.length || s.queue.length || t - drawn > 240) { drawn = t; redraw(); }
+  if (s.queue.length) { calm(); settle(); } if (r.lines.length || s.queue.length || explaining() || t - drawn > 240) { drawn = t; redraw(); }
 }
 /** Called once, at the start. */
 export function startClock(): void {
