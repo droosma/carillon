@@ -198,3 +198,27 @@ describe('the noise', () => {
     expect(clash.used.filter(k => k === 'tone')).toHaveLength(1);
   });
 });
+
+describe('a second trade, loud', () => {
+  const second = (trade: RoleId) => { const s = field({ guard: [0, 2] }); crew(s, guard(s)).trade = trade; return s; };
+
+  it.each([
+    ['charge', 'wright', 'Only an engineer can set a charge.', (s: GameState): BattleAct => ({ a: 'charge', who: guard(s), to: hexAt(0, 0) })],
+    ['pulse', 'listener', 'Only signals can send a pulse.', (s: GameState): BattleAct => ({ a: 'pulse', who: guard(s) })],
+  ] as const)('%s: once a mission, for Strain', (_, trade, refused, made) => {
+    const s = second(trade); act(s, made(s));
+    expect(crew(s, guard(s)).strain).toBe(BAL.training.price);
+    expect(s.field!.traded).toEqual([guard(s)]);
+    expect(fighter(s, guard(s)).actions).toBe(1);
+    expect(tryAct(s, made(s))).toEqual({ ok: false, why: refused });
+    s.field!.clash!.used = [];
+    expect(tryAct(s, made(s))).toEqual({ ok: false, why: refused });
+    expect(crew(s, guard(s)).strain).toBe(BAL.training.price);
+  });
+
+  it('costs nothing for somebody whose own trade it is', () => {
+    const s = field(); act(s, charge(s, 0, 0)); act(s, pulse(s));
+    expect([crew(s, engineer(s)).strain, crew(s, signals(s)).strain]).toEqual([0, 0]);
+    expect(s.field!.traded).toBeUndefined();
+  });
+});

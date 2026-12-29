@@ -5,7 +5,7 @@ import type { RoleId } from '../ids.ts';
 import { rollBand, type Odds } from '../checks.ts';
 import { tacticOdds } from '../clash.ts';
 import { stageOf } from '../field.ts';
-import { byId, gainXp, heal, strain } from '../people.ts';
+import { byId, gainXp, heal, payTrade, practises, strain } from '../people.ts';
 import type { Band, Battle, Fighter, GameState, Reply } from '../types.ts';
 import type { BattleEvent, Played } from './battle.ts';
 import { steps } from './field.ts';
@@ -38,7 +38,7 @@ const treats = (s: GameState, p: Fighter, q: Fighter): string => {
 export function check(s: GameState, act: Word, who: string): Odds | { why: string } {
   const c = s.field?.clash, b = c?.battle; if (!c || !b || c.over) return { why: 'There is no battle.' };
   const p = ready(b, who); if (typeof p === 'string') return { why: p };
-  const role: RoleId = TACTICS[TACTIC[act]].role!; if (byId(s, p.id)!.role !== role) return { why: NOT_THEIRS[act] };
+  const role: RoleId = TACTICS[TACTIC[act]].role!; if (!practises(s, byId(s, p.id)!, role)) return { why: NOT_THEIRS[act] };
   if (act === 'talk' && !b.who.some(t => t.side === 'theirs' && !t.out && !hears(b, p, t))) return { why: 'Nobody who could listen is near enough and in sight.' };
   if (act === 'patch') {
     if (c.used.includes('patch')) return { why: 'Once per battle.' };
@@ -50,8 +50,9 @@ export function check(s: GameState, act: Word, who: string): Odds | { why: strin
 }
 
 /** One action of one of ours, and the die. */
-function attempt(s: GameState, p: Fighter, o: Odds): Band {
+function attempt(s: GameState, p: Fighter, o: Odds, act: Word): Band {
   p.actions--;
+  payTrade(s, o.lead, TACTICS[TACTIC[act]].role!);
   const { band } = rollBand(s, o);
   if (!p.learned) { p.learned = true; gainXp(s, o.lead, BAL.xp.lead); }
   return band;
@@ -63,7 +64,7 @@ export function talk(s: GameState, who: string, at: string): Played {
   const t = b.who.find(q => q.id === at && q.side === 'theirs' && !q.out); if (!t) return no('There is nobody to talk to.');
   const why = hears(b, p, t); if (why) return no(why);
 
-  const band = attempt(s, p, o);
+  const band = attempt(s, p, o, 'talk');
   (t.heard ??= []).push(p.id);
   strain(o.lead, NERVES[band]);
   const events: BattleEvent[] = [{ e: 'talk', who, at, band }, ...shake(c, b, TALK[band], 'talked')];
@@ -76,7 +77,7 @@ export function patch(s: GameState, who: string, whom: string): Played {
   const q = standing(b).find(k => k.id === whom); if (!q) return no('There is nobody on their feet to treat.');
   const why = treats(s, p, q); if (why) return no(why);
 
-  const band = attempt(s, p, o);
+  const band = attempt(s, p, o, 'patch');
   c.used.push('patch');
   heal(byId(s, q.id)!, HEALS[band]);
   return { ok: true, events: [{ e: 'patch', who, whom, band }] };

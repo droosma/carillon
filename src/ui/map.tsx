@@ -124,7 +124,7 @@ export function Seals({ s }: { s: GameState }) {
 
 // ---- bottom: who is free, and what now -------------------------------------------------------------------------------------
 export function Strip({ s }: { s: GameState }) {
-  const list = s.crew.filter(c => c.state !== 'dead'), order = { ready: 0, resting: 1, hurt: 2, away: 3, held: 4, missing: 5, dead: 6 }, a = advise(s, ui.quiet), undoable = undoName();
+  const list = s.crew.filter(c => c.state !== 'dead'), order = { ready: 0, resting: 1, hurt: 2, training: 2, away: 3, held: 4, missing: 5, dead: 6 }, a = advise(s, ui.quiet), undoable = undoName();
   return <footer class="strip">
     <div class="advice"><Mask id="griet" size={38} /><button type="button" class="say" onClick={() => go(a.target)}>{a.text}</button>{HUSHABLE.has(a.rule) && <button type="button" class="hush" aria-label="Not now" onClick={() => set({ quiet: { ...ui.quiet, [a.rule]: s.week - 1 } })}><Icon name="close" size={13} /></button>}</div>
     {shown(s, 'crew') || ui.plan ? <div class="crew" role="group" aria-label="Crew">{[...list].sort((x, y) => order[x.state] - order[y.state]).map(c => <Mate key={c.id} c={c} />)}</div> : <span />}

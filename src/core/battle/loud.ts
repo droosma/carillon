@@ -1,7 +1,7 @@
 // What the engineer and signals add: a charge and a resonance pulse. No dice, and both are loud. docs/BATTLES.md, "What the roles add".
 import { BAL } from '../../content/balance.ts';
 import { TACTICS } from '../../content/foes.ts';
-import { byId } from '../people.ts';
+import { byId, payTrade, practises } from '../people.ts';
 import type { Battle, Change, Clash, Fighter, GameState, Reply } from '../types.ts';
 import type { BattleEvent, Played } from './battle.ts';
 import { GATE, HEXES, next, steps } from './field.ts';
@@ -17,7 +17,7 @@ const no = (why: string): Reply => ({ ok: false, why });
 /** Who does it, or why they cannot. */
 function able(s: GameState, c: Clash, who: string, what: Loud): Fighter | string {
   const p = ready(c.battle!, who); if (typeof p === 'string') return p;
-  if (byId(s, p.id)!.role !== TACTICS[what].role) return NOT_THEIRS[what];
+  if (!practises(s, byId(s, p.id)!, TACTICS[what].role!)) return NOT_THEIRS[what];
   return c.used.includes(what) ? 'Once per battle.' : p;
 }
 
@@ -25,7 +25,7 @@ function able(s: GameState, c: Clash, who: string, what: Loud): Fighter | string
 export const noise = (c: Clash): Change[] => LOUD.filter(k => c.used.includes(k)).map(() => ({ text: `Echo +${BAL.clash.noise}`, tone: 'bad', kind: 'echo' }));
 
 function spend(s: GameState, c: Clash, p: Fighter, what: Loud): void {
-  p.actions--; c.used.push(what);
+  p.actions--; c.used.push(what); payTrade(s, byId(s, p.id)!, TACTICS[what].role!);
   s.echo = Math.min(100, s.echo + BAL.clash.noise);
 }
 

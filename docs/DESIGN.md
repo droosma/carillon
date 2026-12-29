@@ -79,6 +79,28 @@ since the last success makes the next check easier. People who go down are carri
 
 Fights last four rounds, six at our own gate: one tactic a round, each person's job opening another one.
 
+## Training
+
+Somebody at home can be put to training in the Training hall: one person at a time, two when it stands next to the Crew quarters. Until they are done they
+cannot go on a mission, be sent as an envoy or set up an outpost; they still defend the base. **No screen offers it yet.** The commands are `train` and
+`recall`, the rules are in `src/core/training.ts`, the numbers in `BAL.training`.
+
+| course | takes | gives |
+|---|---|---|
+| a skill | 2 weeks | +1 in it, at most to 9 |
+| a second trade | 3 weeks | the action of another role in a fight, once a mission or attack, for 1 Strain. Once for each person |
+| together | 1 week, both places | their bond grows as after two missions |
+
+- Every course somebody has finished makes their next one a week longer.
+- A **teacher** is somebody of level 4 or more who is at the base, ready and not tired. While there is one, a course takes a third less.
+- It goes on by itself. A damaged hall stops it until it is repaired. Whoever is called back, wounded, taken away, or loses the hall or the partner,
+  breaks off, and what they learned counts the next time they take up the same course. The game says so when a course breaks off by itself.
+- The Adviser proposes the hall after somebody of the team has missed a check three times, at a price or gone wrong.
+- A second trade counts for the four actions that are chosen (charge, pulse, surgery, open a channel) and for the tactics of a quick fight. What a
+  Vanguard or Recon does without choosing on the ground stays with that role. The answer to `train` for one of these two trades says so.
+
+The Crew quarters give four beds, and everybody who is at the base loses strain one faster.
+
 ## Battles
 
 A fight with Reign wardens on a planet can also be led on a hex grid round the gate: everybody has two actions a turn, cover and sight count, and at no resolve

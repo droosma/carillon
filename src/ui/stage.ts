@@ -128,7 +128,7 @@ function meet(s: GameState): void { const f = s.field; if (!f) return; if (f.ste
 // ---- the station -------------------------------------------------------------------------------------------------------
 /** Everybody at home is somewhere: people with nothing to do sit in the rooms that suit them. */
 function rooms(s: GameState): void {
-  const home = s.crew.filter(c => c.state === 'ready' || c.state === 'resting' || c.state === 'hurt'), open = s.rooms.map((r, i) => (r && r.left <= 0 ? i : -1)).filter(i => i >= 0), beds = open.filter(i => s.rooms[i]!.id === 'infirmary'), at = new Map<number, Crew[]>(), put = (i: number, c: Crew) => at.set(i, [...(at.get(i) ?? []), c]);
+  const home = s.crew.filter(c => c.state === 'ready' || c.state === 'resting' || c.state === 'hurt' || c.state === 'training'), open = s.rooms.map((r, i) => (r && r.left <= 0 ? i : -1)).filter(i => i >= 0), beds = open.filter(i => s.rooms[i]!.id === 'infirmary'), at = new Map<number, Crew[]>(), put = (i: number, c: Crew) => at.set(i, [...(at.get(i) ?? []), c]);
   home.forEach((c, k) => { const spots = c.state === 'hurt' && beds.length ? beds : open; const i = k < 2 || !spots.length ? -1 : spots[(k * 7 + s.week) % spots.length]; if ((at.get(i)?.length ?? 0) < 3) put(i, c); });
   const outer = s.study.done.includes('drainage'), slots: Slot[] = s.rooms.map((r, i) => ({ model: r ? (r.left > 0 ? 'room_building' : `room_${r.id}`) : i >= 6 && !outer ? 'room_flooded' : 'room_empty', people: at.get(i) ?? [], dark: !!r && r.broken > 0 })); theatre.station.set({ model: 'room_gate', people: at.get(-1) ?? [] }, slots);
 }

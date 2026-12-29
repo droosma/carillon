@@ -50,6 +50,9 @@ export const BAL = {
   xp: { stage: 1, lead: 1, raid: 2 },
   recruit: { influence: 3, supply: 10, from: 4, every: 3, offers: 2, floor: 5, levels: [12, 27] },
 
+  /** The Training hall. `weeks`: for a first course; each one somebody has finished makes their next a week longer. `skillMost`: one below the highest a skill can be. `bond`: as many missions together. `teacher`: who can be one, and the share of the time they take off. `price`: Strain for using a second trade. */
+  training: { weeks: { skill: 2, trade: 3, together: 1 }, skillMost: 9, bond: 2, teacher: { level: 4, faster: 1 / 3 }, price: 1, /** Checks that somebody of the team has to fail before the Adviser proposes the hall. */ propose: 3 },
+
   // the station
   build: { crews: 1, move: 3, repairMost: 20, repairPer: 2 }, /** Each way station we already have makes the next one dearer. */ station: { supply: 12, more: 3, weeks: 2, /** Supply a week, before anything is built round it. */ pays: 1 },
   /** Building on a planet: each thing already there makes the next dearer, and so does the outer ring. Hexagons looked at per encounter, when the station opens, and every week after that. */ works: { more: 2, far: 2, perStage: 3, opening: 7, perWeek: 1 }, study: [14, 29, 50, 76], studyCarry: 1, relicSlots: 2, relicSpare: 5, kitSpare: 5,

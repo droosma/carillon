@@ -230,3 +230,28 @@ describe('the odds of the check', () => {
     expect(BAL.clash.talk).toBeGreaterThan(0);
   });
 });
+
+describe('a second trade, by word and by hand', () => {
+  const second = (trade: RoleId) => { const s = field({ guard: [1, 3] }); crew(s, guard(s)).trade = trade; crew(s, envoy(s)).hp = 3; return s; };
+
+  it.each([
+    ['talk', 'advocate', 'Only an envoy can open a channel.', (s: GameState): BattleAct => ({ a: 'talk', who: guard(s), at: 'foe1' })],
+    ['patch', 'medic', 'Only a medic can do surgery.', (s: GameState): BattleAct => ({ a: 'patch', who: guard(s), whom: envoy(s) })],
+  ] as const)('%s: once a mission, for Strain', (word, trade, refused, made) => {
+    const s = second(trade); act(rolling(s, made(s), 'success'), made(s));
+    expect(crew(s, guard(s)).strain).toBe(BAL.training.price);
+    expect(s.field!.traded).toEqual([guard(s)]);
+    expect(fighter(s, guard(s)).actions).toBe(1);
+    expect(why(s, word, guard(s))).toBe(refused);
+    s.field!.clash!.used = [];
+    expect(tryAct(s, made(s))).toEqual({ ok: false, why: refused });
+    expect(crew(s, guard(s)).strain).toBe(BAL.training.price);
+  });
+
+  it('costs nothing for somebody whose own trade it is', () => {
+    const s = field(); crew(s, envoy(s)).hp = 3;
+    act(rolling(s, talk(s), 'success'), talk(s)); act(rolling(s, patch(s), 'success'), patch(s));
+    expect([crew(s, envoy(s)).strain, crew(s, medic(s)).strain]).toEqual([0, 0]);
+    expect(s.field!.traded).toBeUndefined();
+  });
+});

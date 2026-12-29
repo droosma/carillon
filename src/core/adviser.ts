@@ -11,7 +11,7 @@ import { connects } from './map.ts';
 import { WORKS } from '../content/works.ts';
 import { here, willing } from './people.ts';
 import { ledger, opinion, powerIds } from './powers.ts';
-import { buildReply, fit, repairPrice, repairWait, roomIds, stationCost, stationReply, topicIds, topicOpen } from './station.ts';
+import { buildReply, fit, repairPrice, repairWait, roomCost, roomIds, stationCost, stationReply, topicIds, topicOpen } from './station.ts';
 import { endingsShown, episode, lastLit, routes } from './story.ts';
 import { holdOdds, incomeOf, nextWindow, raidOdds, windowsFor } from './week.ts';
 import { now, span } from './time.ts';
@@ -32,7 +32,7 @@ export const reachable = (s: GameState): Place[] => s.worlds.filter(w => connect
 /** Few places left to go: only now is a new address worth half of our Research. */
 export const running = (s: GameState): boolean => reachable(s).length < 5;
 /** Lines that can be waved away for a while, and lines that say there is nothing to do. */
-export const HUSHABLE = new Set([2, 3, 6, 8, 9, 11, 13, 14, 15, 18, 22, 23]), NOTHING = new Set([19, 20, 21]);
+export const HUSHABLE = new Set([2, 3, 6, 8, 9, 11, 13, 14, 15, 18, 22, 23, 25]), NOTHING = new Set([19, 20, 21]);
 
 export function advise(s: GameState, quiet: Record<number, number> = {}): Advice {
   const may = (rule: number, weeks: number) => quiet[rule] === undefined || s.week - quiet[rule] > weeks || quiet[rule] === s.week, say = (rule: number, text: string, target: Target): Advice => ({ rule, text, target });
@@ -49,6 +49,7 @@ export function advise(s: GameState, quiet: Record<number, number> = {}): Advice
   if (shown(s, 'research') && !s.study.current && topicIds.some(t => topicOpen(s, t))) return say(10, s.study.done.length < 2 && s.res.insight > 0 ? `${s.res.insight} Research, and nobody using it. Choose a project. We are not the only ones studying that gate.` : 'The lab has no project. Choose one. Whoever is listening to us has not stopped work.', { to: 'research' });
   if (!s.computer.list.length && (s.stats.trips > 0 || s.week > 1) && may(23, 1) && running(s)) { const l = signals(s); if (l.length) return say(23, `${l.length === 1 ? 'One signal' : `${l.length} signals`} without an address, and the computer is idle. The nearest needs ${Math.ceil(addressCost(s, l[0]) - addressPoints(s, l[0]))} Research.`, { to: 'world', world: l[0].i }); }
   const up = here(s).find(c => c.choose.length); if (up && may(11, 1)) return say(11, `${up.short} is not the person we sent out the first time. Two ways to train that. Pick one.`, { to: 'person', crew: up.id });
+  if (shown(s, 'station') && (s.flags.not_good ?? 0) >= BAL.training.propose && !s.rooms.some(r => r?.id === 'drill') && may(25, 3)) { const slot = Array.from({ length: 18 }, (_, i) => i).filter(i => buildReply(s, i, 'drill').ok).sort((a, b) => fit(s, b, 'drill').length - fit(s, a, 'drill').length)[0]; if (slot !== undefined) return say(25, `${s.flags.not_good} times now, somebody of ours was not good enough out there. That can be practised here, where it does not hurt. A Training hall costs ${roomCost(s, 'drill')[0][1]} Supply.`, { to: 'slot', slot, room: 'drill' }); }
   const site = near.find(w => w.site); if (site && can) return say(12, `Destination ${site.name}: "${episode(site.site)?.title}". We have a gate window, and ${free.length} people ready. I would not leave this one waiting.`, { to: 'world', world: site.i, planet: site.planet });
   if (endingsShown(s) && may(13, 2)) { const r = [...routes(s)].sort((a, b) => part(b) - part(a))[0]; if (r.ready) return say(13, `Everything is in place for ${r.name}. Say the word, Director. Nobody can take it back afterwards.`, { to: 'endings' }); if (s.season >= 3) { const g = r.goals.find(k => k.have < k.need)!; return say(13, `${r.name} fails without this: ${g.text.toLowerCase()}. We have ${g.have} of ${g.need}.`, { to: 'endings' }); } }
   for (const id of powerIds) if (id !== 'escheat' && s.powers[id].met && may(14, 4)) { const l = ledger(s, id).filter(k => k.v < 0)[0]; if (l && opinion(s, id) <= -20) return say(14, `We have a problem with ${POWERS[id].the}. Top of their list: ${l.text.toLowerCase()}. I would send an envoy.`, { to: 'power', power: id }); }

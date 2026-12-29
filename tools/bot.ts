@@ -8,16 +8,18 @@ import { front, newGame, perkChoices, run, type Command } from '../src/core/game
 import { signals } from '../src/core/address.ts';
 import { ideas } from '../src/core/ground.ts';
 import { here, rosterCap, willing } from '../src/core/people.ts';
+import { trainees, trainPlaces, trainReply } from '../src/core/training.ts';
+import { ROLES } from '../src/content/crew.ts';
 import { giftReply, opinion, powerIds, treatyReply } from '../src/core/powers.ts';
 import { optionViews, type OptionView } from '../src/core/scene.ts';
 import { buildReply, craftable, fit, relicReply, repairPrice, roomIds, stationReply, topicOpen, topicIds, recruitCost } from '../src/core/station.ts';
 import { endingsShown, routes } from '../src/core/story.ts';
 import { bestDefenders, holdOdds, raidOdds, raidTeam } from '../src/core/week.ts';
-import type { Clash, Difficulty, GameState, Place, TacticId, TreatyId } from '../src/core/types.ts';
+import { SKILLS, type Clash, type Course, type Crew, type Difficulty, type GameState, type Place, type RoleId, type TacticId, type TreatyId } from '../src/core/types.ts';
 
 /** steady: plans like a careful person. eager: loud and greedy. random: picks anything that is allowed. */
 export type Style = 'steady' | 'eager' | 'random';
-export interface Hooks { step?: (s: GameState, c: Command, ok: boolean, why: string) => void; /** Seconds of thought on the map before every mission, while the clock runs. */ think?: number }
+export interface Hooks { step?: (s: GameState, c: Command, ok: boolean, why: string) => void; /** Seconds of thought on the map before every mission, while the clock runs. */ think?: number; /** Nobody is put to training. */ noSchool?: boolean }
 /** How often it looks up from the map when nothing calls. */
 const LOOK = 30;
 const pickFrom = (n: number, r: () => number) => Math.floor(r() * n);
@@ -36,7 +38,7 @@ export function continueFrom(s: GameState, style: Style, seed: number, hooks: Ho
     const f = front(s); if (f) { if (f.type === 'scene') { if (f.run.last) act({ do: 'proceed' }); else { const o = best(s, optionViews(s, f.run, {}), style, r); if (!o) throw new Error(`no open option in ${f.run.scene}/${f.run.node}`); act({ do: 'answer', option: o.id }); } } else if (f.type === 'raid') raid(s, style, r, act); else act({ do: 'proceed' }); continue; }
     if (s.owed > 0) { act({ do: 'pass', seconds: s.owed }); continue; }
     if (s.cards.length && (style !== 'random' || r() < 0.3)) { if (act({ do: 'open_card', card: s.cards[0].id })) continue; }
-    manage(s, style, r, act); if (style !== 'random' && s.week % 5 === 0 && s.second < LOOK) advise(s); if (front(s)) continue;
+    manage(s, style, r, act, !hooks.noSchool); if (style !== 'random' && s.week % 5 === 0 && s.second < LOOK) advise(s); if (front(s)) continue;
     if (hooks.think && s.openings > 0 && outing(s, style, r)) { act({ do: 'pass', seconds: hooks.think }); if (front(s)) continue; }
     const go = outing(s, style, r); if (go && act(go)) continue; act({ do: 'pass', seconds: LOOK });
   }
@@ -84,17 +86,37 @@ const PLAN = ['console', 'lab', 'workshop', 'quarters', 'felt', 'infirmary', 'wa
 const TOPIC = ['way_stations', 'overtones', 'second_console', 'felt_lining', 'field_dressing', 'fourth_seat', 'drainage', 'plain_language', 'good_manners', 'long_ring', 'ropework', 'light_packs', 'open_minutes', 'asylum', 'breakwater', 'quilted_coats', 'muffled_strokes', 'mutual_aid', 'precedent', 'standing', 'rest_notation', 'great_chord', 'long_walks', 'old_hands', 'bell_founding', 'counter_ringing', 'breach', 'sluice_works'];
 /** Planets we could go to and have not finished with: nobody calculates more addresses than they can use. */
 const targetsLeft = (s: GameState): number => s.worlds.reduce((n, w) => n + targets(s, w).length, 0);
+/** What a sensible person would have somebody practise: their own trade first, then another one, then with somebody, then more of their own. */
+function courses(s: GameState, c: Crew): Course[] {
+  const { main, second } = ROLES[c.role], own: Course[] = [main, second].map(skill => ({ kind: 'skill', skill })), trade: Course = { kind: 'trade', role: c.role === 'medic' ? 'vanguard' : 'medic' };
+  const together: Course[] = willing(s).filter(o => o !== c && !o.friend && !c.friend).map(o => ({ kind: 'together', with: o.id }));
+  return c.courses === 1 ? [trade, ...own] : c.courses === 2 ? [...together, ...own] : [...own, trade];
+}
+/** Fill the Training hall, as long as enough people are left for a mission. */
+function school(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void {
+  if (style === 'random') {
+    const all = here(s); if (!all.length) return;
+    const c = all[pickFrom(all.length, r)], roles = Object.keys(ROLES) as RoleId[], other = all[pickFrom(all.length, r)];
+    if (c.training) { if (r() < 0.02) act({ do: 'recall', who: c.id }); } else if (trainPlaces(s) && r() < 0.2) { const list: Course[] = [{ kind: 'skill', skill: SKILLS[pickFrom(SKILLS.length, r)] }, { kind: 'trade', role: roles[pickFrom(roles.length, r)] }, { kind: 'together', with: other.id }]; act({ do: 'train', who: c.id, course: list[pickFrom(list.length, r)] }); }
+    return;
+  }
+  while (trainees(s).length < trainPlaces(s) && willing(s).length > 4) {
+    const next = [...willing(s)].sort((a, b) => (a.courses ?? 0) - (b.courses ?? 0)).flatMap(c => courses(s, c).map(course => ({ who: c.id, course }))).find(o => trainReply(s, o.who, o.course).ok);
+    if (!next || !act({ do: 'train', ...next })) break;
+  }
+}
 /** Late in the game a person picks a way out and saves up for it. */
 const saving = (s: GameState): boolean => s.week >= 31 && endingsShown(s) && routes(s).some(k => k.id !== 'high_water' && k.goals.filter(g => !/laid by/.test(g.text)).every(g => g.have >= g.need * 0.8));
-function manage(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void {
+function manage(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean, teach: boolean): void {
   const save = style !== 'random' && saving(s);
   for (const c of here(s)) while (c.choose.length) { const p = perkChoices(c); if (!act({ do: 'perk', crew: c.id, perk: p[pickFrom(p.length, r)] })) break; }
   for (const x of s.relics) if (x.state === 'new') act({ do: 'relic', relic: x.id, what: relicReply(s, x.id, 'keep').ok ? 'keep' : relicReply(s, x.id, 'return').ok ? 'return' : 'study' });
   if (style === 'random') { if (r() < 0.06) { const l = signals(s); if (l.length) act({ do: 'compute', world: l[pickFrom(l.length, r)].i }); } } else if (targetsLeft(s) < 7) while (s.computer.list.length < 2) { const w = signals(s).find(k => !s.computer.list.includes(k.i)); if (!w || !act({ do: 'compute', world: w.i })) break; }
   if (shown(s, 'research') && !s.study.current) { const open = topicIds.filter(t => topicOpen(s, t)); if (open.length) act({ do: 'study', topic: style === 'random' ? open[pickFrom(open.length, r)] : (TOPIC.find(t => open.includes(t as never)) as never) }); }
   if (s.wall < 60 && repairPrice(s).price + 6 < s.res.supply) act({ do: 'repair' });
-  if (!save && shown(s, 'station') && s.res.supply > (style === 'eager' ? 12 : 20)) for (const id of style === 'random' ? [roomIds[pickFrom(roomIds.length, r)]] : PLAN) { const slots = Array.from({ length: 18 }, (_, i) => i).filter(i => buildReply(s, i, id as never).ok); if (!slots.length) continue; slots.sort((a, b) => fit(s, b, id as never).length - fit(s, a, id as never).length); if (act({ do: 'build', slot: slots[0], room: id as never })) break; }
+  if (!save && shown(s, 'station') && s.res.supply > (style === 'eager' ? 12 : 20)) for (const id of style === 'random' ? [roomIds[pickFrom(roomIds.length, r)]] : (s.flags.not_good ?? 0) >= BAL.training.propose ? ['drill', ...PLAN] : PLAN) { const slots = Array.from({ length: 18 }, (_, i) => i).filter(i => buildReply(s, i, id as never).ok); if (!slots.length) continue; slots.sort((a, b) => fit(s, b, id as never).length - fit(s, a, id as never).length); if (act({ do: 'build', slot: slots[0], room: id as never })) break; }
   if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
+  if (teach) school(s, style, r, act);
   for (const k of craftable(s)) if (s.res.supply > 30) { act({ do: 'craft', kit: k }); break; }
   if (here(s).length < Math.min(rosterCap(s), 12)) for (const c of [...s.candidates]) if (s.res.influence >= recruitCost(s) + 1) act({ do: 'recruit', crew: c.id });
   for (const p of powerIds) if (s.powers[p].met) { const order: TreatyId[] = p === 'escheat' ? (raidOdds(s) >= 14 && holdOdds(s) < 55 ? ['stay'] : []) : ['trade', 'dampers', 'research', 'chords', 'sabotage', 'defence']; for (const t of order) if (treatyReply(s, p, t).ok && s.res.influence > 3) { act({ do: 'treaty', power: p, treaty: t }); break; } if (!save && p !== 'escheat' && opinion(s, p) < 22 && s.res.supply > 45 && giftReply(s, p).ok) act({ do: 'gift', power: p }); }

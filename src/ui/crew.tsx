@@ -26,13 +26,13 @@ type Tab = 'people' | 'compare' | 'asking' | 'lost';
 const SKILLS = Object.keys(SKILL_NAME) as Skill[], ROLE_IDS = Object.keys(ROLES) as RoleId[], TIERS = [2, 3, 4] as const, TOP = BAL.levels.length + 1;
 const FOR: Record<Skill, string> = { force: 'Fights, doors, and holding things up.', scout: 'Finding the way, climbing, and staying unseen.', craft: 'Machines, locks, and power that has to stay on.', lore: 'Dead languages, the gates, and medicine.', accord: 'Talking, the law, and being believed.' };
 const NUMBER = ['Nobody', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'], few = (n: number): string => (NUMBER[n] ?? `${n}`).toLowerCase();
-const ORDER = { ready: 0, resting: 1, hurt: 2, away: 3, held: 4, missing: 5, dead: 6 };
+const ORDER = { ready: 0, resting: 1, hurt: 2, training: 2, away: 3, held: 4, missing: 5, dead: 6 };
 const say = (text: string, c: Mate): string => fill(text, { c });
 const isLost = (c: Mate): boolean => c.state === 'dead' || c.state === 'missing' || c.state === 'held';
 
 // ---- things the rules know, asked for in advance ---------------------------------------------------------------------
 /** Strain only wears off for people who are at the base. A bed counts. */
-const atBase = (c: Mate): boolean => c.state === 'ready' || c.state === 'hurt';
+const atBase = (c: Mate): boolean => c.state === 'ready' || c.state === 'hurt' || c.state === 'training';
 /** Seconds at the base for one point of strain to wear off. Infinity when nobody gets any rest. */
 const easeTime = (s: GameState): number => { const v = 1 + sum(s, 'rest'); return v > 0 ? WEEK / v : Infinity; };
 /** Seconds until the strain is no more than `to`, if nobody sends them out again. Whoever is away has to come back first. */
@@ -108,7 +108,7 @@ function Person({ s, c, people, pick }: { s: GameState; c: Mate; people: Mate[];
   const last = inLog(s, c).at(-1), go = tryDismiss(s, c);
   const till = (word: string, then: string) => <>{word}{c.left > 0 && <>, {then} <Left s={c.left} /></>}</>;
   const stand = c.state === 'hurt' ? till('In bed', 'fit again in') : c.state === 'resting' ? till('Resting', 'back in')
-    : c.state === 'away' ? till('Away', 'back in') : c.strain >= BAL.strain.max ? 'On base, and worn out'
+    : c.state === 'training' ? 'In the Training hall' : c.state === 'away' ? till('Away', 'back in') : c.strain >= BAL.strain.max ? 'On base, and worn out'
     : c.strain >= BAL.strain.tired ? 'On base, tired, and willing' : 'On base, ready to go';
   return <article class="c-person" aria-label={c.name}>
     <section class="c-hero"><Face of={c} size={164} class="c-portrait" />

@@ -43,6 +43,12 @@ export function recruitFromEarth(s: GameState): Crew {
 }
 export function join(s: GameState, c: Crew): void { s.crew.push(c); note(s, `${c.name} joined Carillon.`, 'crew'); }
 
+/** Whether they can do in a fight what this role does: by their own trade, or by their second one, once a mission. */
+export const practises = (s: GameState, c: Crew, role: RoleId): boolean => c.role === role || (c.trade === role && !(s.raid ?? s.field)?.traded?.includes(c.id));
+/** Using the second trade costs, and is used up. Nothing happens for somebody whose own trade it is. */
+export function payTrade(s: GameState, c: Crew, role: RoleId): Change[] {
+  const at = s.raid ?? s.field; if (c.role === role || !at) return []; (at.traded ??= []).push(c.id); strain(c, BAL.training.price); return [bad(`${c.short} is not used to that, and it takes it out of them`, 'strain')];
+}
 /** Wound someone. Armour may stop each hit. At zero they are down: whether they live is settled when somebody gets them home. */
 export function wound(s: GameState, c: Crew, hits: number, extra: Source[] = []): Change[] {
   if (c.hp <= 0 || !hits) return [];
