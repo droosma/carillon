@@ -301,8 +301,11 @@ it would bring on a kind that nobody studies yet. Findings run from 0 to 100 for
 
 A team on a planet with life brings 5 findings home for each encounter, 8 with a medic. What it carries shrinks with the rest of the haul when it is driven off.
 
-Building on a home is allowed and ends that life for good; taking the building down does not bring it back. `workReply` says so beforehand in its `note`: the
-screen that offers this has to ask twice. `ideas` does not look at homes yet.
+While the field lab is `unoffered` (`src/content/works.ts`, the one place that decides it), building on a home ends nothing, because no screen tells about it.
+
+Once it is offered, building on a home is allowed and ends that life for good; taking the building down does not bring it back. `workReply` says so beforehand in
+its `note`: the screen that offers this has to ask twice. `ideas` does not look at homes yet. A saved game in which something already stands on a home gets that
+home moved, when it is opened, to the nearest hexagon that could be a home and has nothing on it (`moved` on the planet). Only when there is none is it lost.
 
 ## Other people
 

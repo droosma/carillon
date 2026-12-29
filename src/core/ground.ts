@@ -6,7 +6,7 @@ import { TOPICS } from '../content/topics.ts';
 import { LANDS, WORKS } from '../content/works.ts';
 import type { BiomeDef, WorkDef } from './defs.ts';
 import { indexOf, neighbours, ring, CELLS } from './hex.ts';
-import { beside, living, nextLab, spoil } from './life.ts';
+import { beside, living, nextLab, offered, spoil } from './life.ts';
 import { weeks } from './time.ts';
 import type { GameState, LandId, Planet, Reply, Res, WorkId, World } from './types.ts';
 
@@ -69,7 +69,7 @@ export function workReply(s: GameState, w: World, planet: number, at: number, id
   if (d.next === 'gate' && !around(at).includes(0)) return no('It has to stand next to the gate.'); if (d.studies) { if (living(w, planet).includes(at)) return no('It studies what lives here. It has to stand next to it, not on it.'); if (!beside(w, planet, at)) return no('Nothing lives next to this spot.'); }
   if (bare) return { ok: true }; if (!around(at).some(t => t === 0 || p.works.some(k => k.at === t))) return no('It has to touch the gate, or something we built.'); if (job(w)) return no(`The crew is still on the ${WORKS[job(w)!.id].name.toLowerCase()}. One thing at a time.`);
   const price = workCost(w, planet, at, id); if (s.res.supply < price) return no(`Needs ${price} Supply.`);
-  return living(w, planet).includes(at) ? { ok: true, note: 'Something lives here. Building on it ends it, for good.' } : { ok: true };
+  return offered() && living(w, planet).includes(at) ? { ok: true, note: 'Something lives here. Building on it ends it, for good.' } : { ok: true };
 }
 export function build(s: GameState, w: World, planet: number, at: number, id: WorkId): Reply { const r = workReply(s, w, planet, at, id); if (!r.ok) return r; s.res.supply -= workCost(w, planet, at, id); spoil(w, planet, at); w.planets[planet].works.push({ at, id, left: weeks(WORKS[id].weeks), ...((WORKS[id] as WorkDef).studies && { order: nextLab(s) }) }); return r; }
 /** Take something down. Half of what it cost comes back. */

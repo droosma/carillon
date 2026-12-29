@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { WORKS } from '../src/content/works.ts';
+import type { WorkDef } from '../src/core/defs.ts';
 import { checkLife } from '../tools/check-content.ts';
 import { BIOMES } from '../src/content/biomes.ts';
 import { EPISODES } from '../src/content/index.ts';
@@ -92,7 +94,46 @@ describe('the field lab', () => {
   });
 });
 
+const flag = WORKS.field_lab as WorkDef;
+const offer = () => { beforeEach(() => { delete flag.unoffered; }); afterEach(() => { flag.unoffered = true; }); };
+/** A home next to the gate that would take a garden. */
+function homeByGate(w: World): number {
+  const p = w.planets[0];
+  for (let look = 1; look < 5000; look++) { p.look = look; const at = homes(w, 0).find(t => around(0).includes(t) && ['open', 'rich'].includes(lands(w, 0)[t])); if (at !== undefined) return at; }
+  throw new Error('no home next to the gate');
+}
+/** A saved game of the version before life, with a garden on a home. */
+function oldDome(): { s: GameState; w: World; at: number } {
+  const { s, worlds: [w] } = outposts('meadow'), at = homeByGate(w); w.planets[0].works = [{ at, id: 'garden', left: 0 }]; s.version = 13; delete (s as Partial<GameState>).life; return { s, w, at };
+}
+
+describe('building on life while the lab is not offered', () => {
+  it('ends nothing and says nothing', () => {
+    const { s, worlds: [w] } = outposts('meadow'), at = homeByGate(w), before = homes(w, 0);
+    expect(workReply(s, w, 0, at, 'garden')).toEqual({ ok: true }); expect(run(s, { do: 'work', world: w.i, planet: 0, at, work: 'garden' }).ok).toBe(true); expect(w.planets[0].spoiled).toBeUndefined(); expect(living(w, 0)).toEqual(before);
+  });
+  it('leaves everything alive when a saved game is upgraded', () => {
+    const { s, w } = oldDome(), before = homes(w, 0); expect(upgrade(s)).toBe(true); expect(living(w, 0)).toEqual(before); expect(w.planets[0].moved).toBeUndefined(); expect(w.planets[0].spoiled).toBeUndefined();
+  });
+});
+
+describe('a saved game once the lab is offered', () => {
+  offer();
+  it('moves a home from under a building to the hexagon next door, once', () => {
+    const { s, w, at } = oldDome(), before = homes(w, 0); expect(upgrade(s)).toBe(true);
+    const after = living(w, 0), to = w.planets[0].moved![at]; expect(around(at)).toContain(to); expect(['gate', 'mark', 'rough']).not.toContain(lands(w, 0)[to]); expect(after).toHaveLength(before.length); expect(after).not.toContain(at); expect(after).toContain(to);
+    const again = JSON.parse(JSON.stringify(s)) as GameState; expect(upgrade(again)).toBe(true); expect(again).toEqual(JSON.parse(JSON.stringify(s))); expect(living(again.worlds[w.i], 0)).toEqual(after);
+  });
+  it('moves a home in a game that already has this version', () => {
+    const { s, worlds: [w] } = outposts('meadow'), at = homeByGate(w); w.planets[0].works = [{ at, id: 'garden', left: 0 }]; expect(upgrade(s)).toBe(true); expect(living(w, 0)).not.toContain(at); expect(w.planets[0].moved![at]).toBeDefined();
+  });
+  it('loses a home only when there is no hexagon left for it', () => {
+    const { s, w } = oldDome(); w.planets[0].works = Array.from({ length: TILES - 1 }, (_, i) => ({ at: i + 1, id: 'garden' as const, left: 0 })); expect(upgrade(s)).toBe(true); expect(living(w, 0)).toEqual([]); expect(w.planets[0].moved).toBeUndefined();
+  });
+});
+
 describe('building on life', () => {
+  offer();
   it('is allowed, says what it costs beforehand, and ends that life for good', () => {
     const { s, worlds: [w] } = outposts('meadow'), p = w.planets[0];
     let at = -1; for (let look = 1; at < 0; look++) { p.look = look; at = homes(w, 0).find(t => around(0).includes(t) && ['open', 'rich'].includes(lands(w, 0)[t])) ?? -1; }
@@ -132,9 +173,5 @@ describe('a saved game', () => {
   it('goes on from version 7, from the version before this one and from the present one', () => {
     for (const version of [7, VERSION - 1, VERSION]) { const s = newGame(5); s.version = version; if (version < VERSION) delete (s as Partial<GameState>).life; expect(upgrade(s)).toBe(true); expect(s.version).toBe(VERSION); expect(s.life).toEqual({}); skip(s, WEEK); expect(s.week).toBe(2); }
     const old = asWeeks(newGame(5)); delete (old as Partial<GameState>).life; expect(upgrade(old)).toBe(true); expect(old.life).toEqual({});
-  });
-  it('ends the life under what was already built on it', () => {
-    const s = newGame(5), w = s.worlds[s.flags.first_world], h = homes(w, 0); w.planets[0].works = [{ at: h[0], id: 'garden', left: 0 }];
-    s.version = 12; delete (s as Partial<GameState>).life; expect(upgrade(s)).toBe(true); expect(w.planets[0].spoiled).toEqual([h[0]]); expect(living(w, 0)).toEqual(h.slice(1));
   });
 });

@@ -259,6 +259,7 @@ export interface Planet {
   /** How many of its nineteen hexagons we have looked at. */ known: number;
   /** What we have built there. */ works: { at: number; id: WorkId; /** Seconds until it is finished. */ left: number; /** A field lab: its place in the order in which they were built. */ order?: number }[];
   /** Hexagons whose life is gone, because we built on them. */ spoiled?: number[];
+  /** Homes that moved away from under a building: from the hexagon of the seed to where they are now. */ moved?: Record<number, number>;
 }
 /** A star system: one hexagon on the map. */
 export interface World {

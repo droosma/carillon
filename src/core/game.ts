@@ -43,7 +43,7 @@ export function upgrade(s: GameState): boolean {
   // numbers that were in the bar before they were explained are not explained all at once
   if (s.version === 12) { for (const id of numberIds) if (numberShown(s, id)) meet(s, id); s.version = 13; }
   if (s.version === 13) { s.life = {}; s.version = 14; }
-  s.alone ??= BAL.clock.alone.first; return s.version === VERSION;
+  s.alone ??= BAL.clock.alone.first; if (s.version !== VERSION) return false; settle(s); return true;
 }
 /** Until version 5 the game moved a week at a time, and everything was counted in weeks. */
 interface Old { week: number; second?: number; owed?: number; alone?: number; charge?: number; openings: number; openingsMax?: number; report?: unknown; phase?: string; raidRest: number; rooms: ({ weeks?: number; left?: number; broken: number } | null)[]; crew: OldCrew[]; candidates: OldCrew[]; worlds: { building: number; rescue: { weeks?: number; left?: number } | null; planets: { works: { weeks?: number; left?: number }[] }[] }[]; cards: { until: number }[]; later: { week?: number; at?: number }[]; threads: { since: number }[]; lasting: Record<string, number>; powers: Record<string, { until: Record<string, number> }>; flags: Record<string, number>; field: { stay?: Record<string, number> } | null }
