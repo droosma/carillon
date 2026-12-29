@@ -129,7 +129,7 @@ function Person({ s, c, people, pick }: { s: GameState; c: Mate; people: Mate[];
   </article>;
 }
 /** The way to the Training hall, and what they have learned there. */
-function Schooling({ s, c }: { s: GameState; c: Mate }) {
+export function Schooling({ s, c }: { s: GameState; c: Mate }) {
   const had = learned(c), why = c.training ? '' : working(s, 'drill') ? trainWhy(s, c) : 'Needs a Training hall that works.';
   return <div class="c-school">{c.training ? <Button class="small" icon="undo" onClick={() => callBack(c.id)}>{c.training.course.kind === 'together' ? 'Call both back' : 'Call back'}</Button>
     : <Button class="small" icon="level" no={why || undefined} onClick={() => openPanel('station', { train: c.id, slot: hallSlot(s) })}>Train</Button>}

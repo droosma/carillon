@@ -5,7 +5,7 @@ import { TACTICS } from '../content/foes.ts';
 import { bondKey, skillOf } from './checks.ts';
 import { working, SLOT_NEIGHBOURS } from './mods.ts';
 import { byId, pairUp } from './people.ts';
-import { note } from './text.ts';
+import { note, plural } from './text.ts';
 import { weeks } from './time.ts';
 import type { RoleId, TacticId } from './ids.ts';
 import type { Tell } from './labour.ts';
@@ -76,7 +76,7 @@ function learn(s: GameState, p: Crew, c: Course): string {
   }
   if (c.kind === 'trade') { p.trade = c.role; return `${p.short} has learned a second trade: ${TACTICS[ROLES[c.role].tactic as TacticId].name}`; }
   const other = byId(s, c.with)!, k = bondKey(p.id, other.id); s.bonds[k] = (s.bonds[k] ?? 0) + BAL.training.bond; pairUp(s, [p, other]);
-  return `${p.short} and ${other.short} have finished training together`;
+  return `${p.short} and ${other.short} have finished training together: a bond as from ${plural(BAL.training.bond, 'more mission')}`;
 }
 /** Whether this person can go on with the course: something else may have taken them, or the hall. */
 function holds(s: GameState, p: Crew): boolean {

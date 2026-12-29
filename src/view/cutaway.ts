@@ -176,7 +176,7 @@ export class Cutaway {
       const sick = s.people.find(c => name === 'room_infirmary' && !s.dark && (c as { state?: string }).state === 'hurt'),
         pupils = s.dark ? [] : s.people.filter(c => c.trains),
         crew = s.people.map(c => ({
-          id: c === sick ? `${c.id} in bed` : c.trains && !s.dark ? `${c.id} ${c.trains.act}${c.trains.pair ? ' with another' : ''}` : c.id,
+          id: c === sick ? `${c.id} in bed` : c.trains && !s.dark ? `${c.id} ${c.trains.act} ${pupils.indexOf(c)}${c.trains.pair ? ' with another' : ''}` : c.id,
           body: () => person(c),
           ill: c === sick,
           job: c.trains && !s.dark ? practice(c.trains.act, pupils.indexOf(c), !!c.trains.pair) : undefined,

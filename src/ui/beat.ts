@@ -34,9 +34,12 @@ const calm = (): void => { if (ui.speed > 1) ui.speed = 1; };
 /** One step slower or faster. */
 export const shift = (by: number): void => setSpeed(Math.max(0, Math.min(3, ui.speed + by)) as 0 | 1 | 2 | 3);
 
+/** The line that is heard: a call comes before somebody whose course is over. */
+export const headline = (lines: News[]): News | undefined => lines.find(l => l.call) ?? lines.find(l => l.face);
+
 /** A sound for what matters, and back to an ordinary pace. */
 function announce(lines: News[], catching: boolean): void {
-  tellNews(lines); const wanted = (l: News): boolean => !!l.call || !!l.face /* a course that is over: there is a next one to choose */, call = lines.find(wanted); if (!call) return;
+  tellNews(lines); const wanted = (l: News): boolean => !!l.call || !!l.face /* a course that is over: there is a next one to choose */, call = headline(lines); if (!call) return;
   // behind a panel the news cannot be seen: what matters is said over it
   if (ui.panel || ui.land) for (const l of lines.filter(wanted)) toast(l.text, l.tone, 7000);
   // the address of the very system we are looking at
