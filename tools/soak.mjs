@@ -147,6 +147,9 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
     };
   };
   const fight = battle ? await player() : null;
+  /** Until somebody has been put to training, it goes to the Training hall whenever it can, if there is one that works. */
+  const { trainPlaces } = await import('/src/core/training.ts'); let tries = 0;
+  const school = () => !count['put to training'] && !!game() && trainPlaces(game()) > 0 && tries < 40;
   if (!fight) await begin(seed); await wait(600); let used = 0, last = performance.now(), before = '', same = 0, moved = 0, movedAt = 0;
   while (used < seconds * 1000 && !(until && (game()?.week ?? 0) >= until)) {
     // Either the clock moves or the screen does. When neither has for a while, whatever was tried, there is no way on from here.
@@ -163,7 +166,12 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
     hand('pointermove'); if (u.busy) { fight?.skip(); if (r() < 0.1) hand('pointerdown'); await wait(40); continue; } // now and then it is too impatient to watch
     if (album) { const k = kind(); seen[k] = (seen[k] ?? 0) + 1; if (seen[k] <= album) await picture(); }
     let b = null, name = ''; const pick = (k, sel, odds = 1) => { if (b || r() > odds) return; const l = all(sel); if (l.length) { b = any(l); name = k; } };
-    pick('a new number', '.meet .btn.gold'); pick('result', '.result .btn.gold'); pick('fight', '.tactic .choose'); pick('option', '.option .choose'); pick('between', '.between .two .btn');
+    pick('a new number', '.meet .btn.gold');
+    if (school() && u.stage === 'game' && !s.ending && !s.field && !s.queue.length && !u.back) {
+      if (u.panel !== 'station' || (u.train === null && u.slot !== null)) { c.set({ panel: 'station', slot: null, train: null, world: -1, plan: null, land: null }); tries++; await wait(60); continue; }
+      pick('put to training', '.tr-course'); pick('who trains', '.tr-who'); pick('to training', '.tr-put'); pick('call back', '.tr-back');
+    }
+    pick('result', '.result .btn.gold'); pick('fight', '.tactic .choose'); pick('option', '.option .choose'); pick('between', '.between .two .btn');
     if (!b && document.querySelector('.scene.leap')) {
       const back = '.scene.leap .launch .btn:not(.gold)';
       pick('back', back, 0.1); pick('launch', '.scene.leap .btn.gold', 0.8); pick('another stop', '.scene.leap .stop:not(.on)', 0.5); pick('how', '.scene.leap .approach button:not(.on)', 0.5); pick('back', back);

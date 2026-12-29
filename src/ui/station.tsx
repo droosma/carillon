@@ -14,7 +14,7 @@ import type { KitDef, RoomDef } from '../core/defs.ts';
 import { landIncome } from '../core/ground.ts';
 import { labour, paceOf, topicTime } from '../core/labour.ts';
 import { roomMods, SLOT_NEIGHBOURS, SLOT_PLACE, sum } from '../core/mods.ts';
-import { here, rosterCap } from '../core/people.ts';
+import { byId, here, rosterCap } from '../core/people.ts';
 import { powerIds } from '../core/powers.ts';
 import {
   buildReply, clearRoom, craft, craftable, fit, moveRoom, outerOpen, relicSlots, repair, repairPrice, repairWait, roomCost, roomIds, topicCost,
@@ -31,6 +31,8 @@ import { openPanel, openWorld } from './map.tsx';
 import { Bar, Button, cx, hideTip, Key, RES_NAME, ResTag, Sheet, Sum, tip } from './parts.tsx';
 import { act, game, redraw, set, settings, toast, ui, undo, undoName } from './session.ts';
 import { theatre } from './stage.ts';
+import { courseName, Hall, What, Who } from './training.tsx';
+import { hallSlot, trainees } from '../core/training.ts';
 
 const GATE = -1, SLOTS = SLOT_NEIGHBOURS.length, RES: Res[] = ['supply', 'insight', 'influence', 'bellmetal'];
 const def = (id: RoomId): RoomDef => ROOMS[id];
@@ -262,6 +264,7 @@ function Signs({ s, from, held }: { s: GameState; from: number | null; /** The o
     <div class={cx('tag', held === GATE && 'on')} style={OFF} data-a={GATE} key="gate"><b>The gate</b></div>
     {s.rooms.map((r, i) => { const ghosted = plan?.slot === i ? plan.id : null, aim = moving && was && i !== from && (i < 6 || open) ? fit(swapped(was, from!, i), i, moving.id) : null; if (!r && !ghosted && i >= 6 && !open) return null; return <div key={i} style={OFF} data-a={i} class={cx('tag', held === i && 'on', !r && !ghosted && 'none', ghosted && 'plan', aim && 'aim', !!r?.broken && 'broken')}>
       {(aim?.length || ghosted || r) && <i class={cx('mark', aim?.length ? 'good' : !ghosted && r?.broken ? 'bad' : '')}><Icon name={aim?.length ? 'plus' : !ghosted && r?.broken ? 'danger' : !ghosted && r?.left ? 'clock' : SIGN[ghosted ?? r!.id]} size={14} /></i>}{ghosted ? <b>{ROOMS[ghosted].name}</b> : r ? <b>{ROOMS[r.id].name}</b> : aim ? null : <em>empty</em>}
+      {!ghosted && r?.id === 'drill' && i === hallSlot(s) && trainees(s).map(c => <em key={c.id} class="tr-sign">{c.short}: {courseName(s, c.training!.course)}</em>)}
       {ghosted ? null : aim ? (aim.length ? tally(aim.map(gainOf)).map(t => <em key={t} class="good">{t}</em>) : r ? null : <em>no bonus</em>) : r ? <>{r.broken > 0 && <em class="bad"><Icon name="danger" size={13} /> wrecked</em>}<Due r={r} /></> : null}</div>; })}
     {!moving && ties.map(l => <div key={`${l.a}.${l.b}`} style={OFF} data-a={l.a} data-b={l.b} class={cx('tag st-tie', l.plan && 'plan', (l.plan || held === l.a || held === l.b) && 'on')}><i><Icon name="bond" size={14} /></i><em>{l.text}</em></div>)}
   </div>;
@@ -297,12 +300,16 @@ export function Station({ s }: { s: GameState }) {
   useEffect(() => { // a soft edge for as long as there is more below it
     const el = document.querySelector<HTMLElement>('.sheet.station .body'); if (!el) return; const look = () => el.classList.toggle('more-below', el.scrollHeight - el.clientHeight - el.scrollTop > 6); look(); const o = new ResizeObserver(look); for (const c of el.children) o.observe(c); o.observe(el); el.addEventListener('scroll', look, { passive: true }); return () => { o.disconnect(); el.removeEventListener('scroll', look); };
   }, [slot, from, s.rooms, aim]);
-  useEffect(() => { document.querySelector('.sheet.station .body')?.scrollTo(0, 0); }, [slot, from]);
-  const back = () => { hideTip(); preview(null); if (from !== null) { pickUp(null); set({ slot: from }); } else if (slot !== null) set({ slot: null }); else openPanel('station'); }, took = undoName();
-  const [title, sub, body]: [string, string, ComponentChildren] = from !== null && s.rooms[from] ? [`Moving ${the(s.rooms[from]!.id)}`, `Choose a place for it, here or in the picture. It costs ${BAL.build.move} Supply.`, <Move key="move" s={s} from={from} to={aim} put={put} />]
+  useEffect(() => { document.querySelector('.sheet.station .body')?.scrollTo(0, 0); }, [slot, from, ui.train]);
+  // the choice of who trains and what takes the place of the panel, with the hall in the picture behind it
+  const choosing = from === null && ui.train !== null && (slot === null || (slot >= 0 && s.rooms[slot]?.id === 'drill')), pupil = choosing && ui.train ? byId(s, ui.train) : undefined;
+  useEffect(() => { if (ui.train !== null && slot !== null && s.rooms[slot]?.id !== 'drill') set({ train: null }); }, [slot]);
+  const back = () => { hideTip(); preview(null); if (choosing) set({ train: pupil ? '' : null }); else if (from !== null) { pickUp(null); set({ slot: from }); } else if (slot !== null) set({ slot: null }); else openPanel('station'); }, took = undoName();
+  const [title, sub, body]: [string, string, ComponentChildren] = choosing ? (pupil ? [`What ${pupil.short} learns`, 'What it gives, and how long they are away.', <What key={pupil.id} s={s} c={pupil} />] : ['Who trains', 'Whoever trains is missed on a mission until they are done, or called back.', <Who key="who" s={s} />])
+    : from !== null && s.rooms[from] ? [`Moving ${the(s.rooms[from]!.id)}`, `Choose a place for it, here or in the picture. It costs ${BAL.build.move} Supply.`, <Move key="move" s={s} from={from} to={aim} put={put} />]
     : slot === null ? ['Carillon Base', count(s), <Overview key="all" s={s} />] : slot === GATE ? ['Gate chamber', 'Every other room is cut round it.', <GateRoom key="gate" s={s} />]
     : room ? [ROOMS[room.id].name, besides(s, slot), <RoomPanel key={`r${slot}`} s={s} slot={slot} room={room} pickUp={pickUp} />] : slot >= 6 && !outerOpen(s) ? ['Sealed', spotName(slot) + '. No power, no air.', <Sealed key="wet" s={s} />] : ['An empty room', besides(s, slot), <Empty key={`e${slot}`} s={s} slot={slot} />];
-  return <><Signs s={s} from={from} held={from === null ? slot : aim ?? from} /><Sheet side class="station" title={title} sub={sub} onClose={back}>{body}{(took || slot !== null || from !== null) && <footer class="st-foot">{(slot !== null || from !== null) && <Button kind="quiet" icon="back" onClick={back}>{from !== null ? 'Leave it where it is' : 'Whole base'}</Button>}{took && <Button kind="quiet" icon="undo" hot="u" onClick={() => { preview(null); undo(); }}>Take back {took}</Button>}</footer>}</Sheet></>;
+  return <><Signs s={s} from={from} held={from === null ? slot : aim ?? from} /><Sheet side class="station" title={title} sub={sub} onClose={back}>{body}{(took || slot !== null || from !== null || choosing) && <footer class="st-foot">{(slot !== null || from !== null || choosing) && <Button kind="quiet" icon="back" onClick={back}>{choosing ? 'Back' : from !== null ? 'Leave it where it is' : 'Whole base'}</Button>}{took && <Button kind="quiet" icon="undo" hot="u" onClick={() => { preview(null); undo(); }}>Take back {took}</Button>}</footer>}</Sheet></>;
 }
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], word = (n: number): string => NUMBER[n] ?? `${n}`;
 function count(s: GameState): string { const all = s.rooms.filter((r): r is Room => !!r), up = all.filter(r => !r.left && !r.broken).length, bad = all.filter(r => r.broken).length, open = outerOpen(s) ? SLOTS : 6, wet = SLOTS - open; return `${all.length ? `${cap(word(up))} online, ${bad ? `${word(bad)} wrecked, ` : ''}${word(open - all.length)} empty` : `${cap(word(open))} empty rooms round one gate`}${wet ? `, ${word(wet)} sealed` : ''}.`; }
@@ -317,6 +324,7 @@ function Overview({ s }: { s: GameState }) {
     {sinking && <Wall key="wall" s={s} first />}
     {none && <p class="story">Nine hundred metres of rock overhead, and one gate that answers. The rooms round it have lights, air and nothing else.</p>}
     {busy && <Building slot={busy.slot} room={busy.room} />}
+    {s.rooms.some(r => r?.id === 'drill') && <Hall s={s} />}
     {firstRoom(s) ? <FirstRooms s={s} /> : next ? <Next s={s} o={next} busy={!!busy} /> : <p class="hint">{outerOpen(s) ? 'Every room we know how to build is built.' : <>The inner ring is full. The outer ring has twelve more rooms and no power. <TopicLink s={s} id="drainage" /> would open it.</>}</p>}
     {wrecked.length > 0 && <div class="st-wreck">{wrecked.map(({ r, i }) => <button type="button" key={i} onClick={() => set({ slot: i })}>
       <Icon name="danger" size={17} /><span>{ROOMS[r.id].name}, wrecked<Due r={r} /></span></button>)}</div>}
@@ -451,7 +459,6 @@ function inside(s: GameState, id: RoomId): ComponentChildren {
     case 'loft': { const d = s.crew.filter(c => c.state === 'dead').map(c => c.short); return d.length ? `Lit for ${list(d)}.` : 'No lights yet.'; }
     case 'guesthouse': { const p = powerIds.filter(k => s.powers[k].met); return p.length ? `Ready for ${list(p.map(k => POWERS[k].the))}.` : 'No guests yet.'; }
     case 'foundry': return `${s.res.bellmetal} ${RES_NAME.bellmetal} in store.`;
-    case 'drill': return `${here(s).filter(c => c.state === 'ready').length} people free to train.`;
     case 'workshop': return craftable(s).length ? '' : 'It has made everything it knows how to make.';
   }
 }
@@ -467,6 +474,7 @@ function RoomPanel({ s, slot, room, pickUp }: { s: GameState; slot: number; room
     <div class="st-gives"><Icon name={up ? 'check' : 'clock'} size={19} /><span><b>{cap(d.gives)}</b>{line && <small>{line}</small>}</span></div>
     {lead && up && shown(s, lead[0]) && <Button kind="quiet" class="st-go" icon={lead[0]} onClick={() => openPanel(lead[0])}>{lead[1]}</Button>}
     {room.id === 'workshop' && up && <Bench s={s} />}
+    {room.id === 'drill' && <Hall s={s} />}
     {((d.beside?.length ?? 0) > 0 || helped.length > 0) && <><h3>Next door</h3><ul class="st-near">
       {(d.beside ?? []).map(b => { const on = had.includes(b.text), soon = !on && later.includes(b.text); return <li key={b.text} class={on ? 'had' : soon ? 'soon' : ''}><Icon name={on ? 'check' : soon ? 'clock' : 'bond'} size={16} /><b>{b.room === 'gate' ? 'The gate' : ROOMS[b.room].name}</b><small>{gainOf(b.text)}{on ? '' : soon ? ', when both are working' : b.room === 'gate' ? ', but not from here' : `, but ${where(b.room)}`}</small></li>; })}
       {helped.map(l => <li key={`h${l.a}`} class="had"><Icon name="hand" size={16} /><button type="button" onClick={() => set({ slot: l.a })}>{ROOMS[s.rooms[l.a]!.id].name}</button><small>gets {l.text} from this</small></li>)}

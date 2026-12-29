@@ -2,7 +2,7 @@
 import type { ComponentChildren, CSSProperties } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { POWERS } from '../content/powers.ts';
-import { ROLES } from '../content/crew.ts';
+import { ROLES, SKILL_NAME } from '../content/crew.ts';
 import type { Odds } from '../core/checks.ts';
 import { sound } from '../audio/sound.ts';
 import { signed } from '../core/text.ts';
@@ -12,7 +12,7 @@ import { Icon, hasIcon } from './icons.tsx';
 import { crewPicture, facePicture } from './pictures.ts';
 
 export const RES_NAME: Record<Res, string> = { supply: 'Supply', insight: 'Research', influence: 'Influence', bellmetal: 'Alloy' };
-export const SKILL_NAME: Record<Skill, string> = { force: 'Force', scout: 'Scout', craft: 'Craft', lore: 'Lore', accord: 'Accord' };
+export { SKILL_NAME };
 export const cx = (...list: (string | false | null | undefined)[]): string => list.filter(Boolean).join(' ');
 
 // ---- tooltips ------------------------------------------------------------------------------------------------------

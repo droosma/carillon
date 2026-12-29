@@ -19,7 +19,7 @@ import type { BiomeId, GameState, News, Target, TopicId, World } from './types.t
 
 const EPS = 1e-6;
 /** Says that something happened. `call`: somebody should look at it. */
-export type Tell = (text: string, tone: News['tone'], kind: string, more?: { call?: boolean; to?: Target }) => void;
+export type Tell = (text: string, tone: News['tone'], kind: string, more?: { call?: boolean; to?: Target; face?: string }) => void;
 /** What a second of work is worth now. Worked out again whenever something is finished. */
 export interface Pace { insight: number; ease: number; windows: number; most: number; study: [BiomeId, number][] }
 export const paceOf = (s: GameState): Pace => ({ insight: incomeOf(s, 'insight') / WEEK, ease: (1 + sum(s, 'rest')) / WEEK, windows: windowsFor(s) / BAL.openings.charge, most: windowsMost(s), study: studying(s) });

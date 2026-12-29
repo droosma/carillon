@@ -14,10 +14,13 @@ import { knows, lands, working } from '../core/ground.ts';
 import { CELLS, gap } from '../core/hex.ts';
 import { raidTeam } from '../core/week.ts';
 import type { FoeId } from '../core/ids.ts';
-import type { Change, Clash, Crew, GameState, Place, SceneRun, World } from '../core/types.ts';
+import type { Change, Clash, Crew, GameState, Place, SceneRun, Skill, World } from '../core/types.ts';
 import { sound } from '../audio/sound.ts';
 import { globeOf, type Hit, type SystemView } from '../view/galaxy.ts';
-import type { Slot } from '../view/cutaway.ts';
+import type { Slot, Trains } from '../view/cutaway.ts';
+import type { Practice } from '../view/life-base.ts';
+import { ROLES } from '../content/crew.ts';
+import { hallSlot, trainees } from '../core/training.ts';
 import type { Ground, Plot } from '../view/landing.ts';
 import { Theatre } from '../view/theatre.ts';
 import { BLADES } from '../view/gate-shape.ts';
@@ -126,9 +129,14 @@ function siege(s: GameState): void {
 function meet(s: GameState): void { const f = s.field; if (!f) return; if (f.step === 'clash' && f.clash) { theatre.company.arm(!f.clash.over); theatre.company.meet(f.clash.foe, standingFoes(f.clash)); return; } theatre.company.arm(false); const face = f.step === 'scene' && f.run ? faceOf(f.run) : '', words = f.run ? nodeOf(f.run)?.text ?? '' : ''; theatre.company.meet(face, 2); if (face && /["“]/.test(words)) theatre.company.say(Math.min(9, 2 + words.length / 30)); }
 
 // ---- the station -------------------------------------------------------------------------------------------------------
+/** What somebody on a course is seen doing: what a skill is used for, and what a role is best at. */
+const PRACTICE: Record<Skill, Practice> = { force: 'push', scout: 'aim', craft: 'fix', lore: 'use', accord: 'talk' };
+export const trains = (c: Crew): Trains => { const k = c.training!.course; return k.kind === 'together' ? { act: 'talk', pair: true } : { act: PRACTICE[k.kind === 'skill' ? k.skill : ROLES[k.role].main] }; };
 /** Everybody at home is somewhere: people with nothing to do sit in the rooms that suit them. */
 function rooms(s: GameState): void {
-  const home = s.crew.filter(c => c.state === 'ready' || c.state === 'resting' || c.state === 'hurt' || c.state === 'training'), open = s.rooms.map((r, i) => (r && r.left <= 0 ? i : -1)).filter(i => i >= 0), beds = open.filter(i => s.rooms[i]!.id === 'infirmary'), at = new Map<number, Crew[]>(), put = (i: number, c: Crew) => at.set(i, [...(at.get(i) ?? []), c]);
+  const hall = hallSlot(s), training = hall >= 0 && s.rooms[hall]!.left <= 0 ? trainees(s) : [], home = s.crew.filter(c => !training.includes(c) && (c.state === 'ready' || c.state === 'resting' || c.state === 'hurt' || c.state === 'training')), open = s.rooms.map((r, i) => (r && r.left <= 0 ? i : -1)).filter(i => i >= 0), beds = open.filter(i => s.rooms[i]!.id === 'infirmary'), at = new Map<number, Crew[]>(), put = (i: number, c: Crew) => at.set(i, [...(at.get(i) ?? []), c]);
+  // whoever is on a course is in the hall, doing what they learn: they are there before anybody else
+  for (const c of training) put(hall, { ...c, trains: trains(c) } as Crew);
   home.forEach((c, k) => { const spots = c.state === 'hurt' && beds.length ? beds : open; const i = k < 2 || !spots.length ? -1 : spots[(k * 7 + s.week) % spots.length]; if ((at.get(i)?.length ?? 0) < 3) put(i, c); });
   const outer = s.study.done.includes('drainage'), slots: Slot[] = s.rooms.map((r, i) => ({ model: r ? (r.left > 0 ? 'room_building' : `room_${r.id}`) : i >= 6 && !outer ? 'room_flooded' : 'room_empty', people: at.get(i) ?? [], dark: !!r && r.broken > 0 })); theatre.station.set({ model: 'room_gate', people: at.get(-1) ?? [] }, slots);
 }

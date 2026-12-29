@@ -3,12 +3,13 @@ import { useEffect, useState } from 'preact/hooks';
 import { SEASONS } from '../content/voices.ts';
 import { shown, type Target } from '../core/adviser.ts';
 import { coming, nextStop } from '../core/labour.ts';
+import { byId } from '../core/people.ts';
 import { clock, dayOf, now, span, WEEK } from '../core/time.ts';
 import type { GameState, News } from '../core/types.ts';
 import { chargeTime, clockReply, holdOdds, nextWindow, raidOdds, windowsMost } from '../core/week.ts';
 import { setSpeed, still, togglePause } from './beat.ts';
 import { Icon } from './icons.tsx';
-import { Button, Changes, cx, Key, tip } from './parts.tsx';
+import { Button, Changes, cx, Face, Key, tip } from './parts.tsx';
 import './clock.css';
 import { goOnHere, loadFrom, redraw, set, ui, type FeedItem } from './session.ts';
 import { forget } from './stage.ts';
@@ -67,8 +68,9 @@ export function Feed({ s }: { s: GameState }) {
   const [, turn] = useState(0); useEffect(() => { const t = setInterval(() => turn(n => n + 1), 1000); return () => clearInterval(t); }, []);
   const t = performance.now(); for (const f of ui.feed) if (!seen.has(f.id)) seen.set(f.id, t); const fresh = ui.feed.filter(f => t - seen.get(f.id)! < STAYS * (f.call ? 1.6 : 1)).reverse(), list = [...fresh.filter(f => f.call), ...fresh.filter(f => !f.call)].slice(0, 4).sort((a, b) => a.id - b.id), drop = (id: number): void => { ui.feed = ui.feed.filter(f => f.id !== id); redraw(); };
   if (!list.length) return null; const open = (f: FeedItem): void => { drop(f.id); if (f.to) door.go(f.to); };
-  return <div class="feed" role="log" aria-label="News">{list.map(f => <button type="button" key={f.id} class={cx('news', f.tone, f.call && 'call')} onClick={() => open(f)}><Icon name={KIND[f.kind] ?? (f.kind in s.powers ? 'envoys' : 'story')} size={17} /><span>{f.text}</span><small aria-hidden="true">{ago(now(s) - f.at)}</small></button>)}</div>;
+  return <div class="feed" role="log" aria-label="News">{list.map(f => <button type="button" key={f.id} class={cx('news', f.tone, f.call && 'call')} onClick={() => open(f)}>{faceOf(s, f) ?? <Icon name={KIND[f.kind] ?? (f.kind in s.powers ? 'envoys' : 'story')} size={17} />}<span>{f.text}</span><small aria-hidden="true">{ago(now(s) - f.at)}</small></button>)}</div>;
 }
+const faceOf = (s: GameState, f: FeedItem) => { const c = f.face ? byId(s, f.face) : undefined; return c ? <Face of={c} size={30} /> : null; };
 const ago = (n: number): string => (n < 3 ? 'now' : clock(n));
 
 /** What matters most comes first, and of the gate only how it is now. */

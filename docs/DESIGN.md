@@ -90,8 +90,12 @@ Fights last four rounds, six at our own gate: one tactic a round, each person's 
 ## Training
 
 Somebody at home can be put to training in the Training hall: one person at a time, two when it stands next to the Crew quarters. Until they are done they
-cannot go on a mission, be sent as an envoy or set up an outpost; they still defend the base. **No screen offers it yet.** The commands are `train` and
-`recall`, the rules are in `src/core/training.ts`, the numbers in `BAL.training`.
+cannot go on a mission, be sent as an envoy or set up an outpost; they still defend the base. The commands are `train` and `recall`, the rules are
+in `src/core/training.ts`, the numbers in `BAL.training`.
+
+On screen: the base lists who trains and offers the choice of who and then what (`src/ui/training.tsx`); the crew card has "Train", the mission planner lists who
+is in training with "Call back", whoever trains is seen in the hall (`practice` in `src/view/life-base.ts`), and the news of a finished course leads to the next
+choice. What a choice promises is asked of the rules on a copy of the game.
 
 | course | takes | gives |
 |---|---|---|
