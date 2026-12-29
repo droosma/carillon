@@ -123,7 +123,7 @@ describe('the first room', () => {
   });
 
   it('waits while somebody is stranded or a message runs out', () => {
-    const s = back(); s.week = 3; expect(firstRoom(s)).toBe(true); expect(advise(s).rule).toBe(25);
+    const s = back(); s.week = 3; expect(firstRoom(s)).toBe(true); expect(advise(s).rule).toBe(26);
     const card = { id: 999, scene: Object.keys(SCENES)[0], world: 0, planet: 0, until: now(s) + 40 }; s.cards = [card];
     expect(advise(s).rule).toBe(5);
     s.cards = []; const w = s.worlds[s.flags.first_world]; w.rescue = { crew: [s.crew[0].id], on: 0, left: 300 }; s.crew[0].state = 'missing'; s.openings = 1;
@@ -132,7 +132,7 @@ describe('the first room', () => {
 
   it('comes after the word about the clock, in the week in which that starts', () => {
     const s = newGame(3); s.stats.trips = 1; s.queue = []; const a = advise(s);
-    expect(a.rule).toBe(3); expect(advise(s, { 3: s.week - 1 }).rule).toBe(25);
+    expect(a.rule).toBe(3); expect(advise(s, { 3: s.week - 1 }).rule).toBe(26);
   });
 
   it('is offered only the first time, and not to a veteran or a game that is well under way', () => {
