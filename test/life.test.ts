@@ -16,7 +16,7 @@ import { underWay } from '../src/core/labour.ts';
 import { WEEK } from '../src/core/time.ts';
 import { asWeeks } from './old-saves.ts';
 import { skip } from './helpers.ts';
-import type { BiomeId, Clash, GameState, World } from '../src/core/types.ts';
+import type { BiomeId, Clash, GameState, Haul, World } from '../src/core/types.ts';
 
 const biomes = Object.keys(BIOMES) as BiomeId[];
 function planets(n: number): { w: World; k: number }[] {
@@ -160,12 +160,23 @@ describe('a team where something lives', () => {
 });
 
 describe('a team that is driven off', () => {
-  it('brings home only the findings it could keep', () => {
+  const driven = (res: Haul['res'] = {}) => {
     const s = newGame(5), w = s.worlds[s.flags.first_world]; w.planets[0].biome = 'meadow';
     expect(run(s, { do: 'launch', world: w.i, planet: 0, team: s.crew.filter(c => c.role !== 'medic').slice(0, 2).map(c => c.id), approach: 'standard', kits: [] }).ok).toBe(true);
-    const f = s.field!; f.haul = { res: {}, relics: [], kits: [], study: 0, chords: 0, findings: { meadow: 25 } }; f.clash = newClash(s, 'salvors', { danger: 1 }); f.clash.over = 'driven'; f.clash.last = { text: '', changes: [] } as unknown as Clash['last'];
-    closeFight(s); expect(f.haul.findings).toEqual({ meadow: Math.floor(25 * BAL.clash.keepDriven) }); expect(f.clash.last!.changes.map(c => c.text)).toContain('Half of what you carried is left behind');
+    const f = s.field!; f.haul = { res, relics: [], kits: [], study: 0, chords: 0, findings: { meadow: 25 } }; f.clash = newClash(s, 'salvors', { danger: 1 }); f.clash.over = 'driven'; f.clash.last = { text: '', changes: [] } as unknown as Clash['last'];
+    closeFight(s); return { s, f, told: f.clash.last!.changes.map(c => c.text) };
+  };
+  const lost = 'Half of what you carried is left behind';
+  it('brings home only the findings it could keep', () => {
+    const { s, f } = driven(); expect(f.haul.findings).toEqual({ meadow: Math.floor(25 * BAL.clash.keepDriven) });
     s.done.push(...EPISODES.filter(e => e.place === 'way_home').map(e => e.id)); f.clash = null; f.step = 'between'; expect(run(s, { do: 'come_home' }).ok).toBe(true); expect(findings(s, 'meadow').points).toBe(12);
+  });
+  it('is told nothing about findings while the field lab is not offered', () => {
+    expect(driven().told).not.toContain(lost); expect(driven({ supply: 4 }).told).toContain(lost);
+  });
+  describe('once the field lab is offered', () => {
+    offer();
+    it('is told that findings were left behind', () => { expect(driven().told).toContain(lost); });
   });
 });
 

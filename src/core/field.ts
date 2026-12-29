@@ -12,7 +12,7 @@ import { closing, fight, hitBlade, newClash, spoils } from './clash.ts';
 import { holds } from './cond.ts';
 import { apply, gain, giveRelic, goMissing, RES_NAME, type FxContext } from './fx.ts';
 import { gap, neighbours } from './hex.ts';
-import { learn, living } from './life.ts';
+import { learn, living, offered } from './life.ts';
 import { codaGate, connects, learnNear, placeOf, placesOf, survey, withheld } from './map.ts';
 import { carried, common, cost, shared, sum } from './mods.ts';
 import { able, bedTime, bondAll, byId, clamp, gainXp, here, kitSlots, settleDown, strain, surviveParts, teamCap, willing } from './people.ts';
@@ -178,7 +178,7 @@ function recast(s: GameState): void {
   for (const [k, id] of Object.entries(cast)) if (s.field!.through!.includes(id)) cast[k] = pool.find(p => !Object.values(cast).includes(p)) ?? pool[0] ?? id;
 }
 /** Leave part of the haul behind. Says whether there was anything to leave. */
-function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0 || Object.values(h.findings ?? {}).some(n => n); for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); for (const b of Object.keys(h.findings ?? {}) as BiomeId[]) h.findings![b] = Math.floor(h.findings![b]! * share); return had; }
+function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0 || (offered() && Object.values(h.findings ?? {}).some(n => n)); for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); for (const b of Object.keys(h.findings ?? {}) as BiomeId[]) h.findings![b] = Math.floor(h.findings![b]! * share); return had; }
 
 // ---- home ------------------------------------------------------------------------------------------------------------
 /** Back at the gate. When there is somewhere else to go from there, and everybody can still stand, they may choose. */
