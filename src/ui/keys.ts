@@ -26,7 +26,7 @@ export function listen(): void {
     // an explanation is answered first: no other key reaches past it, but Tab moves to its buttons and they answer for themselves
     if (explaining()) {
       if (k === 'Tab' || ((k === 'Enter' || k === 'Space') && document.activeElement?.closest('.meet'))) return;
-      if (k === 'Enter' || k === 'Escape') press('Enter'); e.preventDefault(); return;
+      if (k === 'Enter' || k === 'Escape') press('Enter'); if (k === 'Enter' || k === 'Escape' || k === 'Space') e.preventDefault(); return;
     }
     if ((k === 'Enter' || (k === 'Space' && !document.activeElement?.matches('[data-roam]'))) && document.activeElement instanceof HTMLButtonElement && document.activeElement.matches(':focus-visible')) return;
     if (fight?.battle && !fight.over && battleKey(game(), k, e.shiftKey, press)) {

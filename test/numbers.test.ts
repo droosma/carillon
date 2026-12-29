@@ -76,6 +76,9 @@ describe('the card of a number', () => {
   it('leaves the screen to a mission that starts while an explanation is open', () => {
     ui.explain = 'supply'; expect(explaining()).toBe('supply'); game().field = {} as GameState['field']; expect(explaining()).toBe(''); game().field = null; expect(explaining()).toBe('supply');
   });
+  it('that was asked for opens over the news of an absence, and no card comes there by itself', () => {
+    game().week = 2; ui.back = { seconds: 90, lines: [], worked: 0 }; expect(explaining()).toBe(''); click('echo'); expect(explaining()).toBe('echo'); understood(); expect(explaining()).toBe(''); expect(ui.back).not.toBeNull();
+  });
   it('stops the clock, which goes on at the speed it had', () => {
     game().week = 2; ui.speed = 2; expect(still()).toBe('reading'); all(); expect(still()).toBe(''); expect(ui.speed).toBe(2); togglePause(); expect(still()).toBe('paused');
   });
@@ -109,6 +112,9 @@ describe('the keys while an explanation is open', () => {
     focus(false); all(); ui.explain = 'echo'; expect(key('Enter')).toBe(true); expect(pressed).toBe(1); expect(explaining()).toBe('');
   });
   it('does not let Space press what is behind it', () => { focus(false); expect(key(' ')).toBe(true); expect(pressed).toBe(0); });
+  it('leaves the keys of the browser alone', () => {
+    focus(false); for (const k of ['F5', 'F11', 'F12', 'ArrowDown', 'PageDown', 'n']) expect(key(k), k).toBe(false); expect(pressed).toBe(0); expect(explaining()).toBe('echo');
+  });
   it('lets Tab through, and lets a focused button of the card answer for itself', () => {
     focus(true); for (const k of ['Tab', 'Enter', ' ']) expect(key(k), k).toBe(false); expect(pressed).toBe(0);
   });

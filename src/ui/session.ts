@@ -106,9 +106,9 @@ export function takeBack(): boolean {
 
 // ---- numbers of the top bar --------------------------------------------------------------------------------------
 /** Not in the middle of anything: a mission, a scene, an animation, the news of an absence. */
-const atLeisure = (s: GameState): boolean => ui.stage === 'game' && !ui.busy && !ui.back && !ui.elsewhere && !s.field && !front(s) && !s.ending;
+const atLeisure = (s: GameState): boolean => ui.stage === 'game' && !ui.busy && !ui.elsewhere && !s.field && !front(s) && !s.ending;
 /** A card that is due, when there is room for it. It does not come over the menu or the help. */
-export const newNumber = (): NumberId | '' => (state && atLeisure(state) && ui.panel !== 'menu' && ui.panel !== 'help' ? toMeet(state) ?? '' : '');
+export const newNumber = (): NumberId | '' => (state && atLeisure(state) && !ui.back && ui.panel !== 'menu' && ui.panel !== 'help' ? toMeet(state) ?? '' : '');
 /** The number that is being explained now, or nothing. */
 export const explaining = (): NumberId | '' => (state && atLeisure(state) ? ui.explain : '') || newNumber();
 
