@@ -8,7 +8,7 @@ import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
 import { coming, underWay } from '../src/core/labour.ts';
 import { byId, here } from '../src/core/people.ts';
 import { sum } from '../src/core/mods.ts';
-import { trainingTime, trainPlaces, trainReply } from '../src/core/training.ts';
+import { trainingTime, trainPlaces, trainReply, trainSecond } from '../src/core/training.ts';
 import { launchReply, targets } from '../src/core/field.ts';
 import { startRaid } from '../src/core/week.ts';
 import { WEEK, weeks } from '../src/core/time.ts';
@@ -36,6 +36,9 @@ describe('a skill of their own', () => {
   it('stops one below the highest a skill can be', () => {
     const s = base(), p = who(s, 'idris'); p.skill.force = BAL.training.skillMost - 1; train(s, 'idris', force); wait(s, weeks(2)); expect(p.skill.force).toBe(BAL.training.skillMost); expect(train(s, 'idris', force).ok).toBe(false);
   });
+  it('adds nothing when the skill reached that by another way during the course', () => {
+    const s = base(), p = who(s, 'idris'); p.skill.force = BAL.training.skillMost - 1; train(s, 'idris', force); p.skill.force = BAL.training.skillMost; wait(s, weeks(2)); expect(p.skill.force).toBe(BAL.training.skillMost); expect(p.courses).toBe(1);
+  });
 });
 
 describe('a second trade', () => {
@@ -54,6 +57,10 @@ describe('a second trade', () => {
     const s = learned(), p = who(s, 'idris'); who(s, 'amadou').state = 'away'; p.hp = 1; s.res.supply = 60; const place = s.worlds.flatMap(w => targets(s, w))[0];
     expect(run(s, { do: 'launch', world: place.i, planet: place.planet, team: ['idris'], approach: 'quiet', kits: [] }).ok).toBe(true); s.queue = []; s.field!.step = 'clash'; s.field!.clash = newClash(s, 'bailiffs', { danger: 1 });
     const before = structuredClone(s); autoChance(s); expect(s).toEqual(before);
+  });
+  it('says so when a trade adds nothing on the ground', () => {
+    const s = base(), reply = (role: 'pathfinder' | 'medic') => trainReply(s, 'idris', { kind: 'trade', role });
+    expect(reply('pathfinder')).toEqual({ ok: true, note: 'On the ground round a gate this trade adds nothing. It counts in a quick fight.' }); expect(reply('medic')).toEqual({ ok: true });
   });
   it('leaves the lead to somebody whose own trade it is', () => {
     const s = learned(), p = who(s, 'idris'), doctor = who(s, 'amadou'); p.skill.lore = 9; doctor.hp = 2; const clash = newClash(s, 'bailiffs', { danger: 1 });
@@ -77,6 +84,11 @@ describe('two people together', () => {
 });
 
 describe('while somebody trains', () => {
+  const told = (s: GameState) => { const all: string[] = []; trainSecond(s, text => all.push(text)); return all; };
+  it('is told when a course breaks off by itself, for one or for two', () => {
+    const s = base(); train(s, 'idris', force); who(s, 'idris').hp = 1; expect(told(s)).toEqual(['Idris had to stop training']); expect(told(s)).toEqual([]);
+    const t = base(true); train(t, 'idris', { kind: 'together', with: 'pilar' }); who(t, 'pilar').hp = 1; expect(told(t)).toEqual(['Idris and Pilar had to stop training']);
+  });
   it('is missed on a mission', () => {
     const s = base(), p = who(s, 'idris'), place = s.worlds.flatMap(w => targets(s, w))[0]; expect(launchReply(s, place, [p], []).ok).toBe(true); train(s, 'idris', force); expect(launchReply(s, place, [p], [])).toEqual({ ok: false, why: 'Idris is not ready.' });
   });

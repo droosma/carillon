@@ -5,10 +5,13 @@ import { working, SLOT_NEIGHBOURS } from './mods.ts';
 import { byId, pairUp } from './people.ts';
 import { note } from './text.ts';
 import { weeks } from './time.ts';
+import type { RoleId } from './ids.ts';
 import type { Tell } from './labour.ts';
 import type { Course, Crew, GameState, Reply, } from './types.ts';
 
 const EPS = 1e-6;
+/** Trades whose addition on the ground is not an action that is chosen. */
+const QUICK_ONLY: RoleId[] = ['vanguard', 'pathfinder'];
 const no = (why: string): Reply => ({ ok: false, why }), yes: Reply = { ok: true };
 
 /** How many can train at once: two when the hall stands next to the Crew quarters. */
@@ -41,7 +44,9 @@ export function trainReply(s: GameState, who: string, c: Course): Reply {
   if (trainees(s).length + (other ? 2 : 1) > trainPlaces(s)) return no(trainPlaces(s) < 2 ? 'One at a time. Next to the Crew quarters the Training hall takes two.' : 'The Training hall is full.');
   if (c.kind === 'skill' && p.skill[c.skill] >= BAL.training.skillMost) return no(`Training cannot teach ${p.short} more of that.`);
   if (c.kind === 'trade' && p.trade) return no(`${p.short} has a second trade already.`);
-  return c.kind === 'trade' && c.role === p.role ? no('That is their own trade.') : yes;
+  if (c.kind !== 'trade') return yes;
+  if (c.role === p.role) return no('That is their own trade.');
+  return QUICK_ONLY.includes(c.role) ? { ok: true, note: 'On the ground round a gate this trade adds nothing. It counts in a quick fight.' } : yes;
 }
 export function train(s: GameState, who: string, c: Course): Reply {
   const r = trainReply(s, who, c); if (!r.ok) return r;
@@ -61,7 +66,7 @@ export function recall(s: GameState, who: string): Reply {
 }
 
 function learn(s: GameState, p: Crew, c: Course): string {
-  if (c.kind === 'skill') { p.skill[c.skill]++; return `${p.short} has finished training`; }
+  if (c.kind === 'skill') { if (p.skill[c.skill] < BAL.training.skillMost) p.skill[c.skill]++; return `${p.short} has finished training`; }
   if (c.kind === 'trade') { p.trade = c.role; return `${p.short} has learned a second trade`; }
   const other = byId(s, c.with)!, k = bondKey(p.id, other.id); s.bonds[k] = (s.bonds[k] ?? 0) + BAL.training.bond; pairUp(s, [p, other]);
   return `${p.short} and ${other.short} have finished training together`;
@@ -74,7 +79,14 @@ function holds(s: GameState, p: Crew): boolean {
 }
 /** One second of training. True when somebody is done. */
 export function trainSecond(s: GameState, tell: Tell): boolean {
-  for (const p of trainees(s)) if (p.training && !holds(s, p)) for (const q of pupils(s, p.id, p.training.course)) if (q.training && (q === p || !holds(s, q))) breakOff(q);
+  for (const p of trainees(s)) {
+    if (!p.training || holds(s, p)) continue;
+    const off: Crew[] = [];
+    for (const q of pupils(s, p.id, p.training.course)) if (q.training && (q === p || !holds(s, q))) { breakOff(q); if (q.state !== 'dead') off.push(q); }
+    if (!off.length) continue;
+    const text = `${off.map(q => q.short).join(' and ')} had to stop training`;
+    tell(text, 'bad', 'crew', { to: { to: 'person', crew: off[0].id } }); note(s, `${text}.`, 'crew');
+  }
   if (!working(s, 'drill')) return false;
   const step = pace(s); let done = false;
   for (const p of trainees(s)) p.training!.left -= step;

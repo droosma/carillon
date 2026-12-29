@@ -94,10 +94,10 @@ cannot go on a mission, be sent as an envoy or set up an outpost; they still def
 - Every course somebody has finished makes their next one a week longer.
 - A **teacher** is somebody of level 4 or more who is at the base, ready and not tired. While there is one, a course takes a third less.
 - It goes on by itself. A damaged hall stops it until it is repaired. Whoever is called back, wounded, taken away, or loses the hall or the partner,
-  breaks off, and what they learned counts the next time they take up the same course.
+  breaks off, and what they learned counts the next time they take up the same course. The game says so when a course breaks off by itself.
 - The Adviser proposes the hall after somebody of the team has missed a check three times, at a price or gone wrong.
 - A second trade counts for the four actions that are chosen (charge, pulse, surgery, open a channel) and for the tactics of a quick fight. What a
-  Vanguard or Recon does without choosing on the ground stays with that role.
+  Vanguard or Recon does without choosing on the ground stays with that role. The answer to `train` for one of these two trades says so.
 
 The Crew quarters give four beds, and everybody who is at the base loses strain one faster.
 

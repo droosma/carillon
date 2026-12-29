@@ -486,4 +486,4 @@ export interface GameState {
   ending: EndingId | null;
 }
 /** Every command answers with this. `why` is a sentence for the player. */
-export type Reply = { ok: true } | { ok: false; why: string };
+export type Reply = { ok: true; /** A limit to know of before choosing. */ note?: string } | { ok: false; why: string };

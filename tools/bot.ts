@@ -95,7 +95,8 @@ function courses(s: GameState, c: Crew): Course[] {
 /** Fill the Training hall, as long as enough people are left for a mission. */
 function school(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void {
   if (style === 'random') {
-    const all = here(s), c = all[pickFrom(all.length, r)], roles = Object.keys(ROLES) as RoleId[], other = all[pickFrom(all.length, r)];
+    const all = here(s); if (!all.length) return;
+    const c = all[pickFrom(all.length, r)], roles = Object.keys(ROLES) as RoleId[], other = all[pickFrom(all.length, r)];
     if (c.training) { if (r() < 0.02) act({ do: 'recall', who: c.id }); } else if (trainPlaces(s) && r() < 0.2) { const list: Course[] = [{ kind: 'skill', skill: SKILLS[pickFrom(SKILLS.length, r)] }, { kind: 'trade', role: roles[pickFrom(roles.length, r)] }, { kind: 'together', with: other.id }]; act({ do: 'train', who: c.id, course: list[pickFrom(list.length, r)] }); }
     return;
   }
