@@ -5,7 +5,7 @@ import { FOES, TACTICS } from '../content/foes.ts';
 import { harmText, leads, ranked, rollBand, type Odds } from './checks.ts';
 import { apply, gear, type FxContext } from './fx.ts';
 import { sum, type Part, type Source } from './mods.ts';
-import { able, gainXp, heal, strain, wound } from './people.ts';
+import { able, gainXp, heal, payTrade, practises, strain, wound } from './people.ts';
 import { pick } from './rng.ts';
 import { fill } from './text.ts';
 import { parOf, type Stage } from './scene.ts';
@@ -33,12 +33,12 @@ export const costs = (c: Clash, t: TacticDef): { lead: number; other: number } =
 /** The odds of a tactic with each of those who could lead it, best first. */
 export function tacticOdds(s: GameState, c: Clash, st: FightStage, id: TacticId): Odds[] {
   const t = tactic(id), diff = t.diff + (id === 'patch' || id === 'fallback' ? 0 : c.strength) + (id === 'parley' ? BAL.clash.talk * Math.max(0, c.resolve - 1) : 0);
-  return leads(s, able(st.team), { skill: t.skill, diff, tags: [...t.tags, ...foe(c.foe).tags.filter(k => k !== 'combat')] }, { par: parOf(s, st), pip: st.pip, kits: st.kits, approach: st.approach, lessons: s.lessons, edge: c.edge, also: defence(s, c) }).filter(o => !t.role || o.lead.role === t.role);
+  return leads(s, able(st.team), { skill: t.skill, diff, tags: [...t.tags, ...foe(c.foe).tags.filter(k => k !== 'combat')] }, { par: parOf(s, st), pip: st.pip, kits: st.kits, approach: st.approach, lessons: s.lessons, edge: c.edge, also: defence(s, c) }).filter(o => !t.role || practises(s, o.lead, t.role)).sort((a, b) => Number(a.lead.role !== t.role && !!t.role) - Number(b.lead.role !== t.role && !!t.role));
 }
 export function tacticViews(s: GameState, c: Clash, st: FightStage): TacticView[] {
   const team = able(st.team), f = foe(c.foe), out: TacticView[] = []; if (!team.length) return out;
   for (const id of tacticIds) {
-    const t = tactic(id); if (t.place && t.place !== c.place) continue; const may = t.role ? team.filter(p => p.role === t.role) : team; if (!may.length) continue;
+    const t = tactic(id); if (t.place && t.place !== c.place) continue; const may = t.role ? team.filter(p => practises(s, p, t.role!)) : team; if (!may.length) continue;
     const spent = !!t.once && c.used.includes(id), deaf = id === 'parley' && f.mindless, whole = id === 'patch' && !team.some(p => p.hp < p.maxHp);
     const who = tacticOdds(s, c, st, id), k = costs(c, t);
     const fails = (lead: Crew): string => (id === 'parley' ? 'They press harder' : id === 'patch' ? 'The wound stays open' : id === 'fallback' ? `Half of it is left behind, and ${harmText({ lead: k.lead, other: 0, down: false }, lead)}` : t.risk === 'strain' ? `${lead.short} is shaken` : c.shield ? `${lead.short} is safe this round${k.other ? '. Somebody else takes a wound' : ''}` : harmText({ ...k, down: false }, lead));
@@ -54,7 +54,7 @@ export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: F
   const o = leadId ? v.who.find(k => k.lead.id === leadId) : v.odds; if (!o) return { ok: false, why: 'They cannot lead that.' };
   const t = tactic(id), { roll, band } = rollBand(s, o), won = band === 'triumph' || band === 'success', part = band === 'setback', lead = o.lead, changes: Change[] = [], extra: Source[] = gear(x), safe = c.shield, k = costs(c, t);
   const say = (text: string, tone: Change['tone'], kind = 'clash') => changes.push({ text, tone, kind }), other = () => ranked(able(st.team), 'force').find(p => p !== lead), nerve = () => { strain(lead, 1); say(`${lead.short} is shaken`, 'bad', 'strain'); };
-  if (t.once) c.used.push(id); c.edge = ''; c.shield = false; x.lead = lead; if (gainXp(s, lead, BAL.xp.lead)) say(`${lead.short} has learned something new`, 'good', 'level');
+  if (t.once) c.used.push(id); c.edge = ''; c.shield = false; x.lead = lead; if (t.role) changes.push(...payTrade(s, lead, t.role)); if (gainXp(s, lead, BAL.xp.lead)) say(`${lead.short} has learned something new`, 'good', 'level');
   const hit = (n: number) => { c.resolve = Math.max(0, c.resolve - n); say(n > 1 ? `They lose ${n} resolve` : 'They lose 1 resolve', 'good'); };
   if (t.once && (id === 'charge' || id === 'tone')) { s.echo = Math.min(100, s.echo + BAL.clash.noise); say(`Echo +${BAL.clash.noise}`, 'bad', 'echo'); }
   if (id === 'fallback') { c.over = band === 'failure' ? 'driven' : 'fled'; if (band === 'failure') changes.push(...wound(s, lead, k.lead, extra)); }
@@ -81,11 +81,11 @@ export const closing = (c: Clash): string => { const f = foe(c.foe); return c.ov
 /** Chance to win a fight with sensible play. A quick stand-in for the real thing, close enough to plan by. */
 export function forecast(s: GameState, c: Clash, st: FightStage, runs = 300): number {
   const list = tacticViews(s, c, st).filter(t => t.open && t.hits > 0); if (!list.length) return 0; const guard = Math.max(0, Math.min(BAL.armourMost, sum(s, 'armour'))) / 100, tmp = { rng: (s.rng ^ 0x5bd1e995) | 0 }, start = able(st.team).reduce((n, p) => n + p.hp, 0);
-  const value = (t: TacticView) => (t.odds.chance / 100) * t.hits - (1 - t.odds.chance / 100) * (costs(c, tactic(t.id)).lead + costs(c, tactic(t.id)).other) * 0.35, best = [...list].sort((a, b) => value(b) - value(a)); let won = 0;
+  const value = (t: TacticView) => (t.odds.chance / 100) * t.hits - (1 - t.odds.chance / 100) * (costs(c, tactic(t.id)).lead + costs(c, tactic(t.id)).other) * 0.35, best = [...list].sort((a, b) => value(b) - value(a)), second = (k: TacticView): boolean => !!tactic(k.id).role && k.odds.lead.role !== tactic(k.id).role; let won = 0;
   for (let i = 0; i < runs; i++) {
     let hp = start, left = c.resolve; const used = new Set<string>();
     for (let round = c.round; round <= c.rounds && left > 0 && hp > 0; round++) {
-      const t = best.find(k => !(tactic(k.id).once && used.has(k.id))); if (!t) break; used.add(t.id); const p = Math.max(BAL.floor, t.odds.chance - (start - hp) * 3), r = 1 + Math.floor(rand(tmp) * 100), k = costs(c, tactic(t.id));
+      const t = best.find(k => !((tactic(k.id).once || second(k)) && used.has(k.id))); if (!t) break; used.add(t.id); const p = Math.max(BAL.floor, t.odds.chance - (start - hp) * 3), r = 1 + Math.floor(rand(tmp) * 100), k = costs(c, tactic(t.id));
       if (r <= p / 6) left -= t.hits + 1; else if (r <= p) left -= t.hits; else if (r <= p + (100 - p) * BAL.setback) { left -= t.hits; if (t.id !== 'hold' && rand(tmp) >= guard) hp--; } else for (let q = 0; q < k.lead + k.other; q++) if (rand(tmp) >= guard) hp--;
     }
     if (left <= 0) won++;

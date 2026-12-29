@@ -6,6 +6,7 @@ import { TOPICS } from '../content/topics.ts';
 import { WORKS } from '../content/works.ts';
 import { addressCost, addressPoints, calculate } from './address.ts';
 import type { TopicDef } from './defs.ts';
+import { trainingTime, trainSecond } from './training.ts';
 import { working } from './ground.ts';
 import { incomeOf, nextWindow, windowsFor, windowsMost } from './income.ts';
 import { hearCoda } from './map.ts';
@@ -84,8 +85,9 @@ export function labour(s: GameState, p: Pace, tell: Tell, idle = false): boolean
     if (w.building > 0 && --w.building === 0) { w.station = 1; for (const k of w.planets) if (k.seen) k.known = Math.max(k.known, BAL.works.opening); done = true; tell(`Our outpost on ${w.name} has pressure and a light on. We can build there now`, 'good', 'station', { call: true, to: { to: 'ground', world: w.i, planet: 0, at: -1 } }); }
     if (working(w)) w.planets.forEach((k, planet) => { for (const b of k.works) if (b.left > 0 && --b.left === 0) { done = true; tell(`The ${WORKS[b.id].name.toLowerCase()} on ${k.name} is running`, 'good', 'station', { to: { to: 'ground', world: w.i, planet, at: b.at } }); } });
   }
+  if (trainSecond(s, tell)) done = true;
   for (const c of s.crew) {
-    if (c.state === 'dead' || c.state === 'missing' || c.state === 'held' || s.field?.team.includes(c.id)) continue; if (c.state === 'ready' && c.hp < c.maxHp) { c.state = 'hurt'; c.left = bedTime(s, c); } const resting = c.state === 'ready' || c.state === 'hurt';
+    if (c.state === 'dead' || c.state === 'missing' || c.state === 'held' || s.field?.team.includes(c.id)) continue; if (c.state === 'ready' && c.hp < c.maxHp) { c.state = 'hurt'; c.left = bedTime(s, c); } const resting = c.state === 'ready' || c.state === 'hurt' || c.state === 'training';
     if (c.left > 0 && --c.left === 0) { if (c.state === 'hurt') { c.hp = c.maxHp; tell(`${c.short} is fit for duty again`, 'good', 'crew', { to: { to: 'person', crew: c.id } }); } else if (c.state === 'away' || c.state === 'resting') tell(`${c.short} is back at the base`, 'good', 'crew', { to: { to: 'person', crew: c.id } }); c.state = 'ready'; }
     if (!resting || c.strain <= 0) { c.calm = 0; continue; } c.calm = (c.calm ?? 0) + p.ease; if (c.calm >= 1 - EPS) { c.calm = 0; strain(c, -1); }
   }
@@ -100,7 +102,7 @@ export function labour(s: GameState, p: Pace, tell: Tell, idle = false): boolean
   return done;
 }
 /** Is anything under way that would go on without us? */
-export const underWay = (s: GameState): boolean => !!s.study.current || s.computer.list.length > 0 || s.rooms.some(r => r && (r.left > 0 || r.broken > 0)) || s.worlds.some(w => w.building > 0 || (working(w) && w.planets.some(p => p.works.some(b => b.left > 0)))) || s.crew.some(c => c.left > 0 || (c.state === 'ready' && (c.hp < c.maxHp || (c.strain > 0 && sum(s, 'rest') > -1))));
+export const underWay = (s: GameState): boolean => !!s.study.current || s.computer.list.length > 0 || s.rooms.some(r => r && (r.left > 0 || r.broken > 0)) || s.worlds.some(w => w.building > 0 || (working(w) && w.planets.some(p => p.works.some(b => b.left > 0)))) || s.crew.some(c => c.left > 0 || !!c.training || (c.state === 'ready' && (c.hp < c.maxHp || (c.strain > 0 && sum(s, 'rest') > -1))));
 
 // ---- what comes next --------------------------------------------------------------------------------------------------------
 export interface Coming { text: string; kind: string; seconds: number; to: Target; /** Good to know, but nothing to stop for. */ minor?: true }
@@ -113,6 +115,7 @@ export function coming(s: GameState): Coming[] {
   s.rooms.forEach((r, slot) => { if (r) add(ROOMS[r.id].name, 'room', r.left || r.broken, { to: 'slot', slot, room: '' }); });
   for (const w of s.worlds) { add(`The outpost on ${w.name}`, 'station', w.building, { to: 'world', world: w.i }); if (working(w)) w.planets.forEach((p, planet) => { for (const b of p.works) add(`${WORKS[b.id].name} on ${p.name}`, 'station', b.left, { to: 'ground', world: w.i, planet, at: b.at }, true); }); }
   for (const c of s.crew) if (c.state === 'hurt' || c.state === 'resting' || (c.state === 'away' && c.left > 0)) add(c.state === 'hurt' ? `${c.short} is fit again` : `${c.short} is back`, 'crew', c.left, { to: 'person', crew: c.id }, true);
+  for (const c of s.crew) if (c.training) add(`${c.short} has finished training`, 'crew', trainingTime(s, c), { to: 'person', crew: c.id }, true);
   return out.sort((a, b) => a.seconds - b.seconds);
 }
 /** What skipping ahead goes to. */

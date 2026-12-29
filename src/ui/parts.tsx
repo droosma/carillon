@@ -66,7 +66,7 @@ export function Health({ of }: { of: Crew }) { return <span class="health" role=
 export function Strain({ of }: { of: Crew }) { return of.strain > 0 ? <span class={cx('strain', of.strain >= 3 && 'much')} role="img" aria-label={`Strain ${of.strain} of 5`}>{Array.from({ length: of.strain }, (_, i) => <i key={i} />)}</span> : null; }
 export const roleName = (c: Crew): string => ROLES[c.role].name;
 /** Why somebody is not here, in two or three words. */
-export function away(c: Crew): string { const w = c.left > 0 ? clock(c.left) : ''; switch (c.state) { case 'ready': return c.strain >= 3 ? 'tired' : ''; case 'resting': return w ? `back in ${w}` : 'resting'; case 'hurt': return `hurt, ${w || 'mending'}`; case 'away': return w ? `away, ${w}` : 'away'; case 'missing': return 'missing'; case 'held': return 'held'; case 'dead': return 'died'; } }
+export function away(c: Crew): string { const w = c.left > 0 ? clock(c.left) : ''; switch (c.state) { case 'ready': return c.strain >= 3 ? 'tired' : ''; case 'resting': return w ? `back in ${w}` : 'resting'; case 'hurt': return `hurt, ${w || 'mending'}`; case 'training': return 'training'; case 'away': return w ? `away, ${w}` : 'away'; case 'missing': return 'missing'; case 'held': return 'held'; case 'dead': return 'died'; } }
 
 // ---- numbers -------------------------------------------------------------------------------------------------------
 export function Bar({ v, of = 100, tone = '', marks = [], label }: { v: number; of?: number; tone?: string; marks?: number[]; label?: string }) {

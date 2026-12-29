@@ -58,7 +58,7 @@ export const odds = (s: GameState, team: Crew[], check: Check, ctx: CheckContext
 
 export function rollBand(s: GameState, o: Odds): { roll: number; band: Band } {
   const roll = d100(s), band: Band = roll <= o.triumph ? 'triumph' : roll <= o.chance ? 'success' : roll <= o.setback ? 'setback' : 'failure';
-  s.stats.checks++; if (band === 'triumph' || band === 'success') { s.stats.good++; s.lessons = 0; } else if (band === 'failure') s.lessons++;
+  s.stats.checks++; if (band === 'triumph' || band === 'success') { s.stats.good++; s.lessons = 0; } else { s.flags.not_good = (s.flags.not_good ?? 0) + 1; if (band === 'failure') s.lessons++; }
   return { roll, band };
 }
 

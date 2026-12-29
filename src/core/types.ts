@@ -287,7 +287,7 @@ export interface Place {
   look: number; know: 0 | 1 | 2 | 3; seen: boolean; left: number; silent: boolean; site: string; rescue: boolean;
   /** Outside our galaxy. */ coda?: true;
 }
-export type CrewState = 'ready' | 'resting' | 'hurt' | 'away' | 'missing' | 'held' | 'dead';
+export type CrewState = 'ready' | 'resting' | 'hurt' | 'training' | 'away' | 'missing' | 'held' | 'dead';
 export interface CrewLook { skin: string; hair: string; coat: string; trim: string; head: number; style: number; extra: string }
 export interface Crew {
   id: string; name: string; short: string; role: RoleId;
@@ -298,6 +298,10 @@ export interface Crew {
   choose: number[];
   hp: number; maxHp: number; strain: number;
   state: CrewState; /** Seconds until ready. */ left: number; /** How far the next point of strain has worn off, 0 to 1. */ calm?: number;
+  /** The course they are on in the Training hall. `left` and `all` are seconds of work without a teacher. */ training?: { course: Course; left: number; all: number };
+  /** Courses finished. */ courses?: number;
+  /** The role whose action they have learned as a second trade. */ trade?: RoleId;
+  /** How far they got in courses they were called back from, 0 to 1. */ learnt?: Partial<Record<string, number>>;
   trips: number;
   /** Lives at Antiphon, not at Carillon Base. */ far?: true;
   /** The one person they look out for, once two people have been through enough together. */
@@ -305,6 +309,8 @@ export interface Crew {
   /** How and where they were lost. */
   lost?: { week: number; world: string; how: string };
 }
+/** What somebody can train in the Training hall. */
+export type Course = { kind: 'skill'; skill: Skill } | { kind: 'trade'; role: RoleId } | { kind: 'together'; with: string };
 export interface Opinion { text: string; v: number; week: number; /** Fades by one a week. */ fades: boolean }
 export interface PowerState { met: boolean; seat: number; strength: number; opinions: Opinion[]; treaties: TreatyId[]; /** When a treaty runs out, or a silence ends: a moment, in seconds since the start. */ until: Partial<Record<TreatyId | 'talk' | 'aid', number>>; rival: Partial<Record<PowerId, number>> }
 export interface MinorState { met: boolean; world: number; steps: number; friend: boolean; lost: boolean }
@@ -410,6 +416,7 @@ export interface Expedition {
   step: 'scene' | 'clash' | 'between' | 'gate' | 'shut' | 'over';
   /** Somebody has already tried to mend the call blade here. */ tried?: true;
   /** The shut gate has been opened for them to leave. */ opened?: true;
+  /** People who have used their second trade on this mission. */ traded?: string[];
   /** Already home: they left a battle through the gate, and the others did not get out. */ through?: string[];
   /** Where it has been before this, in one go, from gate to gate. */ stops?: { world: number; planet: number }[];
   /** What those places gave us, for the report: they are written down when the team leaves. */ told?: Change[]; found?: number[]; levelled?: string[];
@@ -423,7 +430,7 @@ export interface Expedition {
   report: TripReport | null;
 }
 export interface TripReport { title: string; lines: Change[]; routed: boolean; levelled: string[]; /** Worlds that lit up. */ found: number[] }
-export interface Raid { foe: FoeId; strength: number; resolve: number; defenders: string[]; step: 'muster' | 'clash' | 'over'; won: boolean; clash: Clash | null; lines: Change[]; flooded: boolean; /** Part of a story scene, which decides what winning and losing mean. */ scene: boolean; /** At Antiphon. */ far?: true }
+export interface Raid { foe: FoeId; strength: number; resolve: number; defenders: string[]; step: 'muster' | 'clash' | 'over'; won: boolean; clash: Clash | null; lines: Change[]; flooded: boolean; /** People who have used their second trade in this attack. */ traded?: string[]; /** Part of a story scene, which decides what winning and losing mean. */ scene: boolean; /** At Antiphon. */ far?: true }
 
 /** Things that take over the screen, answered in order. Everything else is a card. */
 export type Pending =

@@ -38,7 +38,7 @@ export function autoChance(s: GameState): number {
   const begun = s.field?.clash; if (!begun || begun.over) return 0;
   const c = quick(begun), st = { ...stageOf(s), team: stillThere(s, begun) }, extra = carried(s.field!.kits, s.field!.approach), dice = { rng: (s.rng ^ OTHER_DICE) | 0 }; let won = 0;
   for (let i = 0; i < TRIES; i++) {
-    const game: GameState = { ...s, rng: dice.rng, stats: { ...s.stats } }, clash: Clash = { ...c, used: [...c.used] };
+    const game: GameState = { ...s, rng: dice.rng, stats: { ...s.stats }, flags: { ...s.flags }, field: { ...s.field!, traded: [...(s.field!.traded ?? [])] } }, clash: Clash = { ...c, used: [...c.used] };
     const team = st.team.map(p => ({ ...p, skill: { ...p.skill }, choose: [...p.choose] })), stage = { ...st, team };
     while (!clash.over && able(team).length) {
       const views = tacticViews(game, clash, stage), r = fight(game, clash, sensibleTactic(game, clash, stage, views), stage, { team, world: st.world, extra }, undefined, views); if (!r.ok) throw new Error(r.why);

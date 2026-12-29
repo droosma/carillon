@@ -32,7 +32,7 @@ export function halfway(seed = 1): GameState {
 }
 export function campaignFights(seeds: number, difficulty: GameState['difficulty'] = 'standard'): GameState[] {
   const fights: GameState[] = [];
-  for (let seed = 1; seed <= seeds; seed++) play(seed, 'steady', difficulty, { step: (g, _, ok) => { const c = g.field?.clash; if (ok && g.field?.step === 'clash' && c && !c.over && !c.last) fights.push(structuredClone(g)); } });
+  for (let seed = 1; seed <= seeds; seed++) play(seed, 'steady', difficulty, { noSchool: true, step: (g, _, ok) => { const c = g.field?.clash; if (ok && g.field?.step === 'clash' && c && !c.over && !c.last) fights.push(structuredClone(g)); } });
   return fights;
 }
 export function reallyWon(from: GameState): number {
