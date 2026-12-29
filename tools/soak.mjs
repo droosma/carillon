@@ -163,7 +163,7 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
     hand('pointermove'); if (u.busy) { fight?.skip(); if (r() < 0.1) hand('pointerdown'); await wait(40); continue; } // now and then it is too impatient to watch
     if (album) { const k = kind(); seen[k] = (seen[k] ?? 0) + 1; if (seen[k] <= album) await picture(); }
     let b = null, name = ''; const pick = (k, sel, odds = 1) => { if (b || r() > odds) return; const l = all(sel); if (l.length) { b = any(l); name = k; } };
-    pick('result', '.result .btn.gold'); pick('fight', '.tactic .choose'); pick('option', '.option .choose'); pick('between', '.between .two .btn');
+    pick('a new number', '.meet .btn.gold'); pick('result', '.result .btn.gold'); pick('fight', '.tactic .choose'); pick('option', '.option .choose'); pick('between', '.between .two .btn');
     if (!b && document.querySelector('.scene.leap')) {
       const back = '.scene.leap .launch .btn:not(.gold)';
       pick('back', back, 0.1); pick('launch', '.scene.leap .btn.gold', 0.8); pick('another stop', '.scene.leap .stop:not(.on)', 0.5); pick('how', '.scene.leap .approach button:not(.on)', 0.5); pick('back', back);

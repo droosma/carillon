@@ -2,7 +2,7 @@
 # Plays the first minutes of the build in dist/ the way GitHub Pages serves it: the opening, a landing, a scene, and the clock that starts afterwards.
 #   npm run build && sh tools/checks/smoke.sh [low|high]      pictures in .cache/shots. Two minutes, more on a busy computer. Fails when a step fails.
 cd "$(dirname "$0")/../.." || exit 1
-ON='eval:(async()=>{const q=s=>document.querySelector(s),on=s=>{const b=q(s);return b?.offsetParent&&b.ariaDisabled!=="true"?(b.click(),true):false};for(let i=0;i<900&&!q(".dial");i++){on(".result .btn.gold")||on(".scene .btn.gold")||on(".option .choose")||on(".tactic .choose");await new Promise(r=>setTimeout(r,150))}return q(".time")?.innerText})()'
+ON='eval:(async()=>{const q=s=>document.querySelector(s),on=s=>{const b=q(s);return b?.offsetParent&&b.ariaDisabled!=="true"?(b.click(),true):false};for(let i=0;i<900&&!q(".dial");i++){on(".meet .btn.gold")||on(".result .btn.gold")||on(".scene .btn.gold")||on(".option .choose")||on(".tactic .choose");await new Promise(r=>setTimeout(r,150))}while(on(".meet .btn.gold"))await new Promise(r=>setTimeout(r,300));return q(".time")?.innerText})()'
 NOW='eval:document.querySelector(".time .date")?.innerText'
 node tools/checks/serve.mjs 4182 & P=$!; sleep 0.7
 S=.cache/shots; mkdir -p $S; L=$(mktemp)

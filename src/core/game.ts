@@ -1,5 +1,8 @@
 // The front door. Screens read the state and call these commands; nothing else changes the game.
 import { compute, computeFirst, computeShare } from './address.ts';
+import { meet, numberShown } from './adviser.ts';
+import { numberIds } from '../content/numbers.ts';
+import type { NumberId } from '../content/numbers.ts';
 import { autoResolve } from './battle/auto.ts';
 import { lead, playBattle, type BattleAct, type BattleEvent } from './battle/battle.ts';
 import { build as raise, clear as clearWork } from './ground.ts';
@@ -25,7 +28,7 @@ import { newClash } from './clash.ts';
 import { startScene } from './scene.ts';
 import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, RelicId, Reply, RoomId, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
 
-export const VERSION = 12;
+export const VERSION = 13;
 /** Bring a game that was saved by an earlier version up to date. False when it is too old for that. */
 export function upgrade(s: GameState): boolean {
   if (s.version === 4) { addCoda(s); if (s.study.done.includes('long_ring')) hearCoda(s); s.version = 5; }
@@ -36,6 +39,8 @@ export function upgrade(s: GameState): boolean {
   if (s.version === 9) s.version = 10;
   if (s.version === 10) s.version = 11;
   if (s.version === 11) s.version = 12;
+  // numbers that were in the bar before they were explained are not explained all at once
+  if (s.version === 12) { for (const id of numberIds) if (numberShown(s, id)) meet(s, id); s.version = 13; }
   s.alone ??= BAL.clock.alone.first; return s.version === VERSION;
 }
 /** Until version 5 the game moved a week at a time, and everything was counted in weeks. */
@@ -101,6 +106,7 @@ export type Command =
   | { do: 'launch'; world: number; /** Left out: wherever something is waiting. */ planet?: number; team: string[]; approach: Approach; kits: KitId[] } | { do: 'field_choose'; option: string; lead?: string } | { do: 'field_fight'; tactic: TacticId; lead?: string } | { do: 'field_next' } | { do: 'press_on' } | { do: 'come_home' } /** From the gate where the team stands to another one. */ | { do: 'go_on'; world: number; planet?: number; approach: Approach } | { do: 'field_close' }
   /** Lead the fight that is about to begin. */ | { do: 'lead' } | { do: 'battle'; act: BattleAct } | { do: 'auto' }
   | { do: 'open_gate'; how: 'mend' | 'home' | 'wait'; lead?: string }
+  /** A number of the top bar has been explained. */ | { do: 'meet'; number: NumberId; /** Its card was closed. */ card?: boolean }
   | { do: 'open_card'; card: number } | { do: 'close_card' } | { do: 'answer'; option: string; lead?: string } | { do: 'proceed' }
   | { do: 'build'; slot: number; room: RoomId } | { do: 'move_room'; from: number; to: number } | { do: 'clear_room'; slot: number } | { do: 'repair' } | { do: 'study'; topic: TopicId } | { do: 'relic'; relic: RelicId; what: 'study' | 'keep' | 'return' } | { do: 'craft'; kit: KitId }
   | { do: 'recruit'; crew: string } | { do: 'dismiss'; crew: string } | { do: 'perk'; crew: string; perk: PerkId } | { do: 'way_station'; world: number; crew: string }
@@ -117,6 +123,7 @@ export function run(s: GameState, c: Command): Reply & { lines?: (Change | News)
   switch (c.do) {
     case 'launch': { if (s.queue.length) return no('Something needs your answer first.'); const team = c.team.map(i => byId(s, i)).filter(p => !!p); return launch(s, placeOf(s.worlds[c.world], c.planet ?? bestPlanet(s, s.worlds[c.world])), team, c.approach, c.kits); }
     case 'field_choose': return fieldChoose(s, c.option, c.lead); case 'field_fight': { const r = fieldFight(s, c.tactic, c.lead); if (r.ok) s.flags.fought = 1; return r; } case 'field_next': return fieldNext(s); case 'auto': { const r = autoResolve(s); if (r.ok) s.flags.fought = 1; return r; } case 'lead': return lead(s); case 'battle': return playBattle(s, c.act); case 'press_on': return pressOn(s); case 'come_home': return comeHome(s); case 'go_on': return goOn(s, placeOf(s.worlds[c.world], c.planet ?? bestPlanet(s, s.worlds[c.world])), c.approach); case 'field_close': return fieldClose(s); case 'open_gate': return openGate(s, c.how, c.lead);
+    case 'meet': meet(s, c.number, c.card); return { ok: true };
     case 'open_card': return openCard(s, c.card); case 'close_card': return closeCard(s); case 'answer': return answer(s, c.option, c.lead); case 'proceed': return proceed(s);
     case 'build': return build(s, c.slot, c.room); case 'move_room': return moveRoom(s, c.from, c.to); case 'clear_room': return clearRoom(s, c.slot); case 'repair': return repair(s); case 'work': return raise(s, s.worlds[c.world], c.planet, c.at, c.work); case 'clear_work': return clearWork(s, s.worlds[c.world], c.planet, c.at); case 'compute': return compute(s, s.worlds[c.world]); // the work itself takes time
     case 'compute_first': return computeFirst(s, s.worlds[c.world]); case 'compute_share': return computeShare(s, c.share); case 'study': return study(s, c.topic); case 'relic': return relic(s, c.relic, c.what); case 'craft': return craft(s, c.kit);

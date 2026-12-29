@@ -67,6 +67,12 @@ The rest, with the words the screens use for it, is in `docs/CLOCK.md`.
   there may be an attack, on any night.
 - **Integrity** (0 to 100, `wall`) is what is left of the base. Attacks break it. At nothing the base falls: an ending.
 
+When Echo, Mandate or Integrity is first in the top bar, Haverkamp says what it is and what to do about it, and the clock waits. There is one such card
+between two missions, or one a week when nobody goes, in that order; the line about what to do next waits until the card is closed. Until then the number
+stays lit softly. The stores light up once and get no card. A click or a touch on any number explains it, and after a click its card does not come.
+The words are in `src/content/numbers.ts`, for the card, the hint and the help. A veteran hears none of it, and a game saved before this was built is not
+told what has been in its bar already.
+
 ## Trips and checks
 
 A trip costs Supply for the distance and for each person. **Quiet**, **Standard** and **Bold** go one, two or three encounters deep

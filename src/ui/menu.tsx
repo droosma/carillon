@@ -6,6 +6,7 @@ import { BAL } from '../content/balance.ts';
 import { ROLES } from '../content/crew.ts';
 import { TACTICS } from '../content/foes.ts';
 import { FEATURES } from '../content/biomes.ts';
+import { NUMBERS, type NumberId } from '../content/numbers.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
 import { ROOMS } from '../content/rooms.ts';
 import { TOPICS } from '../content/topics.ts';
@@ -18,7 +19,7 @@ import { sound } from '../audio/sound.ts';
 import { readAloud, useVoices } from './aloud.tsx';
 import { SPEEDS } from './beat.ts';
 import { Icon } from './icons.tsx';
-import { BAND, Button, Crest, cx, Danger, Key, RES_NAME, Sheet, SKILL_NAME } from './parts.tsx';
+import { BAND, Button, Crest, cx, Danger, Key, Sheet, SKILL_NAME } from './parts.tsx';
 import { change, dropSave, importSave, leave, loadFrom, loadText, saves, saveText, saveTo, saving, set, settings, toast, type SaveInfo, type Settings, type SlotName, trial } from './session.ts';
 import { forget, theatre } from './stage.ts';
 
@@ -91,20 +92,21 @@ export function Menu({ s }: { s: GameState }) {
 interface Word { word: string; text: ComponentChildren; plain?: string; icon?: string; mark?: ComponentChildren; /** Not on screen yet: which part of the game brings it. */ of?: System; /** Other words people might look for. */ also?: string }
 interface Group { name: string; icon: string; words: Word[]; note?: string }
 const A = BAL.approach, C = BAL.clash, W = BAL.openings;
+const number = (id: NumberId, more: Partial<Word> = {}): Word => { const n = NUMBERS[id]; return { word: n.name, icon: n.icon, text: n.more ? `${n.text} ${n.more}` : n.text, ...more }; };
 /** An amount of time that stays together on one line. */
 const time = (seconds: number): string => span(seconds).replace(/ /g, '\u00a0');
 export function groups(s: GameState): Group[] {
   const role = (id: RoleId): Word => ({ word: ROLES[id].name, icon: id, text: `${ROLES[id].text} Best at ${SKILL_NAME[ROLES[id].main]}. In a fight: ${TACTICS[ROLES[id].tactic as TacticId].name.toLowerCase()}.` }), met = powerIds.filter(p => s.powers[p].met), known = minorIds.filter(m => s.minors[m].met);
   return [
     { name: 'What we have', icon: 'supply', words: [
-      { word: RES_NAME.supply, icon: 'supply', text: 'Food, fuel, ammunition and spare parts. Missions, rooms, outposts, repairs and everything we build on a planet are paid in Supply.', also: 'money food' },
-      { word: RES_NAME.insight, icon: 'insight', text: 'What we have found out. It goes by itself into the address computer and the current project.', also: 'insight science' },
+      number('supply', { also: 'money food' }),
+      number('insight', { also: 'insight science' }),
       { word: 'Project', icon: 'research', of: 'research', text: 'What the lab is working on. One at a time. Changing it loses nothing.', also: 'research study topic' },
-      { word: RES_NAME.influence, icon: 'influence', text: 'What others would do for us. For recruits and treaties.' },
-      { word: RES_NAME.bellmetal, icon: 'bellmetal', text: 'The dark metal that gates are made of. Rare. For the largest rooms, and for the end of all this.', also: 'metal bellmetal' },
-      { word: 'Mandate', icon: 'mandate', of: 'mandate', text: `The patience of the Council: eleven governments that know we exist, and pay. Every ${BAL.income.perMandate} points bring 1 Supply a week. It runs down by itself; new systems and answered questions restore it. At nothing they shut us down.`, also: 'council' },
-      { word: 'Echo', icon: 'echo', of: 'echo', text: `How far our gate can be traced. Every opening sends a pulse through the Lattice, and about ${BAL.echo.fade}% of what is left dies away every week, a little at a time. From ${BAL.raid.from} on, the Reign may find us.`, also: 'noise loud pulse' },
-      { word: 'Integrity', icon: 'wall', of: 'raids', text: 'What is left of the base: doors, shields, rock. Attacks break it, repairs restore it. At nothing the base falls.', also: 'wall repair' },
+      number('influence'),
+      number('bellmetal', { also: 'metal bellmetal' }),
+      number('mandate', { of: 'mandate', also: 'council' }),
+      number('echo', { of: 'echo', also: 'noise loud pulse' }),
+      number('wall', { of: 'raids', also: 'wall repair' }),
       { word: 'Room', icon: 'station', of: 'station', text: 'The base is a ring of rooms round the gate chamber, and an outer ring that has no power yet. Some rooms do more next to each other. Moving one is cheap.', also: 'base build' },
       { word: 'Relic', icon: 'relic', text: 'Something old that a team brought back. Dismantle it for Research, keep it for what it does, or return it to whoever lost it.', also: 'find' },
       { word: 'Kit', icon: 'kit', of: 'kits', text: 'Equipment from the Engineering bay, to take on a mission. Each one helps with one kind of trouble.' },
