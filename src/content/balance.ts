@@ -56,6 +56,7 @@ export const BAL = {
   // the station
   build: { crews: 1, move: 3, repairMost: 20, repairPer: 2 }, /** Each way station we already have makes the next one dearer. */ station: { supply: 12, more: 3, weeks: 2, /** Supply a week, before anything is built round it. */ pays: 1 },
   /** Building on a planet: each thing already there makes the next dearer, and so does the outer ring. Hexagons looked at per encounter, when the station opens, and every week after that. */ works: { more: 2, far: 2, perStage: 3, opening: 7, perWeek: 1 }, study: [14, 29, 50, 76], studyCarry: 1, relicSlots: 2, relicSpare: 5, kitSpare: 5,
+  /** Findings of what lives on a planet. A week of a field lab: for the first place with life next to it, the second and the third. Each further lab on the same kind of planet counts for this share. A team: for each encounter. */ life: { lab: [6, 4, 2], second: 0.5, team: 5, medic: 8, steps: [25, 60, 100], most: 100 },
   mandate: { /** By season: patience runs out. */ drift: [1, 2, 3], newWorld: 1, episode: 2, relic: 1, topic: 0, treaty: 2, death: -5, rout: -3, broke: 3, rescue: 4 },
   /** Percent of Echo that is gone again in a week. */ echo: { fade: 10 },
 

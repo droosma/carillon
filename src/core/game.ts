@@ -28,7 +28,7 @@ import { newClash } from './clash.ts';
 import { startScene } from './scene.ts';
 import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, RelicId, Reply, RoomId, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
 
-export const VERSION = 13;
+export const VERSION = 14;
 /** Bring a game that was saved by an earlier version up to date. False when it is too old for that. */
 export function upgrade(s: GameState): boolean {
   if (s.version === 4) { addCoda(s); if (s.study.done.includes('long_ring')) hearCoda(s); s.version = 5; }
@@ -41,6 +41,7 @@ export function upgrade(s: GameState): boolean {
   if (s.version === 11) s.version = 12;
   // numbers that were in the bar before they were explained are not explained all at once
   if (s.version === 12) { for (const id of numberIds) if (numberShown(s, id)) meet(s, id); s.version = 13; }
+  if (s.version === 13) { s.life = {}; s.version = 14; }
   s.alone ??= BAL.clock.alone.first; return s.version === VERSION;
 }
 /** Until version 5 the game moved a week at a time, and everything was counted in weeks. */
@@ -66,7 +67,7 @@ function toSeconds(s: Old): void {
 export function newGame(seed: number, difficulty: Difficulty = 'standard', veteran = false, drawn: Record<string, number> = {}): GameState {
   const s: GameState = {
     version: VERSION, seed, rng: seed | 0, difficulty, week: 1, second: 7, owed: 0, alone: BAL.clock.alone.first, season: 1, res: { ...BAL.start.res }, part: {}, mandate: BAL.start.mandate, echo: BAL.start.echo, wall: 100, openings: BAL.openings.first, charge: 0, worlds: [], crew: [], candidates: [], bonds: {}, nextRecruit: 1,
-    rooms: Array.from({ length: 18 }, () => null), far: null, study: { current: null, points: {}, /** How to run a way station is something a water board knows. */ done: ['way_stations'] }, computer: { list: [], share: BAL.address.share, points: {} }, kits: (Object.keys(KITS) as KitId[]).filter(k => KITS[k].from === ('start' as string)), relics: [],
+    rooms: Array.from({ length: 18 }, () => null), far: null, study: { current: null, points: {}, /** How to run a way station is something a water board knows. */ done: ['way_stations'] }, computer: { list: [], share: BAL.address.share, points: {} }, life: {}, kits: (Object.keys(KITS) as KitId[]).filter(k => KITS[k].from === ('start' as string)), relics: [],
     powers: Object.fromEntries(powerIds.map(p => [p, { met: false, seat: 0, strength: BAL.powers.strength[p], opinions: [], treaties: [], until: {}, rival: {} }])) as unknown as GameState['powers'], minors: Object.fromEntries(minorIds.map(m => [m, { met: false, world: 0, steps: 0, friend: false, lost: false }])) as GameState['minors'],
     flags: veteran ? { veteran: 1 } : {}, choices: {}, lasting: {}, later: [], threads: [], done: [], seen: {}, queue: [], cards: [], nextCard: 1, field: null, raid: null, raidRest: 0, hush: 0, hushRate: 0, lessons: 0, drawn: { ...drawn }, log: [], stats: { trips: 0, openings: 0, checks: 0, good: 0, lost: 0, saved: 0, raids: 0, raidsWon: 0, found: 0, peak: BAL.start.res.supply }, ending: null,
   };

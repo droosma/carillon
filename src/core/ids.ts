@@ -9,7 +9,7 @@ export type FeatureId =
 export type LandId =
    | 'gate' | 'mark' | 'open' | 'rich' | 'high' | 'old' | 'seam' | 'rough';
 export type WorkId =
-   | 'garden' | 'barn' | 'mast' | 'dig' | 'pit' | 'table' | 'hedge';
+   | 'garden' | 'barn' | 'mast' | 'dig' | 'pit' | 'table' | 'hedge' | 'field_lab';
 export type PowerId =
    | 'escheat' | 'longtow' | 'colloquy' | 'stillwright' | 'quittance';
 export type MinorId =
