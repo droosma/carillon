@@ -140,9 +140,9 @@ export function sync(): void {
   if (!whole || !theatre?.film || !playing() || ui.stage !== 'game') return; theatre.drift = 0; const s = game(), fresh = before === ''; theatre.far(s.worlds.some(w => w.coda && w.know > 0)); theatre.map.update(systems(s), fresh || settings.calm); before = 'x'; if (doing) return;
   if (inBattle(s)) { theatre.map.hub = -1; landed = ''; fromHome = !!s.field!.opened || bladeBroken(s); if (!showingField(s)) { setField(s); sound.place(standing(s).biome); } return; }
   if (s.field) { if (ui.leap) return; theatre.map.hub = -1; if (forgetField()) theatre.endBattle(); if (landed !== `${s.field.world}:${s.field.planet}:${s.stats.openings}`) land(s, true); else if (theatre.place !== 'world') { theatre.map.course(0, null); theatre.toWorld(1.35); sound.place(standing(s).biome); } if (mute !== bladeBroken(s)) show(s, standing(s)); fromHome = !!s.field.opened || mute; return; } landed = ''; theatre.map.hub = -1;
-  const f = front(s); if (s.ending || f?.type === 'ending') return; if (ui.land && !f && ui.panel !== 'station') { show(s, placeOf(s.worlds[ui.land.world], ui.land.planet)); theatre.company.clear(); if (theatre.place !== 'world' || !theatre.wide) theatre.toLand(); theatre.choose({ i: ui.land.at, planet: -1 }); return; }
-  const inside = !!f || ui.panel === 'station'; if (inside) { rooms(s); if (f?.type === 'raid') { siege(s); return; } if (theatre.place !== 'station') { theatre.toStation(); if (ui.panel !== 'station') theatre.toRoom(null); } } else if (theatre.place !== 'map') theatre.toMap();
-  theatre.choose(theatre.place === 'station' ? (ui.slot === null ? null : { i: ui.slot, planet: -1 }) : ui.world >= 0 ? { i: ui.world, planet: ui.plan?.planet ?? -1 } : null);
+  const f = front(s); if (s.ending || f?.type === 'ending') { theatre.choose(null); return; } if (ui.land && !f && ui.panel !== 'station') { show(s, placeOf(s.worlds[ui.land.world], ui.land.planet)); theatre.company.clear(); if (theatre.place !== 'world' || !theatre.wide) theatre.toLand(); theatre.choose({ i: ui.land.at, planet: -1 }); return; }
+  const inside = !!f || ui.panel === 'station'; if (inside) { rooms(s); if (f?.type === 'raid') { siege(s); theatre.choose(null); return; } if (theatre.place !== 'station') { theatre.toStation(); if (ui.panel !== 'station') theatre.toRoom(null); } } else if (theatre.place !== 'map') theatre.toMap();
+  theatre.choose(theatre.place === 'station' ? (f || ui.slot === null ? null : { i: ui.slot, planet: -1 }) : ui.world >= 0 ? { i: ui.world, planet: ui.plan?.planet ?? -1 } : null);
 }
 /** A new or loaded game: nothing of the last one stays on screen. */
 export function forget(): void { before = ''; landed = ''; if (forgetField()) theatre.endBattle(); theatre.company.clear(); }
@@ -218,9 +218,16 @@ onAct((c, r) => {
   if (c.do === 'build' || c.do === 'move_room' || c.do === 'work') sound.build();
 });
 
+/** Whether a click on this, in the picture as it is now, does anything. */
+function chooses(hit: Hit): boolean {
+  if (ui.busy || !playing() || ui.stage !== 'game') return false; const s = game(); if (s.ending || front(s)) return false;
+  if (theatre.place === 'station') return ui.panel === 'station' && !s.field && hit.i < s.rooms.length;
+  return theatre.place === 'map' || (!!ui.land && !s.field);
+}
 /** What the pointer does to the picture. */
 export function wire(open: (hit: Hit) => void, slot: (i: number) => void, back: () => void, plot: (i: number) => void, down: (world: number, planet: number) => void, up: () => void): void {
   theatre.onPast = way => { if (ui.busy || !playing() || ui.stage !== 'game') return; if (way === 'out' && ui.land) up(); else if (way === 'in' && ui.plan && !ui.panel && !front(game())) down(ui.plan.world, ui.plan.planet); };
-  theatre.onPick = (hit, how) => { if (ui.busy || !playing()) return; if (theatre.place === 'station') { if (how === 'click' && ui.panel === 'station') slot(hit?.i ?? -2); return; } if (theatre.place === 'world' && ui.land) { if (how === 'click') plot(hit?.i ?? -1); return; } if (theatre.place !== 'map' || front(game())) return; if (how === 'hover') { const i = hit?.i ?? -1; if (i !== ui.hover) { ui.hover = i; redraw(); } return; } if (hit && how === 'open' && ui.world === hit.i && ui.plan) { down(hit.i, hit.planet >= 0 ? hit.planet : ui.plan.planet); return; } if (hit) { if (!ui.leap || game().worlds[hit.i].know >= 2) sound.touch(sixOf(game().worlds[hit.i])); open(hit); } else if (how === 'click') back(); };
+  theatre.may = chooses;
+  theatre.onPick = (hit, how) => { if (how === 'hover') { const i = theatre.place === 'map' ? hit?.i ?? -1 : -1; if (i !== ui.hover) { ui.hover = i; redraw(); } return; } if (ui.busy || !playing()) return; if (theatre.place === 'station') { if (how === 'click' && chooses(hit ?? { i: -1, planet: -1 })) slot(hit?.i ?? -2); return; } if (theatre.place === 'world' && ui.land) { if (how === 'click') plot(hit?.i ?? -1); return; } if (theatre.place !== 'map' || front(game())) return; if (hit && how === 'open' && ui.world === hit.i && ui.plan) { down(hit.i, hit.planet >= 0 ? hit.planet : ui.plan.planet); return; } if (hit) { if (!ui.leap || game().worlds[hit.i].know >= 2) sound.touch(sixOf(game().worlds[hit.i])); open(hit); } else if (how === 'click') back(); };
   theatre.onBack = back;
 }
