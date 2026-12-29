@@ -257,7 +257,7 @@ export interface Planet {
   /** The call blade is broken until this moment, in seconds since the start. Left out: it is whole. */ blade?: number;
   /** What happened on the last visit, in one line. */ last: string;
   /** How many of its nineteen hexagons we have looked at. */ known: number;
-  /** What we have built there. */ works: { at: number; id: WorkId; /** Seconds until it is finished. */ left: number }[];
+  /** What we have built there. */ works: { at: number; id: WorkId; /** Seconds until it is finished. */ left: number; /** A field lab: its place in the order in which they were built. */ order?: number }[];
   /** Hexagons whose life is gone, because we built on them. */ spoiled?: number[];
 }
 /** A star system: one hexagon on the map. */

@@ -25,6 +25,7 @@ import { away, closeRaid, lastResort, muster, pass, raidFight, startRaid } from 
 import { recall, train } from './training.ts';
 import { now, span, WEEK, weeks } from './time.ts';
 import { newClash } from './clash.ts';
+import { settle } from './life.ts';
 import { startScene } from './scene.ts';
 import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, RelicId, Reply, RoomId, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
 

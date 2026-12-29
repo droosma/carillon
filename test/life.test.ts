@@ -6,12 +6,15 @@ import { EPISODES } from '../src/content/index.ts';
 import { LIFE } from '../src/content/life.ts';
 import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
 import { around, ideas, lands, TILES, workIds, workReply } from '../src/core/ground.ts';
+import { closeFight } from '../src/core/field.ts';
+import { newClash } from '../src/core/clash.ts';
+import { BAL } from '../src/content/balance.ts';
 import { findings, homes, living, studyPace } from '../src/core/life.ts';
 import { underWay } from '../src/core/labour.ts';
 import { WEEK } from '../src/core/time.ts';
 import { asWeeks } from './old-saves.ts';
 import { skip } from './helpers.ts';
-import type { BiomeId, GameState, World } from '../src/core/types.ts';
+import type { BiomeId, Clash, GameState, World } from '../src/core/types.ts';
 
 const biomes = Object.keys(BIOMES) as BiomeId[];
 function planets(n: number): { w: World; k: number }[] {
@@ -25,12 +28,13 @@ function outposts(...kinds: BiomeId[]): { s: GameState; worlds: World[] } {
   worlds.forEach((w, i) => { w.know = 3; w.station = 1; w.minor = ''; w.feature = ''; const p = w.planets[0]; p.biome = kinds[i]; p.seen = true; p.known = TILES; });
   s.res.supply = 500; return { s, worlds };
 }
+let built = 0;
 /** Gives a planet ground on which a lab has exactly so many homes next to it, and puts the lab there. */
 function lab(w: World, n: number): number {
   const p = w.planets[0];
   for (let look = 1; look < 5000; look++) {
     p.look = look; const h = homes(w, 0), at = Array.from({ length: TILES - 1 }, (_, i) => i + 1).find(t => !h.includes(t) && !['rough', 'mark'].includes(lands(w, 0)[t]) && around(t).filter(o => h.includes(o)).length === n);
-    if (at !== undefined) { p.works = [{ at, id: 'field_lab', left: 0 }]; return at; }
+    if (at !== undefined) { p.works = [{ at, id: 'field_lab', left: 0, order: ++built }]; return at; }
   }
   throw new Error(`no ground with ${n} homes beside one spot`);
 }
@@ -63,10 +67,21 @@ describe('the field lab', () => {
   it.each([[1, 6], [2, 10], [3, 12]])('beside %i homes brings %i findings a week', (n, pace) => {
     const { s, worlds: [w] } = outposts('meadow'); lab(w, n); expect(studyPace(s, 'meadow')).toBe(pace); expect(underWay(s)).toBe(true); skip(s, WEEK); expect(findings(s, 'meadow')).toEqual({ points: pace, step: 0 });
   });
-  it('adds only half for a second lab on the same kind, so the same lab is always worth more on another', () => {
-    const pace = (kind: BiomeId, n: number, m: number) => { const { s, worlds: [a, b] } = outposts('meadow', kind); lab(a, n); lab(b, m); return studyPace(s, 'meadow') + (kind === 'meadow' ? 0 : studyPace(s, kind)); };
-    for (const first of [1, 2, 3]) for (const second of [1, 2, 3]) expect(pace('rime', first, second)).toBeGreaterThan(pace('meadow', first, second));
-    expect(pace('meadow', 2, 1)).toBe(10 + 3); expect(pace('meadow', 1, 3)).toBe(12 + 3);
+  it('adds half for each lab built after the first on the same kind, whichever is better', () => {
+    const worth = [6, 10, 12];
+    for (const first of [1, 2, 3]) for (const second of [1, 2, 3]) {
+      const two = (kind: BiomeId) => { const { s, worlds: [a, b] } = outposts('meadow', kind); lab(a, first); lab(b, second); return studyPace(s, 'meadow') + (kind === 'meadow' ? 0 : studyPace(s, kind)); };
+      expect(two('meadow')).toBe(worth[first - 1] + worth[second - 1] / 2); expect(two('rime')).toBe(worth[first - 1] + worth[second - 1]);
+    }
+  });
+  it('goes by the order of building, not by the order of the systems', () => {
+    const { s, worlds: [a, b] } = outposts('meadow', 'meadow'); lab(b, 1); lab(a, 3); expect(studyPace(s, 'meadow')).toBe(6 + 12 / 2);
+  });
+  it('gives every lab that is built the next place in that order', () => {
+    const { s, worlds } = outposts('meadow', 'meadow');
+    for (const w of worlds) { const at = lab(w, 1); w.planets[0].works = [{ at: around(0).find(t => t !== at && !homes(w, 0).includes(t) && ['open', 'rich'].includes(lands(w, 0)[t])) ?? at, id: 'garden', left: 0 }]; }
+    const places = worlds.map(w => { const p = w.planets[0]; for (let look = 1; ; look++) { p.look = look; const l = lands(w, 0), at = around(0).find(t => ['open', 'rich'].includes(l[t]) && workReply(s, w, 0, t, 'field_lab').ok); if (at !== undefined) { p.works = []; expect(run(s, { do: 'work', world: w.i, planet: 0, at, work: 'field_lab' }).ok).toBe(true); return p.works[0].order!; } } });
+    expect(places[1]).toBe(places[0] + 1);
   });
   it('has three steps, and stops at a hundred', () => {
     const { s } = outposts(); for (const [v, step] of [[24, 0], [25, 1], [60, 2], [99.99, 2], [100, 3]] as const) { s.life.meadow = v; expect(findings(s, 'meadow').step).toBe(step); }
@@ -103,9 +118,23 @@ describe('a team where something lives', () => {
   });
 });
 
+describe('a team that is driven off', () => {
+  it('brings home only the findings it could keep', () => {
+    const s = newGame(5), w = s.worlds[s.flags.first_world]; w.planets[0].biome = 'meadow';
+    expect(run(s, { do: 'launch', world: w.i, planet: 0, team: s.crew.filter(c => c.role !== 'medic').slice(0, 2).map(c => c.id), approach: 'standard', kits: [] }).ok).toBe(true);
+    const f = s.field!; f.haul = { res: {}, relics: [], kits: [], study: 0, chords: 0, findings: { meadow: 25 } }; f.clash = newClash(s, 'salvors', { danger: 1 }); f.clash.over = 'driven'; f.clash.last = { text: '', changes: [] } as unknown as Clash['last'];
+    closeFight(s); expect(f.haul.findings).toEqual({ meadow: Math.floor(25 * BAL.clash.keepDriven) }); expect(f.clash.last!.changes.map(c => c.text)).toContain('Half of what you carried is left behind');
+    s.done.push(...EPISODES.filter(e => e.place === 'way_home').map(e => e.id)); f.clash = null; f.step = 'between'; expect(run(s, { do: 'come_home' }).ok).toBe(true); expect(findings(s, 'meadow').points).toBe(12);
+  });
+});
+
 describe('a saved game', () => {
   it('goes on from version 7, from the version before this one and from the present one', () => {
     for (const version of [7, VERSION - 1, VERSION]) { const s = newGame(5); s.version = version; if (version < VERSION) delete (s as Partial<GameState>).life; expect(upgrade(s)).toBe(true); expect(s.version).toBe(VERSION); expect(s.life).toEqual({}); skip(s, WEEK); expect(s.week).toBe(2); }
     const old = asWeeks(newGame(5)); delete (old as Partial<GameState>).life; expect(upgrade(old)).toBe(true); expect(old.life).toEqual({});
+  });
+  it('ends the life under what was already built on it', () => {
+    const s = newGame(5), w = s.worlds[s.flags.first_world], h = homes(w, 0); w.planets[0].works = [{ at: h[0], id: 'garden', left: 0 }];
+    s.version = 12; delete (s as Partial<GameState>).life; expect(upgrade(s)).toBe(true); expect(w.planets[0].spoiled).toEqual([h[0]]); expect(living(w, 0)).toEqual(h.slice(1));
   });
 });

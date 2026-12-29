@@ -296,8 +296,8 @@ their own, and are never the gate, the landmark or broken ground.
 **No screen offers any of this yet**, and nothing uses the findings.
 
 A **field lab** (one a planet, anything flat) stands next to a home, not on it. It brings findings of that kind of planet: 6 a week beside one home, 10 beside
-two, 12 beside three. The best lab on a kind of planet counts in full and each further one half, so the same lab is always worth more on a kind that nobody
-studies yet. Findings run from 0 to 100 for each of the ten kinds: 25 is *seen*, 60 *understood*, 100 *known*. They grow by the second, like research.
+two, 12 beside three. The lab built first on a kind of planet counts in full and each further one half, so a further lab never adds more than half of what
+it would bring on a kind that nobody studies yet. Findings run from 0 to 100 for each of the ten kinds: 25 is *seen*, 60 *understood*, 100 *known*. They grow by the second, like research.
 
 A team on a planet with life brings 5 findings home for each encounter, 8 with a medic. What it carries shrinks with the rest of the haul when it is driven off.
 

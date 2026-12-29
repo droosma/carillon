@@ -6,7 +6,7 @@ import { TOPICS } from '../content/topics.ts';
 import { LANDS, WORKS } from '../content/works.ts';
 import type { BiomeDef, WorkDef } from './defs.ts';
 import { indexOf, neighbours, ring, CELLS } from './hex.ts';
-import { beside, living, spoil } from './life.ts';
+import { beside, living, nextLab, spoil } from './life.ts';
 import { weeks } from './time.ts';
 import type { GameState, LandId, Planet, Reply, Res, WorkId, World } from './types.ts';
 
@@ -71,7 +71,7 @@ export function workReply(s: GameState, w: World, planet: number, at: number, id
   const price = workCost(w, planet, at, id); if (s.res.supply < price) return no(`Needs ${price} Supply.`);
   return living(w, planet).includes(at) ? { ok: true, note: 'Something lives here. Building on it ends it, for good.' } : { ok: true };
 }
-export function build(s: GameState, w: World, planet: number, at: number, id: WorkId): Reply { const r = workReply(s, w, planet, at, id); if (!r.ok) return r; s.res.supply -= workCost(w, planet, at, id); spoil(w, planet, at); w.planets[planet].works.push({ at, id, left: weeks(WORKS[id].weeks) }); return r; }
+export function build(s: GameState, w: World, planet: number, at: number, id: WorkId): Reply { const r = workReply(s, w, planet, at, id); if (!r.ok) return r; s.res.supply -= workCost(w, planet, at, id); spoil(w, planet, at); w.planets[planet].works.push({ at, id, left: weeks(WORKS[id].weeks), ...((WORKS[id] as WorkDef).studies && { order: nextLab(s) }) }); return r; }
 /** Take something down. Half of what it cost comes back. */
 export function clear(s: GameState, w: World, planet: number, at: number): Reply { const p = w.planets[planet], k = p?.works.find(b => b.at === at); if (w.silent) return no('No answer from there. Not any more.'); if (!k) return no('Nothing of ours stands there.'); p.works = p.works.filter(b => b !== k); s.res.supply += Math.floor(WORKS[k.id].cost / 2); return { ok: true }; }
 
