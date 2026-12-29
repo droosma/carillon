@@ -44,6 +44,9 @@ describe('a number that first appears', () => {
     const s = game(); for (const hold of [() => { ui.busy = true; }, () => { ui.panel = 'menu'; }, () => { s.queue.push({ type: 'season', n: 2 }); }, () => { s.field = {} as GameState['field']; }]) { hold(); expect(explaining()).toBe(''); ui.busy = false; ui.panel = null; s.queue = []; s.field = null; }
     expect(explaining()).toBe('supply');
   });
+  it('leaves the screen to a mission that starts while an explanation is open', () => {
+    all(); ui.explain = 'supply'; expect(explaining()).toBe('supply'); game().field = {} as GameState['field']; expect(explaining()).toBe(''); game().field = null; expect(explaining()).toBe('supply');
+  });
   it('stops the clock, which goes on at the speed it had', () => {
     all(); game().week = 2; ui.speed = 2; expect(still()).toBe('reading'); all(); expect(still()).toBe(''); expect(ui.speed).toBe(2); togglePause(); expect(still()).toBe('paused');
   });

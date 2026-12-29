@@ -106,13 +106,12 @@ export function takeBack(): boolean {
 }
 
 // ---- numbers of the top bar --------------------------------------------------------------------------------------
-/** A number that nobody has explained yet, unless the player is in the middle of something: a mission, a scene, the news of an absence, the menu. */
-export function newNumber(): NumberId | '' {
-  const s = state; if (!s || ui.stage !== 'game' || ui.busy || ui.back || ui.elsewhere || ui.panel === 'menu' || ui.panel === 'help' || s.field || front(s) || s.ending) return '';
-  return toMeet(s) ?? '';
-}
+/** Not in the middle of anything: a mission, a scene, an animation, the news of an absence. */
+const atLeisure = (s: GameState): boolean => ui.stage === 'game' && !ui.busy && !ui.back && !ui.elsewhere && !s.field && !front(s) && !s.ending;
+/** A number that nobody has explained yet, when there is room to do so. It does not come over the menu or the help. */
+export const newNumber = (): NumberId | '' => (state && atLeisure(state) && ui.panel !== 'menu' && ui.panel !== 'help' ? toMeet(state) ?? '' : '');
 /** The number that is being explained now, or nothing. */
-export const explaining = (): NumberId | '' => (state && ui.stage === 'game' ? newNumber() || ui.explain : '');
+export const explaining = (): NumberId | '' => newNumber() || (state && atLeisure(state) ? ui.explain : '');
 
 // ---- time ------------------------------------------------------------------------------------------------------------
 let news = 0, saved = 0;
