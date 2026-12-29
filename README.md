@@ -1,5 +1,7 @@
 # Carillon
 
+**Play it here: <https://droosma.github.io/carillon/>**
+
 A strategy game that runs in the browser: an ancient gate network, star systems, planets to settle, teams to send, a secret base, and a story in three
 seasons with eight endings. The galaxy and the base run in real time, and the labs work on while you are away. Missions and fights are turn-based, and
 the clock waits for them. TypeScript, Three.js and Preact; no server.
