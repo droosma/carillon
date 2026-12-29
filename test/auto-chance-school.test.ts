@@ -5,7 +5,7 @@ import type { GameState } from '../src/core/types.ts';
 import { campaignFights, reallyWon } from './auto-fights.ts';
 import { CAMPAIGN_LIMIT } from './helpers.ts';
 
-/** autoChance takes 150 dry runs: near an even chance that is about 4 points of noise. */
+/** autoChance takes 300 dry runs: near an even chance that is about 3 points of noise. */
 const NOISE = 10;
 const trained = (s: GameState, what: 'trade' | 'courses'): boolean => s.field!.team.some(id => s.crew.find(c => c.id === id)![what]);
 const spread = (list: GameState[], n: number): GameState[] => Array.from({ length: Math.min(n, list.length) }, (_, i) => list[Math.floor((i * list.length) / Math.min(n, list.length))]);

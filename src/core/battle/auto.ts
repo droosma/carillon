@@ -9,7 +9,7 @@ import { noise } from './loud.ts';
 import type { Stage } from '../scene.ts';
 import type { Change, Clash, Crew, GameState, Reply, TacticId } from '../types.ts';
 
-const HURT = 0.55, TRIES = 150, OTHER_DICE = 0x5bd1e995;
+const HURT = 0.55, TRIES = 300, OTHER_DICE = 0x5bd1e995;
 
 export function sensibleTactic(s: GameState, c: Clash, st: Stage & { team: Crew[] }, views = tacticViews(s, c, st)): TacticId {
   const team = able(st.team), hp = team.reduce((n, p) => n + p.hp, 0), left = c.rounds - c.round + 1;
