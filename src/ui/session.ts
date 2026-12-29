@@ -22,7 +22,7 @@ export interface Toast { id: number; text: string; tone: Change['tone'] }
 export interface Ui {
   stage: 'loading' | 'title' | 'prologue' | 'game' | /** The last pages. The picture belongs to them. */ 'epilogue'; panel: Panel | null;
   /** The world whose panel is open, or -1, and what is planned for it. */ world: number; plan: Plan | null;
-  /** What each full panel is showing: a room slot, a crew member, a power, a topic. */ slot: number | null; person: string; power: string; topic: string; /** Who is about to defend the gate chamber. */ guard: string[];
+  /** What each full panel is showing: a room slot, a crew member, a power, a topic. */ slot: number | null; /** The choice of who trains and what, in the base: '' asks who, an id asks what that one learns. */ train: string | null; person: string; power: string; topic: string; /** Who is about to defend the gate chamber. */ guard: string[];
   /** Who should lead each choice, when the player picked somebody else than suggested. */ leads: Record<string, string>;
   /** Something is moving; choices wait. */ busy: boolean;
   toasts: Toast[]; /** Rule number of advice that was waved away, and in which week. */ quiet: Record<number, number>;
@@ -42,7 +42,7 @@ export interface Ui {
   /** The same game has gone on in another tab. This one stands still until somebody decides. */ elsewhere: boolean;
 }
 export interface FeedItem extends News { id: number }
-export const ui: Ui = { stage: 'loading', panel: null, world: -1, plan: null, slot: null, person: '', power: '', topic: '', guard: [], leads: {}, busy: false, toasts: [], quiet: {}, fresh: {}, hover: -1, error: '', explain: '', battle: { chosen: '', doing: '', at: '' }, hurried: false, found: [], from: 0, land: null, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false };
+export const ui: Ui = { stage: 'loading', panel: null, world: -1, plan: null, slot: null, train: null, person: '', power: '', topic: '', guard: [], leads: {}, busy: false, toasts: [], quiet: {}, fresh: {}, hover: -1, error: '', explain: '', battle: { chosen: '', doing: '', at: '' }, hurried: false, found: [], from: 0, land: null, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false };
 
 const subs = new Set<() => void>(); let turn = 0, asked = false;
 /** Draw everything again, once, soon. */
@@ -131,7 +131,7 @@ export function comeBack(seconds: number): void {
   else if (seconds >= 60 && !state.field && !state.queue.length) ui.back = { seconds, lines: r.lines, worked }; else tellNews(r.lines); redraw();
 }
 export function begin(difficulty: Difficulty, veteran: boolean, seed = (Math.random() * 2 ** 31) | 0): GameState { state = newGame(seed, difficulty, veteran, settings.drawn); past.length = battlePast.length = 0; clean(); mine = Date.now(); redraw(); return state; }
-function clean(): void { tried = false; Object.assign(ui, { explain: '', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, fresh: {}, slot: null, person: '', power: '', topic: '', battle: { chosen: '', doing: '', at: '' }, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); }
+function clean(): void { tried = false; Object.assign(ui, { explain: '', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, fresh: {}, slot: null, train: null, person: '', power: '', topic: '', battle: { chosen: '', doing: '', at: '' }, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); }
 let tried = false;
 /** Is this a game that is only being tried? Nothing of it is ever saved. */
 export const trying = (): boolean => tried;
@@ -169,7 +169,7 @@ export const saveText = (): string => wrap();
 /** What the page keeps for itself when a new version of it arrives. */
 export const snapshot = (): { save?: string; speed?: Ui['speed'] } => (playing() && !trying() ? { save: saveText(), speed: ui.speed } : {});
 /** Take in a save from anywhere. Says what is wrong with it, if anything. */
-export function loadText(text: string, resume = false): string { const v = parse<Save>(text); if (!v?.state?.worlds || !v.state.crew) return 'That is not a save of this game.'; if (!upgrade(v.state)) return 'That save is from another version of the game.'; state = v.state; tried = false; past.length = battlePast.length = 0; Object.assign(ui, { stage: 'game', explain: '', panel: null, world: -1, plan: null, land: null, leads: {}, quiet: {}, busy: false, battle: { chosen: '', doing: '', at: '' }, speed: 0, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); if (resume) comeBack((Date.now() - (v.when || Date.now())) / 1000); redraw(); return ''; }
+export function loadText(text: string, resume = false): string { const v = parse<Save>(text); if (!v?.state?.worlds || !v.state.crew) return 'That is not a save of this game.'; if (!upgrade(v.state)) return 'That save is from another version of the game.'; state = v.state; tried = false; past.length = battlePast.length = 0; Object.assign(ui, { stage: 'game', explain: '', panel: null, world: -1, plan: null, land: null, train: null, leads: {}, quiet: {}, busy: false, battle: { chosen: '', doing: '', at: '' }, speed: 0, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false }); mine = Date.now(); if (resume) comeBack((Date.now() - (v.when || Date.now())) / 1000); redraw(); return ''; }
 export function loadFrom(slot: SlotName): string { const t = box.get(`save:${slot}`); return t ? loadText(t, slot === 'auto') : 'There is nothing in that slot.'; }
 export const importSave = (slot: SlotName, text: string): void => { const have = parse<Save>(box.get(`save:${slot}`)), v = parse<Save>(text); if (v?.state && v.when > (have?.when ?? 0)) box.put(`save:${slot}`, text); redraw(); };
 export function saves(): SaveInfo[] { return (['auto', 'one', 'two', 'three'] as SlotName[]).flatMap(slot => { const v = parse<Save>(box.get(`save:${slot}`)); if (!v?.state?.worlds || v.version < 4 || (slot === 'auto' && v.state.ending)) return []; const s = v.state; return [{ slot, week: s.week, season: s.season, when: v.when, crew: s.crew.filter(c => c.state !== 'dead').length, worlds: s.worlds.filter(w => w.know === 3).length, difficulty: s.difficulty }]; }); }

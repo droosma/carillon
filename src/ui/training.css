@@ -1,0 +1,11 @@
+/* The Training hall: who trains, and the choice of who and what. */
+.tr-hall{display:grid;gap:7px;margin:14px 0 4px}.tr-hall h3{margin:0!important}.tr-hall .btn.wide{min-height:44px}.tr-hall .tr-why{margin-top:-2px}
+.tr-one{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 9px;border-radius:10px;background:#081019;box-shadow:inset 0 0 0 1px #ffffff16}.tr-one .face{filter:grayscale(.55) brightness(.85)}.tr-one .st-due{margin-top:2px}.tr-one .tr-back{min-height:40px;padding:5px 9px;white-space:nowrap}
+.tr-what{display:block;min-width:0;text-align:left}.tr-what b{display:block;line-height:1.2}.tr-what small{display:block;line-height:1.3;color:var(--dim)}
+.tr-list{display:grid;gap:6px;align-content:start;min-width:0}.tr-list h3{margin:10px 0 1px!important}
+.tr-head{display:flex;gap:11px;align-items:center}
+.tr-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 11px;align-items:center;width:100%;min-height:46px;padding:8px 11px;border-radius:10px;background:#081019;box-shadow:inset 0 0 0 1px #ffffff16;text-align:left;transition:background .15s}.tr-row:hover{background:#16303f;box-shadow:inset 0 0 0 1.5px var(--bronze)}.tr-row[aria-disabled=true]{cursor:default}.tr-row[aria-disabled=true]:hover{background:#081019;box-shadow:inset 0 0 0 1px #ffffff16}.tr-row[aria-disabled=true] .face,.tr-row[aria-disabled=true] .tr-what>b{filter:grayscale(.7) brightness(.62)}
+.tr-row.tr-who{grid-template-columns:auto minmax(0,1fr);align-items:start}
+.tr-skills{display:flex;flex-wrap:wrap;gap:1px 9px;margin:3px 0;font-size:14.3px}.tr-skills>span{display:inline-flex;gap:3px;align-items:center;white-space:nowrap}.tr-skills .good,.tr-what .tr-traits .good{color:var(--good)}.tr-skills .bad,.tr-what .tr-traits .bad{color:var(--bad)}
+.tr-what .tr-traits{display:flex;flex-wrap:wrap;gap:0 9px}.tr-what .tr-no{color:#e2b3a4}.tr-what .tr-teacher{color:var(--verd)}
+.tr-time{display:grid;justify-items:end;text-align:right}.tr-time b{white-space:nowrap}.tr-time small{color:var(--dim)}

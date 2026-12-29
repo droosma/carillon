@@ -21,6 +21,8 @@ import { Icon } from './icons.tsx';
 import { openPanel, openWorld } from './map.tsx';
 import { away, Bar, Button, cx, Dots, Face, Health, hideTip, Key, ResTag, roleName, Sheet, SKILL_NAME, Strain, Sum, tip } from './parts.tsx';
 import { act, set, ui, undo, undoName } from './session.ts';
+import { callBack, courseName, learned } from './training.tsx';
+import { hallSlot, trainingTime, trainReply } from '../core/training.ts';
 
 type Tab = 'people' | 'compare' | 'asking' | 'lost';
 const SKILLS = Object.keys(SKILL_NAME) as Skill[], ROLE_IDS = Object.keys(ROLES) as RoleId[], TIERS = [2, 3, 4] as const, TOP = BAL.levels.length + 1;
@@ -41,6 +43,8 @@ function restTime(c: Mate, to: number, point: number): number {
   const full = (seconds: number): number => Math.ceil(seconds - 1e-4);
   return (home ? 0 : c.left) + full(point * (1 - (home ? c.calm ?? 0 : 0))) + (n - 1) * full(point);
 }
+/** Why they cannot start a course at all, if that is so. */
+const trainWhy = (s: GameState, c: Mate): string => { const r = trainReply(s, c.id, { kind: 'skill', skill: [...SKILLS].sort((a, b) => c.skill[a] - c.skill[b])[0] }); return r.ok || SKILLS.every(k => c.skill[k] >= BAL.training.skillMost) ? '' : r.why; };
 /** Would the rules allow it? Tried on a copy, so nothing happens. */
 const tryHire = (s: GameState, c: Mate) => recruit({ ...s, res: { ...s.res }, crew: [...s.crew], log: [] }, c.id);
 const tryDismiss = (s: GameState, c: Mate) => dismiss({ ...s, log: [] }, c.id);
@@ -108,12 +112,12 @@ function Person({ s, c, people, pick }: { s: GameState; c: Mate; people: Mate[];
   const last = inLog(s, c).at(-1), go = tryDismiss(s, c);
   const till = (word: string, then: string) => <>{word}{c.left > 0 && <>, {then} <Left s={c.left} /></>}</>;
   const stand = c.state === 'hurt' ? till('In bed', 'fit again in') : c.state === 'resting' ? till('Resting', 'back in')
-    : c.state === 'training' ? 'In the Training hall' : c.state === 'away' ? till('Away', 'back in') : c.strain >= BAL.strain.max ? 'On base, and worn out'
+    : c.state === 'training' ? <>In the Training hall: {courseName(s, c.training!.course)}, <Left s={trainingTime(s, c)} /></> : c.state === 'away' ? till('Away', 'back in') : c.strain >= BAL.strain.max ? 'On base, and worn out'
     : c.strain >= BAL.strain.tired ? 'On base, tired, and willing' : 'On base, ready to go';
   return <article class="c-person" aria-label={c.name}>
     <section class="c-hero"><Face of={c} size={164} class="c-portrait" />
       <div class="c-who"><h2>{c.name}</h2><p class="c-meta"><Icon name={c.role} size={17} /> <b {...tip(() => <p class="why">{ROLES[c.role].text}</p>)}>{roleName(c)}</b>, {c.age}, from {c.from}. Level {c.level}.</p><p class="story">{c.bio}</p>
-        <p class={cx('c-stand', (c.state !== 'ready' || c.strain >= BAL.strain.tired) && 'c-off')}><Icon name={c.state === 'hurt' || c.state === 'resting' ? 'bed' : c.state === 'away' ? 'away' : c.strain >= BAL.strain.tired ? 'strain' : 'check'} size={16} /><span>{stand}{c.state === 'away' && last ? <small>{last.text}</small> : null}</span></p></div>
+        <p class={cx('c-stand', (c.state !== 'ready' || c.strain >= BAL.strain.tired) && 'c-off')}><Icon name={c.state === 'hurt' || c.state === 'resting' ? 'bed' : c.state === 'away' ? 'away' : c.state === 'training' ? 'level' : c.strain >= BAL.strain.tired ? 'strain' : 'check'} size={16} /><span>{stand}{c.state === 'away' && last ? <small>{last.text}</small> : null}</span></p>{shown(s, 'station') && <Schooling s={s} c={c} />}</div>
       <div class="c-skills"><h3>What {c.short} can do <small>best here</small></h3>{SKILLS.map(k => <SkillRow key={k} c={c} k={k} best={bestAt(people, k)} pick={pick} />)}</div>
     </section>
     <Career s={s} c={c} />
@@ -123,6 +127,13 @@ function Person({ s, c, people, pick }: { s: GameState; c: Mate; people: Mate[];
       <Together s={s} c={c} pick={pick} no={go.ok ? undefined : go.why} />
     </section>
   </article>;
+}
+/** The way to the Training hall, and what they have learned there. */
+function Schooling({ s, c }: { s: GameState; c: Mate }) {
+  const had = learned(c), why = c.training ? '' : working(s, 'drill') ? trainWhy(s, c) : 'Needs a Training hall that works.';
+  return <div class="c-school">{c.training ? <Button class="small" icon="undo" onClick={() => callBack(c.id)}>{c.training.course.kind === 'together' ? 'Call both back' : 'Call back'}</Button>
+    : <Button class="small" icon="level" no={why || undefined} onClick={() => openPanel('station', { train: c.id, slot: hallSlot(s) })}>Train</Button>}
+    <small>{had || (why ? why : 'No courses yet.')}</small></div>;
 }
 const Sign = ({ good }: { good: boolean }) => <i class={cx('c-sign', good ? 'good' : 'bad')} role="img" aria-label={good ? 'Good' : 'Bad'}><Icon name={good ? 'plus' : 'minus'} size={12} /></i>;
 
