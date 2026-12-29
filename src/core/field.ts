@@ -12,6 +12,7 @@ import { closing, fight, hitBlade, newClash, spoils } from './clash.ts';
 import { holds } from './cond.ts';
 import { apply, gain, giveRelic, goMissing, RES_NAME, type FxContext } from './fx.ts';
 import { gap, neighbours } from './hex.ts';
+import { learn, living, offered } from './life.ts';
 import { codaGate, connects, learnNear, placeOf, placesOf, survey, withheld } from './map.ts';
 import { carried, common, cost, shared, sum } from './mods.ts';
 import { able, bedTime, bondAll, byId, clamp, gainXp, here, kitSlots, settleDown, strain, surviveParts, teamCap, willing } from './people.ts';
@@ -22,7 +23,7 @@ import { list, note, plural } from './text.ts';
 import { span } from './time.ts';
 import { onWayHome } from './story.ts';
 import { nextWindow } from './income.ts';
-import { SKILLS, type Approach, type Change, type Check, type Crew, type Encounter, type Expedition, type GameState, type KitId, type Reply, type Res, type Skill, type Tag, type TacticId, type Place, type World } from './types.ts';
+import { SKILLS, type Approach, type Change, type Check, type Crew, type Encounter, type Expedition, type GameState, type KitId, type Reply, type Res, type Skill, type Tag, type TacticId, type Place, type World, type BiomeId } from './types.ts';
 
 export const teamOf = (s: GameState): Crew[] => (s.field?.team ?? []).map(id => byId(s, id)).filter((c): c is Crew => !!c);
 /** Who is still out there: the team without those who are already home. */
@@ -119,8 +120,11 @@ export function tagsOf(e: Encounter): Tag[] {
 function advance(s: GameState): void {
   const f = s.field!, w = standing(s); let id: string, pip = 0;
   if (w.rescue && !f.seen.includes('rescue')) id = 'rescue'; else if (w.coda && s.seen.coda_first === undefined) id = 'coda_first'; else if (w.site && !f.seen.includes(w.site)) { id = w.site; s.worlds[w.i].site = ''; s.threads = s.threads.filter(t => t.id !== id); } else { const n = f.next ?? draw(s); id = n.scene; pip = n.pip; }
-  f.stage++; f.pip = pip; f.next = null; f.seen.push(id); const told = s.drawn[id] ?? 0; s.drawn[id] = told + 1; f.run = startScene(s, id, stageOf(s), w.i, '', told % tellings(id), w.planet); f.clash = null; f.step = 'scene';
+  f.stage++; watch(s, w); f.pip = pip; f.next = null; f.seen.push(id); const told = s.drawn[id] ?? 0; s.drawn[id] = told + 1; f.run = startScene(s, id, stageOf(s), w.i, '', told % tellings(id), w.planet); f.clash = null; f.step = 'scene';
 }
+
+/** Where something lives, a team sees some of it at every encounter, and a medic sees more. It counts when they are home. */
+function watch(s: GameState, w: Place): void { if (!living(s.worlds[w.i], w.planet).length) return; const seen = (s.field!.haul.findings ??= {}); seen[w.biome] = (seen[w.biome] ?? 0) + (able(thereOf(s)).some(c => c.role === 'medic') ? BAL.life.medic : BAL.life.team); }
 
 // ---- one moment ---------------------------------------------------------------------------------------------------
 export function fieldChoose(s: GameState, id: string, lead?: string): Reply {
@@ -174,7 +178,7 @@ function recast(s: GameState): void {
   for (const [k, id] of Object.entries(cast)) if (s.field!.through!.includes(id)) cast[k] = pool.find(p => !Object.values(cast).includes(p)) ?? pool[0] ?? id;
 }
 /** Leave part of the haul behind. Says whether there was anything to leave. */
-function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0; for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); return had; }
+function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0 || (offered() && Object.values(h.findings ?? {}).some(n => n)); for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); for (const b of Object.keys(h.findings ?? {}) as BiomeId[]) h.findings![b] = Math.floor(h.findings![b]! * share); return had; }
 
 // ---- home ------------------------------------------------------------------------------------------------------------
 /** Back at the gate. When there is somewhere else to go from there, and everybody can still stand, they may choose. */
@@ -232,6 +236,7 @@ function goHome(s: GameState, routed: boolean): Reply {
   for (const k of Object.keys(f.haul.res) as Res[]) { const n = Math.round(f.haul.res[k]! * bonus); if (n) { gain(s, k, n); say(`+${n} ${RES_NAME[k]}`, 'good', k); } }
   for (const r of f.haul.relics) { giveRelic(s, r); say(RELICS[r].name, 'good', 'relic'); } for (const k of f.haul.kits) if (!s.kits.includes(k)) { s.kits.push(k); say(KITS[k].name, 'good', 'kit'); }
   if (f.haul.study) { const id = s.study.current; if (id) { s.study.points[id] = (s.study.points[id] ?? 0) + f.haul.study; say(`+${f.haul.study} Research into ${TOPICS[id].name}`, 'good', 'insight'); } else { gain(s, 'insight', f.haul.study); say(`+${f.haul.study} Research`, 'good', 'insight'); } }
+  for (const [b, n] of Object.entries(f.haul.findings ?? {}) as [BiomeId, number][]) learn(s, b, n);
   settle(s, home); if (f.haul.chords && home.length) { const more = learnNear(s, w.i, f.haul.chords); f.haul.chords = 0; if (more.length) { f.told!.push({ text: `${more.length === 1 ? 'New address' : 'New addresses'}: ${list(more.map(o => o.name))}`, tone: 'good', kind: 'chord' }); f.found!.push(...more.map(o => o.i)); } }
   lines.push(...f.told!); const spot = sys.planets[w.planet]; apply(s, [['strain', 'all', BAL.strain.trip]], { team: home, extra });
   for (const c of home) { const bed = bedTime(s, c), stay = f.stay?.[c.id]; if (stay) { c.left = stay; say(`${c.short} stays behind for ${span(stay)}`, 'plain', 'crew'); } else if (bed) { c.state = 'hurt'; c.left = bed; say(`${c.short}: in bed for ${span(bed)}`, 'bad', 'wound'); } else { c.state = 'ready'; c.left = 0; if (c.strain >= BAL.strain.tired) say(`${c.short} is worn out`, 'bad', 'strain'); } }

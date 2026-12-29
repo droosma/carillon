@@ -289,6 +289,26 @@ below: start the outpost, see how long it takes, or build.
 
 Each thing on a planet makes the next one there 2 Supply dearer, and so does the outer ring.
 
+## Life
+
+`src/core/life.ts`, `src/content/life.ts`. Every kind of planet has one plant or animal. Two or three of the nineteen hexagons of a planet are its home, one
+on a derelict forge or a derelict ship: only what grows on the wreck lives there. The homes come from the planet's seed, as the ground does, but as a layer of
+their own, and are never the gate, the landmark or broken ground.
+
+**No screen offers any of this yet**, and nothing uses the findings.
+
+A **field lab** (one a planet, anything flat) stands next to a home, not on it. It brings findings of that kind of planet: 6 a week beside one home, 10 beside
+two, 12 beside three. The lab built first on a kind of planet counts in full and each further one half, so a further lab never adds more than half of what
+it would bring on a kind that nobody studies yet. Findings run from 0 to 100 for each of the ten kinds: 25 is *seen*, 60 *understood*, 100 *known*. They grow by the second, like research.
+
+A team on a planet with life brings 5 findings home for each encounter, 8 with a medic. What it carries shrinks with the rest of the haul when it is driven off.
+
+While the field lab is `unoffered` (`src/content/works.ts`, the one place that decides it), building on a home ends nothing, because no screen tells about it.
+
+Once it is offered, building on a home is allowed and ends that life for good; taking the building down does not bring it back. `workReply` says so beforehand in
+its `note`: the screen that offers this has to ask twice. `ideas` does not look at homes yet. A saved game in which something already stands on a home gets that
+home moved, when it is opened, to the nearest hexagon that could be a home and has nothing on it (`moved` on the planet). Only when there is none is it lost.
+
 ## Other people
 
 Five **powers** (the Reign, the Longtow, the Colloquy, the Stillwrights, the Unbound) keep a ledger of opinions: every deed is a

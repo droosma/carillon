@@ -257,7 +257,9 @@ export interface Planet {
   /** The call blade is broken until this moment, in seconds since the start. Left out: it is whole. */ blade?: number;
   /** What happened on the last visit, in one line. */ last: string;
   /** How many of its nineteen hexagons we have looked at. */ known: number;
-  /** What we have built there. */ works: { at: number; id: WorkId; /** Seconds until it is finished. */ left: number }[];
+  /** What we have built there. */ works: { at: number; id: WorkId; /** Seconds until it is finished. */ left: number; /** A field lab: its place in the order in which they were built. */ order?: number }[];
+  /** Hexagons whose life is gone, because we built on them. */ spoiled?: number[];
+  /** Homes that moved away from under a building: from the hexagon of the seed to where they are now. */ moved?: Record<number, number>;
 }
 /** A star system: one hexagon on the map. */
 export interface World {
@@ -397,7 +399,7 @@ export interface Battle {
 }
 /** 0 open, 1 low (half cover), 2 tall (full cover, and nobody sees through it). One for each hexagon of HEXES. */
 export interface Field { kind: (0 | 1 | 2)[]; /** Where the call blade stands. */ blade: number }
-export interface Haul { res: Partial<Record<Res, number>>; relics: RelicId[]; kits: KitId[]; study: number; chords: number }
+export interface Haul { res: Partial<Record<Res, number>>; relics: RelicId[]; kits: KitId[]; study: number; chords: number; /** Findings of what lives there. */ findings?: Partial<Record<BiomeId, number>> }
 export interface Expedition {
   world: number; planet: number; team: string[]; approach: Approach; kits: KitId[];
   stage: number; stages: number;
@@ -464,6 +466,7 @@ export interface GameState {
   study: { current: TopicId | null; points: Partial<Record<TopicId, number>>; done: TopicId[] };
   /** The address computer: signals in line, how much of our Research it gets when there is also a project, and what was invested in each. */
   computer: { list: number[]; share: number; points: Record<number, number> };
+  /** Findings of what lives on each kind of planet, 0 to 100, with the part of a point. Read them with `findings`. */ life: Partial<Record<BiomeId, number>>;
   kits: KitId[]; relics: { id: RelicId; state: 'new' | 'studied' | 'kept' | 'returned' }[];
   powers: Record<PowerId, PowerState>; minors: Record<MinorId, MinorState>;
   flags: Record<string, number>;

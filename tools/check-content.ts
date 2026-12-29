@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { BAL } from '../src/content/balance.ts';
 import { BIOMES } from '../src/content/biomes.ts';
 import { FOES } from '../src/content/foes.ts';
+import { LIFE } from '../src/content/life.ts';
 import { ENCOUNTERS, EPISODES, EVENTS, SCENES } from '../src/content/index.ts';
 import { harmAt, harmOf, leads, priceOf } from '../src/core/checks.ts';
 import { newGame } from '../src/core/game.ts';
@@ -14,6 +15,15 @@ import type { BiomeId, Cond, Crew, Encounter, Episode, FoeId, Fx, GameState, Nod
 export interface Problem { id: string; where: string; what: string; level: 'error' | 'warning' }
 const words = (t: string): number => t.trim().split(/\s+/).filter(Boolean).length;
 const PARTS = new Set(['they', 'them', 'their', 'theirs', 'was', 'has', 'is', 'self', 'full']), OLD = /\b(escheat|distraint|mortmain|arrears|remainder|tierce|quint|nominal|lattice|entail|usufruct|lien|escrow)\b/i, AMERICAN = /\b(colou?r(?<!colour)|gray|harbor|honor|favor|center|theater|traveler|traveling|plow|jewelry|neighbor|rumor|parlor|labor|armor|mold|pajamas|ax|toward)\b/i, WORN = /\b(ancient|mysterious|eldritch|ethereal|tapestry|testament|whispers?|shimmer(s|ing)?|suddenly|somehow|palpable|echoes of|otherworldly|unfathomable|loom(s|ing)?)\b/i;
+const TWIST = /\b(is|was|are|were)n?'?t? not? [^.]{2,40}\. (It|They|He|She|This|That) (is|was|are|were) /;
+function style(t: string, most: number, bad: (what: string, level?: Problem['level']) => void): void {
+  const n = words(t.replace(/\{[^}]+\}/g, 'x')); if (n > most) bad(`${n} words, at most ${most}`, n > most * 1.25 ? 'error' : 'warning'); if (/[\u2013\u2014]| - /.test(t)) bad('a dash: use a full stop, a comma or a colon'); if (/\.\.\.|\u2026/.test(t)) bad('an ellipsis'); if ((t.match(/!/g) ?? []).length > 1) bad('more than one exclamation mark', 'warning');
+  const am = t.match(AMERICAN); if (am) bad(`"${am[0]}": British spelling, please`); const w = t.match(WORN); if (w) bad(`"${w[0]}" is a worn word`, 'warning');
+}
+/** What lives on the planets: a name, one sentence, and what is remarkable about it. */
+export function checkLife(list: Record<string, { name: string; text: string; marvel: string }> = LIFE): Problem[] {
+  const out: Problem[] = []; for (const [id, l] of Object.entries(list)) for (const [where, t, most] of [['name', l.name, 3], ['text', l.text, 25], ['marvel', l.marvel, 25]] as const) { const bad = (what: string, level: Problem['level'] = 'error') => out.push({ id: `life ${id}`, where, what, level }); if (!t) bad('no text'); else { style(t, most, bad); if (TWIST.test(t)) bad('"It is not X. It is Y."', 'warning'); } } return out;
+}
 type Any = Scene & Partial<Encounter> & Partial<Episode> & Partial<StationEvent>;
 const kindOf = (s: Any): 'encounter' | 'card' | 'episode' | 'epilogue' => (ENCOUNTERS.some(e => e.id === s.id) || s.variants || s.biomes || s.fight ? 'encounter' : 'line' in s ? 'card' : 'season' in s ? 'episode' : EVENTS.some(e => e.id === s.id) ? 'card' : EPISODES.some(e => e.id === s.id) ? 'episode' : s.id.startsWith('ending_') ? 'epilogue' : 'encounter');
 const nodesOf = (s: Any): Record<string, Node> => s.nodes ?? { start: { text: s.text ?? '', also: s.also, options: s.options ?? [] } };
@@ -27,8 +37,7 @@ export function check(list: Any[]): Problem[] {
     const kind = kindOf(s), bad = (where: string, what: string, level: Problem['level'] = 'error') => out.push({ id: s.id, where, what, level }), nodes = nodesOf(s), names = new Set(['victim', 'other', 'world', 'system', 'owner', ...Object.keys(s.cast ?? {})]), long = kind === 'episode' || kind === 'epilogue';
     if (!/^[a-z][a-z0-9_]*$/.test(s.id)) bad('id', 'use small letters, digits and underscores'); if ((ids.get(s.id) ?? 0) > 1) bad('id', 'this id is used twice'); if (!s.title) bad('title', 'missing'); else if (words(s.title) > 6) bad('title', 'at most six words');
     const prose = (where: string, t: string, most: number, lead: boolean) => {
-      if (!t) { bad(where, 'no text'); return; } const n = words(t.replace(/\{[^}]+\}/g, 'x')); if (n > most) bad(where, `${n} words, at most ${most}`, n > most * 1.25 ? 'error' : 'warning'); if (/[\u2013\u2014]| - /.test(t)) bad(where, 'a dash: use a full stop, a comma or a colon'); if (/\.\.\.|\u2026/.test(t)) bad(where, 'an ellipsis'); if ((t.match(/!/g) ?? []).length > 1) bad(where, 'more than one exclamation mark', 'warning');
-      const am = t.match(AMERICAN); if (am) bad(where, `"${am[0]}": British spelling, please`); const w = t.match(WORN); if (w) bad(where, `"${w[0]}" is a worn word`, 'warning'); if (/\b(is|was|are|were)n?'?t? not? [^.]{2,40}\. (It|They|He|She|This|That) (is|was|are|were) /.test(t)) twist++;
+      if (!t) { bad(where, 'no text'); return; } style(t, most, (what, level) => bad(where, what, level)); if (TWIST.test(t)) twist++;
       for (const m of t.matchAll(/\{(\w+)(?:\.(\w+))?\}/g)) { const key = m[1][0].toLowerCase() + m[1].slice(1); if (key === 'lead' ? !lead : !names.has(key)) bad(where, key === 'lead' ? '{lead} is only known after a choice' : `nobody is called {${key}} here: add them to cast`); if (m[2] && !PARTS.has(m[2].toLowerCase())) bad(where, `{${m[1]}.${m[2]}} is not something I can fill in`); }
       if (/\{[^}]*$/.test(t)) bad(where, 'a { that never closes');
     };
@@ -83,7 +92,7 @@ export function table(e: Any): { text: string; dull: string[] } {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const file = process.argv[2], from = file ? ((await import(pathToFileURL(resolve(file)).href)) as Record<string, unknown>) : null, list = (from ? Object.values(from).filter(Array.isArray).flat() : Object.values(SCENES)) as Any[], scenes = list.filter(s => s && typeof s === 'object' && 'id' in s && ('options' in s || 'nodes' in s || 'text' in s));
-  const found = check(scenes), all = scenes.reduce((n, s) => n + words(JSON.stringify(s).replace(/[^\p{L}\p{N}'\s]/gu, ' ')), 0); if (file) for (const e of scenes) if (kindOf(e) === 'encounter' && !e.called && nodesOf(e).start) { const t = table(e); console.log(`${e.id.padEnd(22)} ${t.text}`); for (const d of t.dull) found.push({ id: e.id, where: 'balance', what: `${d}. Fine now and then, if the story or a deed makes up for it`, level: 'warning' }); }
+  const found = [...check(scenes), ...(file ? [] : checkLife())], all = scenes.reduce((n, s) => n + words(JSON.stringify(s).replace(/[^\p{L}\p{N}'\s]/gu, ' ')), 0); if (file) for (const e of scenes) if (kindOf(e) === 'encounter' && !e.called && nodesOf(e).start) { const t = table(e); console.log(`${e.id.padEnd(22)} ${t.text}`); for (const d of t.dull) found.push({ id: e.id, where: 'balance', what: `${d}. Fine now and then, if the story or a deed makes up for it`, level: 'warning' }); }
   for (const p of found.sort((a, b) => (a.level === b.level ? 0 : a.level === 'error' ? -1 : 1))) console.log(`${p.level === 'error' ? 'ERROR  ' : 'warning'} ${p.id}: ${p.where}: ${p.what}`); const e = found.filter(p => p.level === 'error').length, biomes = Object.keys(BIOMES).length; void biomes;
   console.log(`\n${file ? basename(file) : 'everything'}: ${scenes.length} scenes, about ${all} words, ${e} errors, ${found.length - e} warnings`); process.exit(e ? 1 : 0);
 }
