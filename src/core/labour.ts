@@ -9,19 +9,20 @@ import type { TopicDef } from './defs.ts';
 import { trainingTime, trainSecond } from './training.ts';
 import { working } from './ground.ts';
 import { incomeOf, nextWindow, windowsFor, windowsMost } from './income.ts';
+import { learn, studying } from './life.ts';
 import { hearCoda } from './map.ts';
 import { sum } from './mods.ts';
 import { bedTime, clamp, strain } from './people.ts';
 import { note } from './text.ts';
 import { WEEK } from './time.ts';
-import type { GameState, News, Target, TopicId, World } from './types.ts';
+import type { BiomeId, GameState, News, Target, TopicId, World } from './types.ts';
 
 const EPS = 1e-6;
 /** Says that something happened. `call`: somebody should look at it. */
-export type Tell = (text: string, tone: News['tone'], kind: string, more?: { call?: boolean; to?: Target }) => void;
+export type Tell = (text: string, tone: News['tone'], kind: string, more?: { call?: boolean; to?: Target; face?: string }) => void;
 /** What a second of work is worth now. Worked out again whenever something is finished. */
-export interface Pace { insight: number; ease: number; windows: number; most: number }
-export const paceOf = (s: GameState): Pace => ({ insight: incomeOf(s, 'insight') / WEEK, ease: (1 + sum(s, 'rest')) / WEEK, windows: windowsFor(s) / BAL.openings.charge, most: windowsMost(s) });
+export interface Pace { insight: number; ease: number; windows: number; most: number; study: [BiomeId, number][] }
+export const paceOf = (s: GameState): Pace => ({ insight: incomeOf(s, 'insight') / WEEK, ease: (1 + sum(s, 'rest')) / WEEK, windows: windowsFor(s) / BAL.openings.charge, most: windowsMost(s), study: studying(s) });
 
 // ---- research ------------------------------------------------------------------------------------------------------
 export const topicCost = (id: TopicId): number => BAL.study[(TOPICS[id] as TopicDef).tier - 1];
@@ -76,6 +77,7 @@ export const signalTime = (s: GameState, w: World): number => forecast(s, { sign
  *  `idle`: nobody is at the controls. Then only work that was already under way goes on. */
 export function labour(s: GameState, p: Pace, tell: Tell, idle = false): boolean {
   let done = research(s, p, tell, idle);
+  for (const [b, v] of p.study) if ((s.life[b] ?? 0) < BAL.life.most) { learn(s, b, v); if (s.life[b] === BAL.life.most) done = true; }
   s.rooms.forEach((r, slot) => {
     if (!r) return;
     if (r.left > 0) { if (--r.left === 0) { done = true; tell(`${ROOMS[r.id].name}: operational`, 'good', 'room', { call: true, to: { to: 'slot', slot, room: '' } }); } }
@@ -102,7 +104,7 @@ export function labour(s: GameState, p: Pace, tell: Tell, idle = false): boolean
   return done;
 }
 /** Is anything under way that would go on without us? */
-export const underWay = (s: GameState): boolean => !!s.study.current || s.computer.list.length > 0 || s.rooms.some(r => r && (r.left > 0 || r.broken > 0)) || s.worlds.some(w => w.building > 0 || (working(w) && w.planets.some(p => p.works.some(b => b.left > 0)))) || s.crew.some(c => c.left > 0 || !!c.training || (c.state === 'ready' && (c.hp < c.maxHp || (c.strain > 0 && sum(s, 'rest') > -1))));
+export const underWay = (s: GameState): boolean => !!s.study.current || s.computer.list.length > 0 || studying(s).length > 0 || s.rooms.some(r => r && (r.left > 0 || r.broken > 0)) || s.worlds.some(w => w.building > 0 || (working(w) && w.planets.some(p => p.works.some(b => b.left > 0)))) || s.crew.some(c => c.left > 0 || !!c.training || (c.state === 'ready' && (c.hp < c.maxHp || (c.strain > 0 && sum(s, 'rest') > -1))));
 
 // ---- what comes next --------------------------------------------------------------------------------------------------------
 export interface Coming { text: string; kind: string; seconds: number; to: Target; /** Good to know, but nothing to stop for. */ minor?: true }

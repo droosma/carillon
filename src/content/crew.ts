@@ -1,5 +1,8 @@
 import type { CrewDef, PerkDef, RoleDef, TraitDef } from '../core/defs.ts';
 import type { RoleId, PerkId, TraitId, CrewId } from '../core/ids.ts';
+import type { Skill } from '../core/types.ts';
+
+export const SKILL_NAME: Record<Skill, string> = { force: 'Force', scout: 'Scout', craft: 'Craft', lore: 'Lore', accord: 'Accord' };
 
 export const ROLES: Record<RoleId, RoleDef> = {
   vanguard: { name: 'Vanguard', plural: 'Vanguards', text: 'First through the water, last back out of it.', main: 'force', second: 'scout', start: { force: 5, scout: 3, craft: 2, lore: 1, accord: 1 }, tactic: 'assault' },

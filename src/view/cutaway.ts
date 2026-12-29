@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { SLOT_PLACE } from '../core/mods.ts';
 import { creature, person, type Someone } from './figures.ts';
-import { helper, Shift, STAFF, takeApart, TORN, VENTS, WELDS, Workings } from './life-base.ts';
+import { helper, practice, Shift, STAFF, takeApart, TORN, VENTS, WELDS, Workings, type Practice } from './life-base.ts';
 import { indoors, pool } from './life-lights.ts';
 import { ease, Sparks, Steam, type Vent, type Weld } from './life.ts';
 import { geometry, has } from './models.ts';
@@ -12,10 +12,15 @@ import { shared, surfaceMaterial } from './surface.ts';
 import { Water } from './water.ts';
 
 export const GAP = 1.77;
+/** Somebody who is on a course in this room. */
+export interface Trains {
+  act: Practice;
+  /** One of two who train together. */ pair?: boolean;
+}
 /** What stands in a slot. */
 export interface Slot {
   model: string;
-  /** Crew who happen to be in there. */ people: Someone[];
+  /** Crew who happen to be in there. */ people: (Someone & { trains?: Trains })[];
   /** Out of order: no power. */ dark?: boolean;
 }
 interface Cell {
@@ -169,11 +174,18 @@ export class Cutaway {
       if (!name) return;
       // who belongs here, then as many others as there are to spare. Whoever was here already goes on with what they were doing
       const sick = s.people.find(c => name === 'room_infirmary' && !s.dark && (c as { state?: string }).state === 'hurt'),
-        crew = s.people.map(c => ({ id: c === sick ? `${c.id} in bed` : c.id, body: () => person(c), ill: c === sick })),
+        pupils = s.dark ? [] : s.people.filter(c => c.trains),
+        crew = s.people.map(c => ({
+          id: c === sick ? `${c.id} in bed` : c.trains && !s.dark ? `${c.id} ${c.trains.act} ${pupils.indexOf(c)}${c.trains.pair ? ' with another' : ''}` : c.id,
+          body: () => person(c),
+          ill: c === sick,
+          job: c.trains && !s.dark ? practice(c.trains.act, pupils.indexOf(c), !!c.trains.pair) : undefined,
+        })),
         others = Array.from({ length: staff[i] }, (_, n) => ({
           id: `staff${i}.${n}`,
           body: () => helper(i * 5 + n * 3 + 2, s.dark ? 'dark' : name),
           ill: false,
+          job: undefined,
         })),
         everybody = [...crew, ...others],
         key = everybody.map(p => p.id).join();
@@ -181,7 +193,7 @@ export class Cutaway {
       had.key = key;
       const shift = (had.shift ??= new Shift(s.dark ? 'dark' : name, had.at, (i * 0.618 + 0.13) % 1));
       shift.keep(new Set(everybody.map(p => p.id)));
-      for (const p of everybody) if (!shift.walkers.some(w => w.piece.id === p.id)) this.scene.add(shift.add(p.id, p.body(), { ill: p.ill }).root);
+      for (const p of everybody) if (!shift.walkers.some(w => w.piece.id === p.id)) this.scene.add(shift.add(p.id, p.body(), { ill: p.ill, job: p.job }).root);
     });
     if (changed) this.pipes(all);
   }

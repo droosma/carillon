@@ -90,8 +90,12 @@ Fights last four rounds, six at our own gate: one tactic a round, each person's 
 ## Training
 
 Somebody at home can be put to training in the Training hall: one person at a time, two when it stands next to the Crew quarters. Until they are done they
-cannot go on a mission, be sent as an envoy or set up an outpost; they still defend the base. **No screen offers it yet.** The commands are `train` and
-`recall`, the rules are in `src/core/training.ts`, the numbers in `BAL.training`.
+cannot go on a mission, be sent as an envoy or set up an outpost; they still defend the base. The commands are `train` and `recall`, the rules are
+in `src/core/training.ts`, the numbers in `BAL.training`.
+
+On screen: the base lists who trains and offers the choice of who and then what (`src/ui/training.tsx`); the crew card has "Train", the mission planner lists who
+is in training with "Call back", whoever trains is seen in the hall (`practice` in `src/view/life-base.ts`), and the news of a finished course leads to the next
+choice. What a choice promises is asked of the rules on a copy of the game.
 
 | course | takes | gives |
 |---|---|---|
@@ -296,6 +300,26 @@ A choice has to come early enough to matter, so the first outpost of a game cost
 there and why (`advise` in `adviser.ts`, rule 27). She does not while there is no gate window, not enough Supply or nobody free, and the line can be
 waved away for good. When it stands she says where to begin, and the first time that the map is free the surface opens with that hexagon lit up
 (`firstGround`, and `showGround` in `src/ui/beat.ts`).
+
+## Life
+
+`src/core/life.ts`, `src/content/life.ts`. Every kind of planet has one plant or animal. Two or three of the nineteen hexagons of a planet are its home, one
+on a derelict forge or a derelict ship: only what grows on the wreck lives there. The homes come from the planet's seed, as the ground does, but as a layer of
+their own, and are never the gate, the landmark or broken ground.
+
+**No screen offers any of this yet**, and nothing uses the findings.
+
+A **field lab** (one a planet, anything flat) stands next to a home, not on it. It brings findings of that kind of planet: 6 a week beside one home, 10 beside
+two, 12 beside three. The lab built first on a kind of planet counts in full and each further one half, so a further lab never adds more than half of what
+it would bring on a kind that nobody studies yet. Findings run from 0 to 100 for each of the ten kinds: 25 is *seen*, 60 *understood*, 100 *known*. They grow by the second, like research.
+
+A team on a planet with life brings 5 findings home for each encounter, 8 with a medic. What it carries shrinks with the rest of the haul when it is driven off.
+
+While the field lab is `unoffered` (`src/content/works.ts`, the one place that decides it), building on a home ends nothing, because no screen tells about it.
+
+Once it is offered, building on a home is allowed and ends that life for good; taking the building down does not bring it back. `workReply` says so beforehand in
+its `note`: the screen that offers this has to ask twice. `ideas` does not look at homes yet. A saved game in which something already stands on a home gets that
+home moved, when it is opened, to the nearest hexagon that could be a home and has nothing on it (`moved` on the planet). Only when there is none is it lost.
 
 ## Other people
 

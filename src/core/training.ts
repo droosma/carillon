@@ -1,11 +1,13 @@
 // The Training hall. Somebody who is put to training is missed on a mission until they are done, or called back. It goes on by itself.
 import { BAL } from '../content/balance.ts';
-import { bondKey } from './checks.ts';
+import { ROLES, SKILL_NAME } from '../content/crew.ts';
+import { TACTICS } from '../content/foes.ts';
+import { bondKey, skillOf } from './checks.ts';
 import { working, SLOT_NEIGHBOURS } from './mods.ts';
 import { byId, pairUp } from './people.ts';
-import { note } from './text.ts';
+import { note, plural } from './text.ts';
 import { weeks } from './time.ts';
-import type { RoleId } from './ids.ts';
+import type { RoleId, TacticId } from './ids.ts';
 import type { Tell } from './labour.ts';
 import type { Course, Crew, GameState, Reply, } from './types.ts';
 
@@ -19,6 +21,8 @@ export function trainPlaces(s: GameState): number {
   const beside = (slot: number): boolean => SLOT_NEIGHBOURS[slot].some(n => { const r = s.rooms[n]; return r?.id === 'quarters' && !r.left && !r.broken; });
   return s.rooms.reduce((n, r, slot) => Math.max(n, r?.id === 'drill' && !r.left && !r.broken ? (beside(slot) ? 2 : 1) : 0), 0);
 }
+/** Where the Training hall is: a working one first, and -1 when there is none. */
+export const hallSlot = (s: GameState): number => { const ok = s.rooms.findIndex(r => r?.id === 'drill' && !r.left && !r.broken); return ok < 0 ? s.rooms.findIndex(r => r?.id === 'drill') : ok; };
 export const trainees = (s: GameState): Crew[] => s.crew.filter(c => c.training);
 /** Somebody who has seen enough to show others, at home and rested. They are not away for it. */
 export const teacher = (s: GameState): Crew | undefined => s.crew.find(c => c.state === 'ready' && !c.far && c.level >= BAL.training.teacher.level && c.strain < BAL.strain.tired);
@@ -66,10 +70,13 @@ export function recall(s: GameState, who: string): Reply {
 }
 
 function learn(s: GameState, p: Crew, c: Course): string {
-  if (c.kind === 'skill') { if (p.skill[c.skill] < BAL.training.skillMost) p.skill[c.skill]++; return `${p.short} has finished training`; }
-  if (c.kind === 'trade') { p.trade = c.role; return `${p.short} has learned a second trade`; }
+  if (c.kind === 'skill') {
+    const had = skillOf(p, c.skill); if (p.skill[c.skill] < BAL.training.skillMost) p.skill[c.skill]++; const has = skillOf(p, c.skill);
+    return has > had ? `${p.short} has finished training: ${SKILL_NAME[c.skill]} ${had} to ${has}` : `${p.short} has finished training`;
+  }
+  if (c.kind === 'trade') { p.trade = c.role; return `${p.short} has learned a second trade: ${TACTICS[ROLES[c.role].tactic as TacticId].name}`; }
   const other = byId(s, c.with)!, k = bondKey(p.id, other.id); s.bonds[k] = (s.bonds[k] ?? 0) + BAL.training.bond; pairUp(s, [p, other]);
-  return `${p.short} and ${other.short} have finished training together`;
+  return `${p.short} and ${other.short} have finished training together: a bond as from ${plural(BAL.training.bond, 'more mission')}`;
 }
 /** Whether this person can go on with the course: something else may have taken them, or the hall. */
 function holds(s: GameState, p: Crew): boolean {
@@ -94,7 +101,7 @@ export function trainSecond(s: GameState, tell: Tell): boolean {
     if (!p.training || p.training.left > EPS) continue;
     const c = p.training.course, list = pupils(s, p.id, c), text = learn(s, p, c); done = true;
     for (const q of list) { delete q.learnt?.[key(q.training!.course)]; delete q.training; q.state = 'ready'; q.courses = (q.courses ?? 0) + 1; }
-    tell(text, 'good', 'crew', { to: { to: 'person', crew: p.id } }); note(s, `${text}.`, 'crew');
+    tell(text, 'good', 'crew', { to: { to: 'train', crew: p.id }, face: p.id }); note(s, `${text}.`, 'crew');
   }
   return done;
 }

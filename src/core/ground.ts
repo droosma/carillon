@@ -6,6 +6,7 @@ import { TOPICS } from '../content/topics.ts';
 import { LANDS, WORKS } from '../content/works.ts';
 import type { BiomeDef, WorkDef } from './defs.ts';
 import { indexOf, neighbours, ring, CELLS } from './hex.ts';
+import { beside, living, nextLab, offered, spoil } from './life.ts';
 import { weeks } from './time.ts';
 import type { GameState, LandId, Planet, Reply, Res, WorkId, World } from './types.ts';
 
@@ -13,11 +14,12 @@ import type { GameState, LandId, Planet, Reply, Res, WorkId, World } from './typ
 export const TILES = 19;
 /** Where a landmark stands: just behind the gate, so that it is in every picture of the place. */
 export const MARK = indexOf(0, -1);
-export const workIds = Object.keys(WORKS) as WorkId[];
+/** What the screens offer. */
+export const workIds = (Object.keys(WORKS) as WorkId[]).filter(id => !(WORKS[id] as WorkDef).unoffered);
 export const around = (at: number): number[] => neighbours(at).filter(n => n < TILES);
 export const stepsOut = (at: number): number => ring(...CELLS[at]);
 const no = (why: string): Reply => ({ ok: false, why });
-const lcg = (seed: number) => { let s = ((seed * 48271) % 2147483646) + 1; for (let i = 0; i < 4; i++) s = (s * 16807) % 2147483647; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+export const lcg = (seed: number) => { let s = ((seed * 48271) % 2147483646) + 1; for (let i = 0; i < 4; i++) s = (s * 16807) % 2147483647; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
 
 /** Something stands on this planet that was there first: a great bell, a village, the seat of a power. */
 export const marked = (w: World, planet: number): boolean => (!!w.feature && w.featureOn === planet) || (planet === 0 && !!w.minor);
@@ -64,10 +66,12 @@ export function workReply(s: GameState, w: World, planet: number, at: number, id
   const p = w.planets[planet], d = WORKS[id] as WorkDef; if (!p) return no('No such planet.'); if (w.silent) return no('No answer from there. Not any more.'); if (!bare && w.station !== 1) return no(w.building ? 'The outpost has to be finished first.' : 'Needs an outpost beside the gate first.');
   if (!p.seen) return no('None of us has stood there yet.'); if (!knows(p, at)) return no('That ground has not been surveyed yet.'); const land = lands(w, planet)[at]; if (land === 'gate' || land === 'mark') return no('That spot is taken.'); if (p.works.some(k => k.at === at)) return no('We have built there already.'); if (land === 'rough') return no(LANDS.rough.text);
   if (d.topic && !s.study.done.includes(d.topic)) return no(`Needs ${TOPICS[d.topic].name}.`); if (!d.on.includes(land)) return no(`${d.name}: needs ${d.on.map(k => LANDS[k].name.toLowerCase()).join(' or ')}.`); if (d.most && p.works.filter(k => k.id === id).length >= d.most) return no('One is enough for a planet.');
-  if (d.next === 'gate' && !around(at).includes(0)) return no('It has to stand next to the gate.'); if (bare) return { ok: true }; if (!around(at).some(t => t === 0 || p.works.some(k => k.at === t))) return no('It has to touch the gate, or something we built.'); if (job(w)) return no(`The crew is still on the ${WORKS[job(w)!.id].name.toLowerCase()}. One thing at a time.`);
-  const price = workCost(w, planet, at, id); return s.res.supply < price ? no(`Needs ${price} Supply.`) : { ok: true };
+  if (d.next === 'gate' && !around(at).includes(0)) return no('It has to stand next to the gate.'); if (d.studies) { if (living(w, planet).includes(at)) return no('It studies what lives here. It has to stand next to it, not on it.'); if (!beside(w, planet, at)) return no('Nothing lives next to this spot.'); }
+  if (bare) return { ok: true }; if (!around(at).some(t => t === 0 || p.works.some(k => k.at === t))) return no('It has to touch the gate, or something we built.'); if (job(w)) return no(`The crew is still on the ${WORKS[job(w)!.id].name.toLowerCase()}. One thing at a time.`);
+  const price = workCost(w, planet, at, id); if (s.res.supply < price) return no(`Needs ${price} Supply.`);
+  return offered() && living(w, planet).includes(at) ? { ok: true, note: 'Something lives here. Building on it ends it, for good.' } : { ok: true };
 }
-export function build(s: GameState, w: World, planet: number, at: number, id: WorkId): Reply { const r = workReply(s, w, planet, at, id); if (!r.ok) return r; s.res.supply -= workCost(w, planet, at, id); w.planets[planet].works.push({ at, id, left: weeks(WORKS[id].weeks) }); return r; }
+export function build(s: GameState, w: World, planet: number, at: number, id: WorkId): Reply { const r = workReply(s, w, planet, at, id); if (!r.ok) return r; s.res.supply -= workCost(w, planet, at, id); spoil(w, planet, at); w.planets[planet].works.push({ at, id, left: weeks(WORKS[id].weeks), ...((WORKS[id] as WorkDef).studies && { order: nextLab(s) }) }); return r; }
 /** Take something down. Half of what it cost comes back. */
 export function clear(s: GameState, w: World, planet: number, at: number): Reply { const p = w.planets[planet], k = p?.works.find(b => b.at === at); if (w.silent) return no('No answer from there. Not any more.'); if (!k) return no('Nothing of ours stands there.'); p.works = p.works.filter(b => b !== k); s.res.supply += Math.floor(WORKS[k.id].cost / 2); return { ok: true }; }
 

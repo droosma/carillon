@@ -486,6 +486,34 @@ const MEET: Record<string, [number, number]> = {
   room_console: [-0.05, 0.27],
 };
 
+// ---- who trains ------------------------------------------------------------------------------------------------------------------------------
+/** What somebody who is on a course is seen doing in the hall. */
+export type Practice = 'push' | 'aim' | 'fix' | 'use' | 'talk';
+const PRACTICE: Record<Practice, Partial<Job>> = {
+  push: { act: 'push' },
+  aim: { act: 'aim', tool: 'sidearm', now: ['shoot', 'shoot'] },
+  fix: { act: 'fix', tool: 'welder' },
+  use: { act: 'lantern', tool: 'scanner' },
+  talk: { act: 'talk', talk: true },
+};
+/** Where the first and the second of them stand, and which way they look: alone, back to back, or two together, face to face. */
+const SPOTS: Record<'alone' | 'pair', [number, number, number][]> = {
+  alone: [
+    [-0.1, 0.02, -90],
+    [0.1, 0.02, 90],
+  ],
+  pair: [
+    [-0.11, 0.02, 90],
+    [0.11, 0.02, -90],
+  ],
+};
+/** The job of a course. It goes on until they are taken out of the room. */
+export function practice(what: Practice, nth: number, pair: boolean): Job & { stays: true } {
+  const list = SPOTS[pair ? 'pair' : 'alone'],
+    [x, z, face] = list[nth % list.length];
+  return { x, z, face: face * RAD, act: 'idle', seconds: 1e9, ...PRACTICE[what], stays: true };
+}
+
 // ---- the floor -----------------------------------------------------------------------------------------------------------------------------------
 const floors = new Map<string, Floor>();
 /** Where one can walk in a room, read off the room itself: whatever is higher than a cable and lower than a head stands in the way. */
@@ -559,7 +587,7 @@ export class Shift {
     });
   }
   /** Somebody comes in, and is already busy. */
-  add(id: string, body: THREE.Group, o: { /** Lies in bed. */ ill?: boolean } = {}): Walker {
+  add(id: string, body: THREE.Group, o: { /** Lies in bed. */ ill?: boolean; /** Has this to do and nothing else. */ job?: Job & { stays: true } } = {}): Walker {
     const n = this.walkers.length,
       w = new Walker(new Piece(id, body, IN_ROOM), floorOf(has(this.name) ? this.name : 'room_empty'), this.at, k => this.next(k), {
         crate: burden(),
@@ -568,6 +596,7 @@ export class Shift {
     w.pace = 0.95 + r * 0.3;
     w.narrow = 0.24;
     if (o.ill) w.begin({ x: 0.115, z: -0.12, face: 98 * RAD, act: 'lie', seconds: 1e9, up: 0.17 }, 0);
+    else if (o.job) w.begin(o.job, r * 1e-9);
     else w.begin(this.jobs.find(k => !this.taken(k, w)) ?? this.jobs[0], r * 0.7); // what matters most stands first in the list
     this.walkers.push(w);
     return w;
@@ -585,7 +614,7 @@ export class Shift {
   }
   /** Once in a while two people walk up to each other and talk. */
   private gather(): void {
-    const free = this.walkers.filter(w => w.job && !w.going && !STUCK.test(w.job.act) && !w.job.with);
+    const free = this.walkers.filter(w => w.job && !w.going && !STUCK.test(w.job.act) && !w.job.with && !(w.job as Job & { stays?: boolean }).stays);
     if (free.length < 2) return;
     const [a, b] = free.sort(() => Math.random() - 0.5),
       [x, z] = MEET[this.name] ?? [0, 0.35],
