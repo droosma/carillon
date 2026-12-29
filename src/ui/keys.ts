@@ -23,9 +23,12 @@ export function listen(): void {
     const k = e.key === ' ' ? 'Space' : /^Digit\d$/.test(e.code) ? e.code.slice(5) : e.key, fight = playing() && ui.stage === 'game' ? game().field?.clash : undefined;
     if (e.repeat && fight?.battle && countsOnce(k)) { e.preventDefault(); return; }
     if (ui.busy) { if (skip()) e.preventDefault(); return; }
+    // an explanation is answered first: no other key reaches past it, but Tab moves to its buttons and they answer for themselves
+    if (explaining()) {
+      if (k === 'Tab' || ((k === 'Enter' || k === 'Space') && document.activeElement?.closest('.meet'))) return;
+      if (k === 'Enter' || k === 'Escape') press('Enter'); e.preventDefault(); return;
+    }
     if ((k === 'Enter' || (k === 'Space' && !document.activeElement?.matches('[data-roam]'))) && document.activeElement instanceof HTMLButtonElement && document.activeElement.matches(':focus-visible')) return;
-    // an explanation is answered first: no other key reaches past it
-    if (explaining()) { if (k === 'Enter' || k === 'Escape') press('Enter'); e.preventDefault(); return; }
     if (fight?.battle && !fight.over && battleKey(game(), k, e.shiftKey, press)) {
       // a button that keeps the focus would take the next Enter or Space for itself
       if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
