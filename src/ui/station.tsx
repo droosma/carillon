@@ -9,7 +9,7 @@ import { KITS } from '../content/gear.ts';
 import { POWERS } from '../content/powers.ts';
 import { ROOMS } from '../content/rooms.ts';
 import { TOPICS } from '../content/topics.ts';
-import { shown } from '../core/adviser.ts';
+import { FIRST_ROOMS, firstRoom, shown } from '../core/adviser.ts';
 import type { KitDef, RoomDef } from '../core/defs.ts';
 import { landIncome } from '../core/ground.ts';
 import { labour, paceOf, topicTime } from '../core/labour.ts';
@@ -317,7 +317,7 @@ function Overview({ s }: { s: GameState }) {
     {sinking && <Wall key="wall" s={s} first />}
     {none && <p class="story">Nine hundred metres of rock overhead, and one gate that answers. The rooms round it have lights, air and nothing else.</p>}
     {busy && <Building slot={busy.slot} room={busy.room} />}
-    {next ? <Next s={s} o={next} busy={!!busy} /> : <p class="hint">{outerOpen(s) ? 'Every room we know how to build is built.' : <>The inner ring is full. The outer ring has twelve more rooms and no power. <TopicLink s={s} id="drainage" /> would open it.</>}</p>}
+    {firstRoom(s) ? <FirstRooms s={s} /> : next ? <Next s={s} o={next} busy={!!busy} /> : <p class="hint">{outerOpen(s) ? 'Every room we know how to build is built.' : <>The inner ring is full. The outer ring has twelve more rooms and no power. <TopicLink s={s} id="drainage" /> would open it.</>}</p>}
     {wrecked.length > 0 && <div class="st-wreck">{wrecked.map(({ r, i }) => <button type="button" key={i} onClick={() => set({ slot: i })}>
       <Icon name="danger" size={17} /><span>{ROOMS[r.id].name}, wrecked<Due r={r} /></span></button>)}</div>}
     <h3>What the rooms bring us</h3>
@@ -341,12 +341,17 @@ function saving(s: GameState, id: RoomId): string {
   const wait = Math.max(...short.map(([k, n]) => { const per = incomeOf(s, k); return per > 0 ? ((n - s.res[k] - (s.part[k] ?? 0)) * WEEK) / per : Infinity; }));
   return `${what} short.${wait < weeks(30) ? ` About ${about(wait)}.` : ' Teams sometimes bring it home.'}`;
 }
-function Next({ s, o, busy }: { s: GameState; o: Offer; busy: boolean }) {
+/** The first visit: two rooms to start with, each in the best place for it. */
+function FirstRooms({ s }: { s: GameState }) {
+  const free = s.rooms.flatMap((r, i) => (!r && (i < 6 || outerOpen(s)) ? [i] : [])), all = free.flatMap(i => offers(s, i)).sort((a, b) => b.score - a.score);
+  return <><h3>The first room</h3>{FIRST_ROOMS.map((id, i) => <Next key={id} s={s} o={all.find(o => o.id === id)!} busy={false} label="Start with" hot={i === 0} />)}</>;
+}
+function Next({ s, o, busy, label, hot = true }: { s: GameState; o: Offer; busy: boolean; label?: string; hot?: boolean }) {
   const d = def(o.id), short = saving(s, o.id), no = hurdle(s, o);
   return <section class={cx('st-next', busy && 'later')} aria-label="What to build next" {...seen(o.slot, o.id)}>
-    <button type="button" class="st-card" onClick={() => set({ slot: o.slot })} {...tip(() => <div class="sum"><b>{d.name}</b><small>{d.text}</small><p><span>{besides(s, o.slot)}</span></p></div>)}><Pic model={`room_${o.id}`} /><span><small>{busy ? 'After that' : short ? 'Worth saving for' : 'Haverkamp would build'}</small><b>{again(s, o.id)}</b><em>{cap(d.gives)}</em></span></button>
+    <button type="button" class="st-card" onClick={() => set({ slot: o.slot })} {...tip(() => <div class="sum"><b>{d.name}</b><small>{d.text}</small><p><span>{besides(s, o.slot)}</span></p></div>)}><Pic model={`room_${o.id}`} /><span><small>{label ?? (busy ? 'After that' : short ? 'Worth saving for' : 'Haverkamp would build')}</small><b>{again(s, o.id)}</b><em>{cap(d.gives)}</em></span></button>
     <p class="story">{reason(s, o)}</p><Bonuses o={o} />{!busy && short && <p class="st-short">{short}</p>}
-    {busy ? null : <Button wide kind={short ? 'plain' : 'gold'} hot="Enter" no={no ? short || no : undefined} onClick={() => raise(o)}><span class="st-pay">Build it {o.slot < 6 ? 'by the gate' : 'in the outer ring'} for <Price s={s} id={o.id} /></span></Button>}
+    {busy ? null : <Button wide kind={short ? 'plain' : 'gold'} hot={hot ? 'Enter' : undefined} no={no ? short || no : undefined} onClick={() => raise(o)}><span class="st-pay">Build it {o.slot < 6 ? 'by the gate' : 'in the outer ring'} for <Price s={s} id={o.id} /></span></Button>}
   </section>;
 }
 const raise = (o: Offer): void => { hideTip(); if (act({ do: 'build', slot: o.slot, room: o.id }).ok) { preview(null); set({ slot: o.slot }); } };

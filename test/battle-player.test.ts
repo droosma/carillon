@@ -216,7 +216,7 @@ describe('the simple player', () => {
 describe('a battle that is led', () => {
   const DANGERS_MEASURED = [1, 2, 3, 4];
   let rows: Row[] = [];
-  beforeAll(() => { rows = Array.from({ length: 60 }, (_, i) => measure(i + 1, DANGERS_MEASURED)).flat(); }, 6 * CAMPAIGN_LIMIT);
+  beforeAll(() => { rows = Array.from({ length: 120 }, (_, i) => measure(i + 1, DANGERS_MEASURED)).flat(); }, 6 * CAMPAIGN_LIMIT);
 
   for (const danger of DANGERS_MEASURED) it(`is about as long, as hard and as dear as it should be at danger ${danger}`, () => {
     const there = rows.filter(r => r.danger === danger), avg = (v: (r: Row) => number) => there.reduce((n, r) => n + v(r), 0) / there.length;

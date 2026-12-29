@@ -24,13 +24,17 @@ export interface Advice { rule: number; text: string; target: Target }
 export type System = 'clock' | 'mandate' | 'echo' | 'crew' | 'approach' | 'station' | 'envoys' | 'bold' | 'research' | 'threads' | 'raids' | 'kits' | 'full_lists';
 export function shown(s: GameState, k: System): boolean {
   if (s.flags.veteran) return true; const f = s.flags;
-  switch (k) { case 'clock': return s.stats.trips >= 1 || s.week > 1; case 'mandate': return s.done.includes('low_water') || s.week > 1; case 'echo': case 'crew': return s.week > 1; case 'approach': return s.stats.trips >= 1 && s.week > 1; case 'station': return s.stats.trips >= 2 || s.week > 2; case 'envoys': return powerIds.some(p => s.powers[p].met); case 'bold': return !!f.fought || s.week >= 4; case 'research': return s.stats.trips >= 1 || s.week > 1; case 'threads': case 'raids': return s.done.includes('notice') || s.week >= 6; case 'kits': return s.kits.length > 0 && s.stats.trips >= 2; case 'full_lists': return s.study.done.length > 0 || s.week >= 6; }
+  switch (k) { case 'clock': return s.stats.trips >= 1 || s.week > 1; case 'mandate': return s.done.includes('low_water') || s.week > 1; case 'echo': case 'crew': return s.week > 1; case 'approach': return s.stats.trips >= 1 && s.week > 1; case 'station': return s.stats.trips >= 1 || s.week > 1; case 'envoys': return powerIds.some(p => s.powers[p].met); case 'bold': return !!f.fought || s.week >= 4; case 'research': return s.stats.trips >= 1 || s.week > 1; case 'threads': case 'raids': return s.done.includes('notice') || s.week >= 6; case 'kits': return s.kits.length > 0 && s.stats.trips >= 2; case 'full_lists': return s.study.done.length > 0 || s.week >= 6; }
 }
 /** Every planet we could go to right now: the story first, then new systems, safest and nearest first. */
 export const reachable = (s: GameState): Place[] => s.worlds.filter(w => connects(s, s.worlds[0], w)).flatMap(w => targets(s, w)).sort((a, b) => (a.site ? -9 : 0) - (b.site ? -9 : 0) || (a.know === 3 ? 1 : 0) - (b.know === 3 ? 1 : 0) || a.tier - b.tier || a.ring - b.ring || a.i - b.i || a.planet - b.planet);
 
 /** Few places left to go: only now is a new address worth half of our Research. */
 export const running = (s: GameState): boolean => reachable(s).length < 5;
+
+export const FIRST_ROOMS = ['lab', 'quarters'] as const;
+/** The base has just opened to a new player, and nothing has ever been built in it. */
+export const firstRoom = (s: GameState): boolean => !s.flags.veteran && !s.flags.housed && s.stats.trips < 3 && shown(s, 'station') && !s.rooms.some(Boolean) && FIRST_ROOMS.some(id => buildReply(s, 0, id).ok);
 /** Lines that can be waved away for a while, and lines that say there is nothing to do. */
 export const HUSHABLE = new Set([2, 3, 6, 8, 9, 11, 13, 14, 15, 18, 22, 23, 25]), NOTHING = new Set([19, 20, 21]);
 
@@ -39,6 +43,7 @@ export function advise(s: GameState, quiet: Record<number, number> = {}): Advice
   const free = willing(s), can = s.openings > 0 && free.length >= 2, near = reachable(s).filter(w => launchReply(s, w, free.slice(0, 1), []).ok), fresh = near.find(w => w.know === 2);
   if (s.wall <= 35 && repairPrice(s).price <= s.res.supply && !repairWait(s)) return say(1, `Integrity is ${s.wall}. At zero the base falls. Repairs first, Director. The gate can wait.`, { to: 'station' });
   if (s.mandate <= 25 && shown(s, 'mandate') && may(2, 3)) { const t = s.threads[0]; return say(2, t ? `Mandate is ${s.mandate}. At zero the Council seals the shaft. "${episode(t.id)?.title}" is still unanswered. An answer would buy us time.` : `Mandate is ${s.mandate}. At zero the Council seals the shaft. Show them a system they have not seen.`, t ? { to: 'world', world: t.world } : fresh ? { to: 'world', world: fresh.i } : { to: 'clock' }); }
+  if (firstRoom(s) && may(25, 99)) return say(25, 'The rooms round the gate are ours to fill now, Director. Start with a Research lab, or with Crew quarters.', { to: 'station' });
   if (s.week === 1 && s.stats.trips > 0 && !s.flags.veteran && may(3, 99)) return say(3, 'The clock is running now, Director: a week every two and a half minutes. It stops while a team is out, while you plan a mission, and when somebody needs an answer. The space bar stops it too.', { to: 'clock' });
   const lost = s.worlds.find(w => w.rescue && !w.silent); if (lost && can) { const c = s.crew.find(p => p.id === lost.rescue!.crew[0]); return say(4, `${c?.short ?? 'Somebody'} is still on ${lost.planets[lost.rescue!.on].name}. Air for ${span(lost.rescue!.left)}. I have not written the letter. Do not make me.`, { to: 'world', world: lost.i, planet: lost.rescue!.on }); }
   const last = s.cards.find(c => c.until && c.until - now(s) <= 45); if (last && may(5, 0)) return say(5, 'One message on your desk is about to expire. Silence is an answer too, and they will act on it.', { to: 'card', card: last.id });

@@ -23,6 +23,8 @@ An original universe. Nothing here uses names, characters, props or plots from a
 | **The landing** | the team by the gate, and whoever they have run into | choose, with odds; fight or talk |
 
 Scroll in to go down, scroll out to go back up. The base under the desert is a fourth place: a cutaway of eighteen rooms.
+The base opens after the first mission, and Haverkamp leads a new player to a first room: a Research lab or Crew quarters. In the picture, only what a click
+does something with lights up under the pointer (`may` in `src/view/theatre.ts`).
 
 ## The clock
 

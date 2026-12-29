@@ -181,6 +181,10 @@ export class Theatre {
   /** One whole night goes by, and it is this time in the morning. */
   night(then: number, seconds = 3): void { this.dayTo = 1.6 + then; this.dayRate = (this.dayTo - this.day) / (this.calm ? 0.8 : seconds); }
   choose(hit: Hit | null): void { this.held = hit; this.mark(); }
+  /** Whether a click on this does anything. Nothing else lights up under the pointer. */
+  may: (hit: Hit) => boolean = () => true;
+  private unpoint(): void { this.hover = null; this.mark(); this.canvas.style.cursor = ''; this.onPick(null, 'hover'); }
+  private prune(): void { if (this.hover && !this.may(this.hover)) this.unpoint(); }
   private mark(): void { if (this.place === 'station') this.station.mark(this.hover?.i ?? -2, this.held?.i ?? -2); else if (this.place === 'map') this.map.mark(this.hover, this.held); else this.land.mark(this.wide ? this.hover?.i ?? -1 : -1, this.wide ? this.held?.i ?? -1 : -1); }
 
   // ---- hands ---------------------------------------------------------------------------------------------------------
@@ -191,11 +195,11 @@ export class Theatre {
     addEventListener('resize', () => { this.size(); this.refit(); }); c.addEventListener('contextmenu', e => { e.preventDefault(); if (moved < 6) this.onBack(); });
     c.addEventListener('pointerdown', e => { down.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (down.size === 1) moved = 0; c.setPointerCapture(e.pointerId); pinch = 0; });
     c.addEventListener('pointermove', e => {
-      const p = down.get(e.pointerId); if (!p) { if (e.pointerType !== 'mouse') return; if (this.fighting) this.point(this.hexAt(e)); else if (this.place !== 'world' || this.wide) { const h = this.at(e); if (!same(h, this.hover)) { this.hover = h; this.mark(); c.style.cursor = h ? 'pointer' : ''; this.onPick(h, 'hover'); } } return; }
+      const p = down.get(e.pointerId); if (!p) { if (e.pointerType !== 'mouse') return; if (this.fighting) this.point(this.hexAt(e)); else if (this.place !== 'world' || this.wide) { const found = this.at(e), h = found && this.may(found) ? found : null; if (!same(h, this.hover)) { this.hover = h; this.mark(); c.style.cursor = h ? 'pointer' : ''; this.onPick(h, 'hover'); } } return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (down.size === 2) { this.dragging = true; const [a, b] = [...down.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom(pinch / d); pinch = d; return; }
       if (moved < 4) return; this.dragging = true; if ((this.place === 'world' && !this.wide && !this.fighting) || e.shiftKey || e.buttons === 2 || e.buttons === 4) rig().turn(dx, dy); else rig().pan(dx, dy);
     });
-    const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup') { if (this.fighting) this.onHex(this.hexAt(e), e.pointerType === 'mouse' ? 'click' : 'touch'); else if (this.place !== 'world' || this.wide) this.onPick(this.at(e), 'click'); } if (!down.size) { pinch = 0; this.dragging = false; } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size && this.fighting) this.point(-1); if (!down.size && this.hover) { this.hover = null; this.mark(); this.onPick(null, 'hover'); } });
+    const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup') { if (this.fighting) this.onHex(this.hexAt(e), e.pointerType === 'mouse' ? 'click' : 'touch'); else if (this.place !== 'world' || this.wide) this.onPick(this.at(e), 'click'); } if (!down.size) { pinch = 0; this.dragging = false; } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size && this.fighting) this.point(-1); if (!down.size && this.hover) this.unpoint(); });
     c.addEventListener('dblclick', e => { if (this.place === 'map') this.onPick(this.at(e), 'open'); }); c.addEventListener('wheel', e => { e.preventDefault(); if (this.fighting && !e.ctrlKey && e.deltaY && this.onWheel(e.deltaY > 0 ? 1 : -1)) return; this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0016)); }, { passive: false });
   }
 
@@ -207,6 +211,7 @@ export class Theatre {
   /** Stop the clock, for pictures taken by a script. */ freeze(on: boolean): void { this.still = on; }
   frame(dt: number): void {
     shared.uTime.value += dt; this.day += Math.max(-dt * this.dayRate, Math.min(dt * this.dayRate, this.dayTo - this.day)); if (this.day >= 1.6) { this.day -= 1.6; this.dayTo -= 1.6; }
+    this.prune();
     this.fadeAt += Math.max(-dt * 4, Math.min(dt * 3, this.fadeTo - this.fadeAt)); this.film.grade.uniforms.uFade.value = this.fadeAt;
     if (this.drift && this.place === 'world') this.close.goal.yaw += dt * this.drift; this.eye().tick(dt); if (this.place === 'station') { this.station.light(); this.station.tick(dt); if (this.inChamber) this.siege.tick(dt); } else if (this.place === 'world') { this.sun.reach(this.wide ? 4.9 : 1.9); this.sun.set(this.day, this.v.set(0, 0, 0)); this.land.tick(dt); this.company.tick(dt); this.battle?.tick(dt, this.calm); this.stick(); } else { this.keepUp(); this.map.tick(dt, this.rig.cam); this.stick(); }
     this.aperture(dt); this.film.render(dt); this.onFrame(dt); this.pace(dt);
