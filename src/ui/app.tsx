@@ -37,7 +37,7 @@ export function App() {
   return <>{ui.stage === 'loading' || (ui.stage !== 'title' && !whole) ? <Loading /> : ui.stage === 'title' ? <Title /> : ui.stage === 'prologue' ? <Prologue /> : playing() ? <Net><Game /></Net> : <Title />}<Calling /><div class="toasts" role="status">{ui.toasts.map(t => <p key={t.id} class={cx('toast', t.tone)}>{t.text}</p>)}</div><TipLayer /></>;
 }
 function Game() {
-  const s = game(), q = front(s), f = s.field; useEffect(() => { const wide = innerWidth > 760; theatre?.shift(!wide ? 0 : f || q ? -0.17 : ui.land || ui.world >= 0 ? -0.12 : ui.panel === 'station' ? -0.15 : 0, !wide && (f || q || ui.land || ui.world >= 0) ? 0.2 : 0); }, [!!f, !!q, !!ui.land, ui.panel, ui.world >= 0]); useEffect(() => { if (q?.type === 'raid') sound.alarm(); }, [q?.type]);
+  const s = game(), q = front(s), f = s.field; useEffect(() => { const wide = innerWidth > 760; theatre?.shift(!wide ? 0 : f || q ? -0.17 : ui.land || ui.world >= 0 ? -0.12 : ui.panel === 'station' ? -0.15 : 0, wide ? 0 : ui.land && !f && !q ? 0.14 : f || q || ui.world >= 0 ? 0.2 : 0); }, [!!f, !!q, !!ui.land, ui.panel, ui.world >= 0]); useEffect(() => { if (q?.type === 'raid') sound.alarm(); }, [q?.type]);
   if (f) return <div class={cx('game', ui.busy && 'busy')} key="field">{f.step !== 'clash' ? <Field s={s} /> : f.clash?.battle ? <BattleScreen s={s} /> : <FieldFight s={s} />}</div>;
   if (q) return <div class={cx('game', ui.busy && 'busy')} key="front">{q.type === 'scene' ? <StationScene s={s} run={q.run} card={q.card} /> : q.type === 'raid' ? <RaidScreen s={s} /> : q.type === 'season' ? <SeasonCard n={q.n} /> : <Ending s={s} id={q.id} />}</div>;
   if (s.ending) return <div class="game" key="end"><Ending s={s} id={s.ending} /></div>;

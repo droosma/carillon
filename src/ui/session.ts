@@ -7,7 +7,7 @@ import type { BattleAct, BattleEvent } from '../core/battle/battle.ts';
 import { underWay } from '../core/labour.ts';
 import { byId } from '../core/people.ts';
 import { now } from '../core/time.ts';
-import type { Approach, Change, Difficulty, GameState, KitId, News, Reply } from '../core/types.ts';
+import type { Approach, Change, Difficulty, GameState, KitId, News, Reply, WorkId } from '../core/types.ts';
 
 /** Battles on the ground are being tried out: only with ?battle in the address of the page. */
 export const trial: boolean = typeof location !== 'undefined' && new URLSearchParams(location.search).has('battle');
@@ -29,7 +29,7 @@ export interface Ui {
   hover: number; error: string;
   battle: { chosen: string; doing: '' | 'shoot' | 'charge' | 'talk' | 'patch' | 'lift'; at: string; why?: boolean };
   hurried: boolean;
-  /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number } | null;
+  /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number; /** What is looked at for that hexagon, and whether all of it is listed. */ pick?: WorkId; all?: boolean } | null;
   /** Worlds that lit up on the last trip, to be shown when the team is home, and the gate it came home from. */ found: number[]; from: number;
   /** How fast the clock runs: 0 stands still, 1 is a second for a second. */ speed: 0 | 1 | 2 | 3;
   /** What happened lately, newest last. */ feed: FeedItem[];

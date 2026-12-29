@@ -265,6 +265,10 @@ taken by something that was there first. Each encounter surveys three hexagons, 
 after that one more every week. With an outpost anywhere in the system we can build on every planet of it that somebody has stood
 on, one thing at a time, next to the gate or next to what we built before.
 
+Every surveyed hexagon can be chosen, with or without an outpost. It says what the ground is, shows the three best things that could stand
+there (`could` in `ground.ts`: the rules of building, without asking about the outpost, the reach, the crew or the money) and has one button
+below: start the outpost, see how long it takes, or build.
+
 | | needs | brings in a week |
 |---|---|---|
 | Hydroponics dome | open or fertile ground | 1 Supply, 1 more on fertile ground |

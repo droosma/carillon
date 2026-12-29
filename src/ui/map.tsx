@@ -14,7 +14,7 @@ import { WORKS } from '../content/works.ts';
 import { advise, gainText, HUSHABLE, NOTHING, running, shown, type Target } from '../core/adviser.ts';
 import { bladeBack, bladeOut } from '../core/blade.ts';
 import { asks, bestPlanet, echoOf, hazardOf, launchReply, suggest, suggestKits, targets, teamChance, tripCost, tripTime } from '../core/field.ts';
-import { ideas, job, landIncome, working, type Idea } from '../core/ground.ts';
+import { ideas, job, landIncome, TILES, working, type Idea } from '../core/ground.ts';
 import { neighbours } from '../core/hex.ts';
 import { lightYears, placeOf, withheld } from '../core/map.ts';
 import { byId, kitSlots, teamCap } from '../core/people.ts';
@@ -24,7 +24,7 @@ import { episode } from '../core/story.ts';
 import { list, signed } from '../core/text.ts';
 import { clock, now, span, weeks } from '../core/time.ts';
 import { signalTime, topicTime } from '../core/labour.ts';
-import type { Approach, Crew, GameState, KitId, LastingId, PowerId, Res, StationEvent, World } from '../core/types.ts';
+import type { Approach, Crew, GameState, KitId, LastingId, Planet, PowerId, Res, StationEvent, World } from '../core/types.ts';
 import { echoDrift, incomeLines, incomeOf, mandateDrift } from '../core/week.ts';
 import { globeOf, spot } from '../view/galaxy.ts';
 import { addressCost, addressOf, addressPoints, signals } from '../core/address.ts';
@@ -160,6 +160,11 @@ export function Tags({ s }: { s: GameState }) { const w = ui.world >= 0 ? s.worl
 export function bladeWarning(s: GameState, w: World, planet: number) { return bladeOut(s, w, planet) && <p class="hint late"><Icon name="opening" size={15} /> {brokenFor(s, w, planet)} The way home costs a gate window, a repair, or time.</p>; }
 
 // ---- one system: its planets, and the plan ---------------------------------------------------------------------------------------
+/** What waits down there. */
+export const surfaceLine = (p: Planet): string => {
+  const done = p.works.filter(b => b.left <= 0).length, going = p.works.length - done;
+  return `Surface: ${p.known} of ${TILES} surveyed, ${done ? `${done} built` : going ? '' : 'nothing built'}${done && going ? ', ' : ''}${going ? `${going} being built` : ''}`;
+};
 /** How far away it is. A gate does not care, but people do. */
 const FAR = (w: World): string => `${lightYears(w)} light-years from Earth`;
 function Holder({ s, w }: { s: GameState; w: World }) { if (w.owner && w.owner !== 'earth' && (s.powers[w.owner].met || w.know === 3)) return <span class="holder"><Crest id={w.owner} size={20} /> {POWERS[w.owner].name}</span>; if (w.station) return <span class="holder"><Icon name="way" size={16} /> Our outpost</span>; if (w.building) return <span class="holder"><Icon name="way" size={16} /> Outpost in {clock(w.building)}</span>; return null; }
@@ -171,7 +176,7 @@ export function SystemPanel({ s }: { s: GameState }) {
     <header><div><h2>{w.name}</h2><p>{FAR(w)} <Danger tier={w.tier} /> <Holder s={s} w={w} /></p></div><Button kind="quiet" icon="close" hot="Escape" label="Close" onClick={close} /></header>
     <div class="planets" role="tablist" aria-label="Planets">{w.planets.map((k, n) => { const locked = n > 0 && w.know < 3 && !open.some(o => o.planet === n), src = globePicture(globeOf(k), w.look * 7 + n * 131), broken = bladeOut(s, w, n) && brokenFor(s, w, n); return <button type="button" role="tab" key={n} aria-selected={n === p.planet} aria-disabled={locked || undefined} class={cx('planet', n === p.planet && 'on', locked && 'locked', k.left <= 0 && 'spent')} onClick={() => (locked ? toast(`The transit gate there only answers from ${w.name}. A team has to go there first.`) : choosePlanet(n))} {...tip(() => <><p class="why">{locked ? `Its transit gate only answers from ${w.name}. A team has to go there first.` : BIOMES[k.biome].text}</p>{broken && <p class="why">{broken}</p>}</>)}>{src ? <img src={src} alt="" draggable={false} /> : <Icon name="chord" size={26} />}<b>{locked ? 'Out of reach' : k.name}</b><small>{locked ? <Icon name="lock" size={13} /> : BIOMES[k.biome].name}</small>{n === 0 && <Icon name="opening" size={14} class="gate" label="The gate is here" />}{broken && <Icon name="blade" size={15} class="broken" label={broken} />}</button>; })}</div>
     <div class="about">{story ? <p class="story call"><Icon name="story" size={17} /> {story.hook}</p> : p.rescue ? <p class="story call"><Icon name="rescue" size={17} /> {w.rescue!.crew.map(id => byId(s, id)?.short).join(' and ')} {w.rescue!.crew.length > 1 ? 'are' : 'is'} still there. Air for <Left s={w.rescue!.left} />.</p> : <p class="story">{p.minor && s.minors[p.minor].met ? MINORS[p.minor].text : p.feature && p.seen ? FEATURES[p.feature].text : hazardOf(p)}</p>}{w.planets[p.planet].last && <p class="hint">{w.planets[p.planet].last}</p>}{p.minor && s.minors[p.minor].met && !s.minors[p.minor].friend && <p class="hint">They ask for: {MINORS[p.minor].asks}</p>}</div>
-    {p.seen && <Button wide icon="down" hot="g" class="ground" onClick={() => door.down(w.i, p.planet)}>{w.station === 1 ? `Surface of ${p.name}: build` : `Surface of ${p.name}`}{w.planets[p.planet].works.length > 0 ? ` (${w.planets[p.planet].works.length})` : ''}</Button>}
+    {p.seen && <Button wide icon="down" hot="g" class="ground" onClick={() => door.down(w.i, p.planet)}>{surfaceLine(w.planets[p.planet])}</Button>}
     {going ? <>
       <h3>What it asks</h3>
       <div class="asks">{need.map(a => { const lead = team.find(c => c.id === a.lead); return <div key={a.skill}><Icon name={a.skill} size={18} /><span>{SKILL_NAME[a.skill]}</span><Dots n={a.dots} of={3} />{lead ? <><Face of={lead} size={24} /><b class={a.chance >= 65 ? 'good' : a.chance < 45 ? 'bad' : ''}>{a.chance}%</b></> : <b>\u2013</b>}</div>; })}</div>

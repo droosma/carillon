@@ -84,9 +84,11 @@ export class Theatre {
   /** Earth, small and round, with a pumping station on it. `near` is 1 for the whole of it, less for the gate. */
   toHome(near = 1): void { this.endBattle(); const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 1.6; const a: Aim = { x: 0, y: 0.1, z: 0, dist: 4.1 * near, yaw: was ? this.close.goal.yaw : 0.3, pitch: 0.5 }; if (!was) this.close.to({ ...a, dist: 6.4 * near, pitch: 0.72 }, true); this.close.to(a); }
   /** The whole landscape round the gate, to build on. */
-  toLand(): void { this.endBattle(); const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 3; const a: Aim = { x: 0, y: 0, z: 0.25, dist: 9.6, yaw: 0, pitch: 0.84 }; if (!was) this.close.to({ ...a, dist: 12.6, pitch: 1.1 }, true); this.close.to(a); }
+  toLand(): void { this.endBattle(); const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 3; const a: Aim = { x: 0, y: 0, z: 0.25, dist: this.landDist(), yaw: 0, pitch: 0.84 }; if (!was) this.close.to({ ...a, dist: 12.6, pitch: 1.1 }, true); this.close.to(a); }
+  /** A telephone held upright is narrow: from further off, so that the hexagons round the gate are all in the picture. */
+  private landDist(): number { return this.w <= 760 && this.h > this.w ? 13 : 9.6; }
   /** One hexagon, or all of them. */
-  toPlot(i: number): void { if (i < 0) return this.close.to({ x: 0, y: 0, z: 0.25, dist: 9.6 }); const p = this.land.centre(i); this.close.to({ x: p.x * 0.7, z: p.z * 0.7 + 0.1, dist: Math.min(this.close.goal.dist, 7.4) }); }
+  toPlot(i: number): void { if (i < 0) return this.close.to({ x: 0, y: 0, z: 0.25, dist: this.landDist() }); const p = this.land.centre(i); this.close.to({ x: p.x * 0.7, z: p.z * 0.7 + 0.1, dist: Math.min(this.close.goal.dist, this.landDist() * 0.78) }); }
   /** The gate chamber from close by, for when somebody comes through uninvited. */
   toChamber(): void {
     this.endBattle(); const near = this.inChamber; this.inChamber = true; this.chamber.evacuate(true); this.go('station'); this.base.limits = CHAMBER; this.base.haste = this.calm ? 14 : near ? 3 : 1.9;
