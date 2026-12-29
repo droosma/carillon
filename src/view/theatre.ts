@@ -184,22 +184,28 @@ export class Theatre {
   /** Whether a click on this does anything. Nothing else lights up under the pointer. */
   may: (hit: Hit) => boolean = () => true;
   private unpoint(): void { this.hover = null; this.mark(); this.canvas.style.cursor = ''; this.onPick(null, 'hover'); }
-  private prune(): void { if (this.hover && !this.may(this.hover)) this.unpoint(); }
+  /** Where the mouse is over the picture, while no button is down. */ private rest: { clientX: number; clientY: number } | null = null;
+  private seek(): void {
+    if (!this.rest || this.fighting || (this.place === 'world' && !this.wide)) return; const found = this.at(this.rest), h = found && this.may(found) ? found : null;
+    if (h?.i === this.hover?.i && h?.planet === this.hover?.planet) return; this.hover = h; this.mark(); this.canvas.style.cursor = h ? 'pointer' : ''; this.onPick(h, 'hover');
+  }
+  /** The mark follows what may be chosen, also while the mouse does not move. */
+  private prune(): void { if (this.hover && !this.may(this.hover)) this.unpoint(); else this.seek(); }
   private mark(): void { if (this.place === 'station') this.station.mark(this.hover?.i ?? -2, this.held?.i ?? -2); else if (this.place === 'map') this.map.mark(this.hover, this.held); else this.land.mark(this.wide ? this.hover?.i ?? -1 : -1, this.wide ? this.held?.i ?? -1 : -1); }
 
   // ---- hands ---------------------------------------------------------------------------------------------------------
   private aim(e: { clientX: number; clientY: number }): void { const b = this.canvas.getBoundingClientRect(); this.ray.setFromCamera(new THREE.Vector2(((e.clientX - b.left) / b.width) * 2 - 1, 1 - ((e.clientY - b.top) / b.height) * 2), this.eye().cam); }
   private at(e: { clientX: number; clientY: number }): Hit | null { this.aim(e); if (this.place === 'world') { const k = this.wide ? this.land.pick(this.ray.ray) : -1; return k < 0 ? null : { i: k, planet: -1 }; } if (this.place === 'map') return this.map.pick(this.ray.ray, this.rig.now.dist < 5.2); const i = this.station.pick(this.ray.ray); return i < -1 ? null : { i, planet: -1 }; }
   private listen(): void {
-    const c = this.canvas, down = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0; const rig = () => this.eye(), same = (a: Hit | null, b: Hit | null) => a?.i === b?.i && a?.planet === b?.planet;
+    const c = this.canvas, down = new Map<number, { x: number; y: number }>(); let moved = 0, pinch = 0; const rig = () => this.eye();
     addEventListener('resize', () => { this.size(); this.refit(); }); c.addEventListener('contextmenu', e => { e.preventDefault(); if (moved < 6) this.onBack(); });
-    c.addEventListener('pointerdown', e => { down.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (down.size === 1) moved = 0; c.setPointerCapture(e.pointerId); pinch = 0; });
+    c.addEventListener('pointerdown', e => { this.rest = null; down.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (down.size === 1) moved = 0; c.setPointerCapture(e.pointerId); pinch = 0; });
     c.addEventListener('pointermove', e => {
-      const p = down.get(e.pointerId); if (!p) { if (e.pointerType !== 'mouse') return; if (this.fighting) this.point(this.hexAt(e)); else if (this.place !== 'world' || this.wide) { const found = this.at(e), h = found && this.may(found) ? found : null; if (!same(h, this.hover)) { this.hover = h; this.mark(); c.style.cursor = h ? 'pointer' : ''; this.onPick(h, 'hover'); } } return; }
+      const p = down.get(e.pointerId); if (!p) { if (e.pointerType !== 'mouse') return; this.rest = { clientX: e.clientX, clientY: e.clientY }; if (this.fighting) this.point(this.hexAt(e)); else this.seek(); return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy); if (down.size === 2) { this.dragging = true; const [a, b] = [...down.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) this.zoom(pinch / d); pinch = d; return; }
       if (moved < 4) return; this.dragging = true; if ((this.place === 'world' && !this.wide && !this.fighting) || e.shiftKey || e.buttons === 2 || e.buttons === 4) rig().turn(dx, dy); else rig().pan(dx, dy);
     });
-    const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup') { if (this.fighting) this.onHex(this.hexAt(e), e.pointerType === 'mouse' ? 'click' : 'touch'); else if (this.place !== 'world' || this.wide) this.onPick(this.at(e), 'click'); } if (!down.size) { pinch = 0; this.dragging = false; } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size && this.fighting) this.point(-1); if (!down.size && this.hover) this.unpoint(); });
+    const up = (e: PointerEvent) => { const had = down.delete(e.pointerId); if (had && moved < 6 && e.button === 0 && e.type === 'pointerup') { if (this.fighting) this.onHex(this.hexAt(e), e.pointerType === 'mouse' ? 'click' : 'touch'); else if (this.place !== 'world' || this.wide) this.onPick(this.at(e), 'click'); } if (!down.size) { pinch = 0; this.dragging = false; if (e.pointerType === 'mouse' && e.type === 'pointerup') this.rest = { clientX: e.clientX, clientY: e.clientY }; } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => { if (!down.size) this.rest = null; if (!down.size && this.fighting) this.point(-1); if (!down.size && this.hover) this.unpoint(); });
     c.addEventListener('dblclick', e => { if (this.place === 'map') this.onPick(this.at(e), 'open'); }); c.addEventListener('wheel', e => { e.preventDefault(); if (this.fighting && !e.ctrlKey && e.deltaY && this.onWheel(e.deltaY > 0 ? 1 : -1)) return; this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0016)); }, { passive: false });
   }
 

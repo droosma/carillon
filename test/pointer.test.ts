@@ -5,9 +5,12 @@ import { advise, firstRoom, FIRST_ROOMS, shown } from '../src/core/adviser.ts';
 import { newGame, run } from '../src/core/game.ts';
 import { startScene } from '../src/core/scene.ts';
 import { startRaid } from '../src/core/week.ts';
+import { now } from '../src/core/time.ts';
+import type { GameState } from '../src/core/types.ts';
 import { SCENES } from '../src/content/index.ts';
 import { Tags } from '../src/ui/map.tsx';
 import { begin, ui } from '../src/ui/session.ts';
+import { Station } from '../src/ui/station.tsx';
 import { loadRest, openTheatre, sync, wire } from '../src/ui/stage.ts';
 import type { Hit } from '../src/view/galaxy.ts';
 import { play } from '../tools/bot.ts';
@@ -20,7 +23,7 @@ const picture = vi.hoisted(() => ({
   choose(hit: unknown): void { this.chosen = hit; },
 }));
 vi.mock('../src/view/theatre.ts', () => ({ Theatre: function () { return picture; } }));
-vi.mock('preact/hooks', async original => ({ ...await original<object>(), useRef: () => ({ current: null }), useEffect: () => {}, useLayoutEffect: () => {} }));
+vi.mock('preact/hooks', async original => ({ ...await original<object>(), useRef: () => ({ current: null }), useState: (v: unknown) => [v, () => {}], useEffect: () => {}, useLayoutEffect: () => {} }));
 
 const clicked: number[] = [];
 beforeAll(async () => { vi.stubGlobal('window', globalThis); await openTheatre({} as HTMLCanvasElement, () => {}); await loadRest(() => {}); wire(() => {}, i => clicked.push(i), () => {}, () => {}, () => {}, () => {}); });
@@ -75,7 +78,7 @@ describe('the pointer in the picture', () => {
     vi.stubGlobal('addEventListener', () => {});
     const t = Object.assign(Object.create(Theatre.prototype), { canvas, place: 'station', hover: null, fighting: false, may, at: () => room, mark: () => {}, onPick: (h: unknown) => heard.push(h) });
     t.listen();
-    return { t, canvas, heard, move: () => moves.get('pointermove')!({ pointerId: 1, pointerType: 'mouse' }) };
+    return { t, canvas, heard, moves, move: () => moves.get('pointermove')!({ pointerId: 1, pointerType: 'mouse' }) };
   }
 
   it('gets a hand over what can be chosen, and loses it as soon as that is over', async () => {
@@ -84,14 +87,21 @@ describe('the pointer in the picture', () => {
     open = false; t.prune(); expect(canvas.style.cursor).toBe(''); expect(t.hover).toBeNull(); expect(heard.at(-1)).toBeNull();
   });
 
+  it('gets them back under a mouse that rests, when it can be chosen again', async () => {
+    let open = false; const { t, canvas, heard, move, moves } = await eye(() => open);
+    move(); open = true; t.prune(); expect(canvas.style.cursor).toBe('pointer'); expect(t.hover).toEqual(room); expect(heard.at(-1)).toEqual(room);
+    open = false; t.prune(); open = true; t.prune(); expect(canvas.style.cursor).toBe('pointer');
+    moves.get('pointerleave')!({}); t.prune(); expect(canvas.style.cursor).toBe(''); expect(t.hover).toBeNull();
+  });
+
   it('gets no hand and no light over what cannot be chosen', async () => {
     const { t, canvas, move } = await eye(() => false);
     move(); expect(canvas.style.cursor).toBe(''); expect(t.hover).toBeNull();
   });
 });
 
-/** A new player who is back from the first mission. */
-const back = () => { const s = newGame(3); s.stats.trips = 1; s.queue = []; return s; };
+/** A new player who is back from the first mission, a week on: the word about the clock is past. */
+const back = () => { const s = newGame(3); s.stats.trips = 1; s.week = 2; s.queue = []; return s; };
 
 describe('the first room', () => {
   it('opens after the first mission', () => {
@@ -112,6 +122,19 @@ describe('the first room', () => {
     expect(advise(s, { [a.rule]: s.week - 1 }).rule).not.toBe(a.rule);
   });
 
+  it('waits while somebody is stranded or a message runs out', () => {
+    const s = back(); s.week = 3; expect(firstRoom(s)).toBe(true); expect(advise(s).rule).toBe(25);
+    const card = { id: 999, scene: Object.keys(SCENES)[0], world: 0, planet: 0, until: now(s) + 40 }; s.cards = [card];
+    expect(advise(s).rule).toBe(5);
+    s.cards = []; const w = s.worlds[s.flags.first_world]; w.rescue = { crew: [s.crew[0].id], on: 0, left: 300 }; s.crew[0].state = 'missing'; s.openings = 1;
+    expect(advise(s).rule).toBe(4);
+  });
+
+  it('comes after the word about the clock, in the week in which that starts', () => {
+    const s = newGame(3); s.stats.trips = 1; s.queue = []; const a = advise(s);
+    expect(a.rule).toBe(3); expect(advise(s, { 3: s.week - 1 }).rule).toBe(25);
+  });
+
   it('is offered only the first time, and not to a veteran or a game that is well under way', () => {
     const s = back(); expect(run(s, { do: 'build', slot: 0, room: 'quarters' }).ok).toBe(true); expect(firstRoom(s)).toBe(false);
     s.rooms[0] = null; expect(firstRoom(s)).toBe(false);
@@ -126,6 +149,31 @@ describe('the first room', () => {
       expect(trips, `seed ${seed}`).toBeLessThanOrEqual(2);
     }
   }, CAMPAIGN_LIMIT);
+});
+
+describe('the base at the first visit', () => {
+  type Node = VNode<Record<string, unknown>>;
+  const nodes = (x: unknown): Node[] => Array.isArray(x) ? x.flatMap(nodes) : x && typeof x === 'object' ? [x as Node, ...nodes((x as Node).props.children)] : [];
+  const named = (x: unknown, name: string): Node[] => nodes(x).filter(n => typeof n.type === 'function' && n.type.name === name);
+  const draw = (n: Node): unknown => (n.type as (p: unknown) => unknown)(n.props);
+  const overview = (s: GameState): unknown => draw(named(Station({ s }), 'Overview')[0]);
+  const enter = () => { const s = begin('standard', false, 3); s.stats.trips = 1; s.queue = []; Object.assign(ui, { stage: 'game', panel: 'station', slot: null, busy: false, land: null }); return s; };
+  const cards = (s: GameState) => named(draw(named(overview(s), 'FirstRooms')[0]), 'Next').map(card => ({ card, button: named(draw(card), 'Button')[0] }));
+
+  it('offers a Research lab and Crew quarters, with Enter for the first only', () => {
+    const s = enter(), two = cards(s);
+    expect(two.map(c => (c.card.props.o as { id: string }).id)).toEqual(['lab', 'quarters']);
+    expect(two.map(c => c.button.props.hot)).toEqual(['Enter', undefined]);
+    expect(two.map(c => c.button.props.no)).toEqual([undefined, undefined]);
+    expect(named(overview(s), 'Next')).toHaveLength(0);
+  });
+
+  it.each([[0, 'lab'], [1, 'quarters']] as const)('builds card %i, and then shows the ordinary suggestion again', (n, id) => {
+    const s = enter(), { card, button } = cards(s)[n], { slot } = card.props.o as { slot: number };
+    (button.props.onClick as () => void)();
+    expect(s.rooms[slot]?.id).toBe(id); expect(ui.slot).toBe(slot); ui.slot = null;
+    expect(named(overview(s), 'FirstRooms')).toHaveLength(0); expect(named(overview(s), 'Next')).toHaveLength(1);
+  });
 });
 
 describe('Earth on the star map', () => {
