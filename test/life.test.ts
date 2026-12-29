@@ -1,7 +1,5 @@
 import { createHash } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { WORKS } from '../src/content/works.ts';
-import type { WorkDef } from '../src/core/defs.ts';
+import { describe, expect, it } from 'vitest';
 import { checkLife } from '../tools/check-content.ts';
 import { BIOMES } from '../src/content/biomes.ts';
 import { EPISODES } from '../src/content/index.ts';
@@ -15,7 +13,7 @@ import { findings, homes, living, studyPace } from '../src/core/life.ts';
 import { underWay } from '../src/core/labour.ts';
 import { WEEK } from '../src/core/time.ts';
 import { asWeeks } from './old-saves.ts';
-import { skip } from './helpers.ts';
+import { lab, offer, outposts, skip } from './helpers.ts';
 import type { BiomeId, Clash, GameState, Haul, World } from '../src/core/types.ts';
 
 const biomes = Object.keys(BIOMES) as BiomeId[];
@@ -24,23 +22,6 @@ function planets(n: number): { w: World; k: number }[] {
   for (let seed = 1; out.length < n; seed++) for (const w of newGame(seed).worlds.filter(o => o.kind === 'world')) w.planets.forEach((_, k) => { if (out.length < n) out.push({ w, k }); });
   return out;
 }
-/** A game in which a few systems are ours, and their first planets fully explored and of the kind asked for. */
-function outposts(...kinds: BiomeId[]): { s: GameState; worlds: World[] } {
-  const s = newGame(11), worlds = s.worlds.filter(w => w.kind === 'world').slice(0, kinds.length);
-  worlds.forEach((w, i) => { w.know = 3; w.station = 1; w.minor = ''; w.feature = ''; const p = w.planets[0]; p.biome = kinds[i]; p.seen = true; p.known = TILES; });
-  s.res.supply = 500; return { s, worlds };
-}
-let built = 0;
-/** Gives a planet ground on which a lab has exactly so many homes next to it, and puts the lab there. */
-function lab(w: World, n: number): number {
-  const p = w.planets[0];
-  for (let look = 1; look < 5000; look++) {
-    p.look = look; const h = homes(w, 0), at = Array.from({ length: TILES - 1 }, (_, i) => i + 1).find(t => !h.includes(t) && !['rough', 'mark'].includes(lands(w, 0)[t]) && around(t).filter(o => h.includes(o)).length === n);
-    if (at !== undefined) { p.works = [{ at, id: 'field_lab', left: 0, order: ++built }]; return at; }
-  }
-  throw new Error(`no ground with ${n} homes beside one spot`);
-}
-
 describe('what lives on a planet', () => {
   it('lives in the same places on the same planet, never on the gate, the landmark or broken ground', () => {
     for (const { w, k } of planets(200)) {
@@ -94,8 +75,6 @@ describe('the field lab', () => {
   });
 });
 
-const flag = WORKS.field_lab as WorkDef;
-const offer = () => { beforeEach(() => { delete flag.unoffered; }); afterEach(() => { flag.unoffered = true; }); };
 /** A home next to the gate that would take a garden. */
 function homeByGate(w: World): number {
   const p = w.planets[0];

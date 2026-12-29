@@ -16,6 +16,7 @@ export const KITS: Record<KitId, KitDef> = {
   long_spoon: { name: 'Interpreter bead', text: 'It sits behind the ear, warm as a fingertip, and translates what they decided not to say.', gives: '+8 on every Accord check', mods: [{ on: 'check', skill: 'accord', v: 8 }], from: 'find' },
   grazer_coat: { name: 'Stormhide coat', text: 'Shed skin of a stormgrazer. Lightning reaches it, hesitates, and goes round.', gives: '+14 against hazards', mods: [{ on: 'check', tag: 'hazard', v: 14 }], from: 'find' },
   jacks_hammer: { name: 'Custodian hammer', text: 'It weighs almost nothing until it strikes. It already knows where the flaw is.', gives: '+8 on every Craft check', mods: [{ on: 'check', skill: 'craft', v: 8 }], from: 'find' },
+  graft_gel: { name: 'Graft gel', text: 'A flat pouch, warm to the touch. Amadou feeds it once a week and will not say what.', gives: 'Closes one wound on the way, once a mission', mods: [{ on: 'salve', v: 1 }], from: 'topic' },
 };
 
 export const RELICS: Record<RelicId, RelicDef> = {

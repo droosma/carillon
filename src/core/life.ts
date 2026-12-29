@@ -7,6 +7,7 @@ import { WORKS } from '../content/works.ts';
 import type { LifeDef, WorkDef } from './defs.ts';
 import { CELLS, gap } from './hex.ts';
 import { around, lands, lcg, TILES, working } from './ground.ts';
+import { sum } from './mods.ts';
 import { WEEK } from './time.ts';
 import type { BiomeId, GameState, World } from './types.ts';
 
@@ -49,7 +50,8 @@ export const nextLab = (s: GameState): number => 1 + Math.max(0, ...s.worlds.fla
 export function studyPace(s: GameState, b: BiomeId): number {
   const labs: { order: number; pace: number }[] = [];
   for (const w of s.worlds) if (working(w)) w.planets.forEach((p, planet) => { if (p.biome === b) for (const k of p.works) if (k.id === 'field_lab' && k.left <= 0) labs.push({ order: k.order ?? 0, pace: L.lab.slice(0, beside(w, planet, k.at)).reduce((n, v) => n + v, 0) }); });
-  return labs.filter(l => l.pace > 0).sort((x, y) => x.order - y.order).reduce((n, l, i) => n + (i ? l.pace * L.second : l.pace), 0);
+  return labs.filter(l => l.pace > 0).sort((x, y) => x.order - y.order).reduce((n, l, i) => n + (i ? l.pace * L.second : l.pace), 0) * quickness(s);
 }
+export const quickness = (s: GameState): number => 1 + sum(s, 'findings') / 100;
 /** What one second of study brings, for every kind of planet that still has something to tell. */
 export const studying = (s: GameState): [BiomeId, number][] => biomeIds.filter(b => (s.life[b] ?? 0) < L.most).map((b): [BiomeId, number] => [b, studyPace(s, b) / WEEK]).filter(([, v]) => v > 0);

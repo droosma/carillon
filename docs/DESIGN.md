@@ -307,7 +307,7 @@ waved away for good. When it stands she says where to begin, and the first time 
 on a derelict forge or a derelict ship: only what grows on the wreck lives there. The homes come from the planet's seed, as the ground does, but as a layer of
 their own, and are never the gate, the landmark or broken ground.
 
-**No screen offers any of this yet**, and nothing uses the findings.
+**No screen offers any of this yet.** The findings pay for [Life sciences](#life-sciences).
 
 A **field lab** (one a planet, anything flat) stands next to a home, not on it. It brings findings of that kind of planet: 6 a week beside one home, 10 beside
 two, 12 beside three. The lab built first on a kind of planet counts in full and each further one half, so a further lab never adds more than half of what
@@ -320,6 +320,24 @@ While the field lab is `unoffered` (`src/content/works.ts`, the one place that d
 Once it is offered, building on a home is allowed and ends that life for good; taking the building down does not bring it back. `workReply` says so beforehand in
 its `note`: the screen that offers this has to ask twice. `ideas` does not look at homes yet. A saved game in which something already stands on a home gets that
 home moved, when it is opened, to the nearest hexagon that could be a home and has nothing on it (`moved` on the planet). Only when there is none is it lost.
+
+### Life sciences
+
+A fifth branch of research (`src/content/topics.ts`). Each project asks for Research and for findings. It is offered together with the field lab, and until
+then it is on no screen (`topicIds` and `findingsShort` in `src/core/station.ts`). A project that has had Research stays open.
+
+| project | Research | findings on | a friend who shares it | gives |
+|---|---|---|---|---|
+| Field Biology | 50 | 1 kind seen | | findings come in a quarter faster |
+| Tissue Repair | 50 | 1 kind understood | the Longtow | a third less time in bed |
+| Stasis Medicine | 100 | 2 kinds understood | the Colloquy | +6 to survive going down |
+| Calming Compounds | 100 | 2 kinds understood | | strain eases one faster |
+| Cellular Surgery | 170 | 1 kind known, 3 understood | | once a mission, surgery closes one wound more |
+| Living Grafts | 170 | 3 kinds understood | the Stillwrights | the Graft gel: one wound closed on the way, once a mission |
+| Revival Reflex (tier 4) | 200 | 3 kinds known | | the first time somebody goes down in a mission, they get up with 1 health |
+
+A friend is a power that is friendly or has a defence treaty with us. Research here is dearer than in the other branches, so that a campaign reaches any of
+these and seldom all of them. `node tools/sim.ts 40 steady standard labs` offers the field lab to the bots and counts what they finish.
 
 ## Other people
 

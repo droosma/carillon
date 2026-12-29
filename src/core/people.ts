@@ -54,7 +54,15 @@ export function wound(s: GameState, c: Crew, hits: number, extra: Source[] = [])
   if (c.hp <= 0 || !hits) return [];
   const guard = Math.min(BAL.armourMost, sum(s, 'armour', [...own(c), ...extra])) + BAL.difficulty[s.difficulty].armour; let taken = 0;
   for (let i = 0; i < hits; i++) if (!chance(s, guard)) taken++; if (!taken) return [good(`The armour takes it. ${c.short} is unhurt`, 'armour')];
-  c.hp = Math.max(0, c.hp - taken); return [bad(c.hp > 0 ? `${c.short} is wounded (${c.hp} of ${c.maxHp})` : `${c.short} is down`, c.hp > 0 ? 'wound' : 'down')];
+  c.hp = Math.max(0, c.hp - taken);
+  if (!c.hp && rally(s, c)) return [bad(`${c.short} goes down, and gets up again (${c.hp} of ${c.maxHp})`, 'wound')]; return [bad(c.hp > 0 ? `${c.short} is wounded (${c.hp} of ${c.maxHp})` : `${c.short} is down`, c.hp > 0 ? 'wound' : 'down')];
+}
+function rally(s: GameState, c: Crew): boolean {
+  const f = s.field; if (!f?.team.includes(c.id) || s.raid || f.rallied?.includes(c.id)) return false; const up = sum(s, 'rally'); if (!up) return false;
+  (f.rallied ??= []).push(c.id); c.hp = Math.min(c.maxHp, up); return true;
+}
+export function surgery(s: GameState, c: Crew, n: number): void {
+  if (!n) return; heal(c, n); const f = s.field; if (!f?.team.includes(c.id) || s.raid || f.aided || c.hp >= c.maxHp) return; const more = sum(s, 'surgery'); if (more) { heal(c, more); f.aided = true; }
 }
 export interface Peril { danger: number; team: Crew[]; extra?: Source[]; /** Times the team has pressed on since. */ pressed?: number }
 /** Chance to live through going down, line by line. */
@@ -79,7 +87,7 @@ export function strain(c: Crew, n: number): void { c.strain = Math.max(0, Math.m
 export function heal(c: Crew, n: number): void { if (c.state !== 'dead') c.hp = Math.min(c.maxHp, c.hp + n); }
 
 /** Seconds in bed for someone in this shape. */
-export const bedTime = (s: GameState, c: Crew): number => (c.hp >= c.maxHp ? 0 : weeks(Math.max(1, (c.maxHp - c.hp) * Math.max(1, BAL.weeksPerWound - sum(s, 'bed')) - sum(s, 'heal'))));
+export const bedTime = (s: GameState, c: Crew): number => (c.hp >= c.maxHp ? 0 : Math.ceil(weeks(Math.max(1, (c.maxHp - c.hp) * Math.max(1, BAL.weeksPerWound - sum(s, 'bed')) - sum(s, 'heal'))) * (1 - sum(s, 'recovery') / 100)));
 
 export function gainXp(s: GameState, c: Crew, n: number): boolean { c.xp = Math.round((c.xp + n * (1 + sum(s, 'xp', person(c)) / 100)) * 10) / 10; return levelUp(c); }
 /** Every level makes them a little better at everything. */

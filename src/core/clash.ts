@@ -5,7 +5,7 @@ import { FOES, TACTICS } from '../content/foes.ts';
 import { harmText, leads, ranked, rollBand, type Odds } from './checks.ts';
 import { apply, gear, type FxContext } from './fx.ts';
 import { sum, type Part, type Source } from './mods.ts';
-import { able, gainXp, heal, payTrade, practises, strain, wound } from './people.ts';
+import { able, gainXp, payTrade, practises, strain, surgery, wound } from './people.ts';
 import { pick } from './rng.ts';
 import { fill } from './text.ts';
 import { parOf, type Stage } from './scene.ts';
@@ -59,7 +59,7 @@ export function fight(s: GameState, c: Clash, id: TacticId, st: FightStage, x: F
   if (t.once && (id === 'charge' || id === 'tone')) { s.echo = Math.min(100, s.echo + BAL.clash.noise); say(`Echo +${BAL.clash.noise}`, 'bad', 'echo'); }
   if (id === 'fallback') { c.over = band === 'failure' ? 'driven' : 'fled'; if (band === 'failure') changes.push(...wound(s, lead, k.lead, extra)); }
   else if (id === 'parley') { if (won) c.over = 'talked'; else if (part) { hit(1); nerve(); } else { c.strength++; say('They press harder', 'bad'); nerve(); } }
-  else if (id === 'patch') { const p = able(st.team).filter(q => q.hp < q.maxHp).sort((a, b) => a.hp - b.hp)[0]; if ((won || part) && p) { heal(p, band === 'triumph' ? 2 : 1); say(`${p.short} is patched up`, 'good', 'heal'); } else say('The wound stays open', 'plain'); }
+  else if (id === 'patch') { const p = able(st.team).filter(q => q.hp < q.maxHp).sort((a, b) => a.hp - b.hp)[0]; if ((won || part) && p) { surgery(s, p, band === 'triumph' ? 2 : 1); say(`${p.short} is patched up`, 'good', 'heal'); } else say('The wound stays open', 'plain'); }
   else if (won || part) {
     hit(t.hits + (band === 'triumph' ? 1 : 0)); if (part) { if (t.risk === 'strain') nerve(); else if (id !== 'hold') { if (safe) say(`${lead.short} would have been hurt`, 'good', 'armour'); else changes.push(...wound(s, lead, 1, extra)); } }
     if (id === 'flank') { c.edge = lead.id; say(`The flank is open. Whoever leads next: +${BAL.clash.flank}`, 'good'); } if (id === 'tone') { c.shield = true; say('The field holds. Whoever leads next cannot be hurt', 'good'); }

@@ -6,9 +6,10 @@ import { ROOMS } from '../content/rooms.ts';
 import { TOPICS } from '../content/topics.ts';
 import type { KitDef, RelicDef, RoomDef, TopicDef } from './defs.ts';
 import { gain } from './fx.ts';
+import { biomeIds, findings, offered } from './life.ts';
 import { cost, roomMods, sum, working } from './mods.ts';
 import { byId, clamp, here, join, rosterCap } from './people.ts';
-import { befriend, say } from './powers.ts';
+import { befriend, say, stance } from './powers.ts';
 import { topicCost } from './labour.ts';
 import { note } from './text.ts';
 import { now, span, WEEK, weeks } from './time.ts';
@@ -16,7 +17,8 @@ import type { Crew, GameState, KitId, MinorId, PowerId, RelicId, Reply, Res, Roo
 
 const no = (why: string): Reply => ({ ok: false, why }), yes: Reply = { ok: true };
 /** The rooms of Carillon Base. What can only stand at Antiphon is not among them: every list, hint and advice starts here. */
-export const roomIds = (Object.keys(ROOMS) as RoomId[]).filter(id => (ROOMS[id] as RoomDef).at !== 'far'), topicIds = Object.keys(TOPICS) as TopicId[];
+export const roomIds = (Object.keys(ROOMS) as RoomId[]).filter(id => (ROOMS[id] as RoomDef).at !== 'far');
+export const topicIds = (Object.keys(TOPICS) as TopicId[]).filter(id => offered() || !(TOPICS[id] as TopicDef).life);
 export const outerOpen = (s: GameState): boolean => s.study.done.includes('drainage');
 export const roomCost = (s: GameState, id: RoomId): [Res, number][] => (Object.entries((ROOMS[id] as RoomDef).cost) as [Res, number][]).map(([k, n]) => [k, k === 'supply' ? cost(s, 'room', n) : n]);
 export function buildReply(s: GameState, slot: number, id: RoomId): Reply {
@@ -38,8 +40,15 @@ export const repairPrice = (s: GameState): { points: number; price: number } => 
 // ---- research ------------------------------------------------------------------------------------------------
 /** The last of each branch has to wait until the silence has begun: before that nobody knows what they are for. */
 export const tooSoon = (s: GameState, id: TopicId): boolean => (TOPICS[id] as TopicDef).tier === 4 && s.season < 3;
-export const topicOpen = (s: GameState, id: TopicId): boolean => !s.study.done.includes(id) && !tooSoon(s, id) && (TOPICS[id] as TopicDef).after.every(t => s.study.done.includes(t));
-export function study(s: GameState, id: TopicId): Reply { if (!topicOpen(s, id)) return no(s.study.done.includes(id) ? 'We know that already.' : (TOPICS[id] as TopicDef).after.every(t => s.study.done.includes(t)) ? 'We know too little for this. That changes when the Silence comes.' : `First: ${(TOPICS[id] as TopicDef).after.filter(t => !s.study.done.includes(t)).map(t => TOPICS[t].name).join(', ')}.`); s.study.current = id; return yes; }
+const STEPS = ['', 'seen', 'understood', 'known'];
+export function findingsShort(s: GameState, id: TopicId): string {
+  const d = TOPICS[id] as TopicDef; if (!d.life) return ''; if (!offered()) return 'We know nothing about that yet.';
+  if (s.study.points[id] || (d.friend && s.powers[d.friend].met && ['friendly', 'allied'].includes(stance(s, d.friend)))) return '';
+  const short = d.life.flatMap(n => { const have = biomeIds.filter(b => findings(s, b).step >= n.step).length; return have < n.kinds ? [`Needs life of ${n.kinds === 1 ? '1 kind of planet' : `${n.kinds} kinds of planets`} ${STEPS[n.step]}: ${have} so far.`] : []; });
+  return short.length && d.friend ? [...short, `Or ${POWERS[d.friend].the} could share it, as a friend.`].join(' ') : short.join(' ');
+}
+export const topicOpen = (s: GameState, id: TopicId): boolean => !s.study.done.includes(id) && !tooSoon(s, id) && (TOPICS[id] as TopicDef).after.every(t => s.study.done.includes(t)) && !findingsShort(s, id);
+export function study(s: GameState, id: TopicId): Reply { if (!topicOpen(s, id)) return no(s.study.done.includes(id) ? 'We know that already.' : (TOPICS[id] as TopicDef).after.every(t => s.study.done.includes(t)) ? (tooSoon(s, id) ? 'We know too little for this. That changes when the Silence comes.' : findingsShort(s, id)) : `First: ${(TOPICS[id] as TopicDef).after.filter(t => !s.study.done.includes(t)).map(t => TOPICS[t].name).join(', ')}.`); s.study.current = id; return yes; }
 export { topicCost };
 // ---- relics and kits ---------------------------------------------------------------------------------------
 export const relicSlots = (s: GameState): number => BAL.relicSlots + sum(s, 'relics');

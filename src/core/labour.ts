@@ -25,7 +25,7 @@ export interface Pace { insight: number; ease: number; windows: number; most: nu
 export const paceOf = (s: GameState): Pace => ({ insight: incomeOf(s, 'insight') / WEEK, ease: (1 + sum(s, 'rest')) / WEEK, windows: windowsFor(s) / BAL.openings.charge, most: windowsMost(s), study: studying(s) });
 
 // ---- research ------------------------------------------------------------------------------------------------------
-export const topicCost = (id: TopicId): number => BAL.study[(TOPICS[id] as TopicDef).tier - 1];
+export const topicCost = (id: TopicId): number => { const d = TOPICS[id] as TopicDef; return (d.life ? BAL.life.study : BAL.study)[d.tier - 1]; };
 /** Research that nobody has used yet, with the part of a point that is not whole. */
 const inHand = (s: GameState): number => s.res.insight + (s.part.insight ?? 0);
 function putHand(s: GameState, v: number): void { const whole = Math.floor(Math.max(0, v) + EPS); s.res.insight = whole; s.part.insight = Math.max(0, v - whole); }
