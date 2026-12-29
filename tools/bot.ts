@@ -126,7 +126,8 @@ const rough = (s: GameState, w: Place): number => (w.rescue ? 50 : 0) + (w.site 
 /** What an ordinary stage there is worth to this team, wounds counted. */
 export const value = (s: GameState, w: Place, odds: number): number => { const p = odds / 100, pay = BAL.pay.world[w.tier - 1], hurt = [2.5, 4, 7, 10][w.tier - 1]; return p * 1.08 * pay + (1 - p) * 0.4 * (pay * 0.5 - 2) - (1 - p) * 0.6 * hurt; };
 function outing(s: GameState, style: Style, r: () => number): Command | null {
-  if (s.openings < 1) return null; const list = reachable(s), free = willing(s); if (!list.length || free.length < (style === 'random' ? 1 : 2)) return null;
+  if (s.openings < 1) return null; const list = reachable(s), free = willing(s); if (style !== 'random' && free.length) { const a = advise(s); if (a.rule === 27 && a.target.to === 'way_station') return { do: 'way_station', world: a.target.world, crew: [...free].sort((x, y) => x.level - y.level)[0].id }; }
+  if (!list.length || free.length < (style === 'random' ? 1 : 2)) return null;
   if (style !== 'random' && s.study.done.includes('way_stations') && free.length > 4 && s.res.supply > 24) { const w = s.worlds.find(k => stationReply(s, k).ok && (!targets(s, k).length || k.feature === 'great_bell')); if (w) { const c = [...free].sort((a, b) => a.level - b.level)[0]; return { do: 'way_station', world: w.i, crew: c.id }; } }
   const near = [...list].sort((a, b) => rough(s, b) - rough(s, a)).slice(0, 8);
   const w = style === 'random' ? list[pickFrom(list.length, r)] : near.map(k => { const odds = teamChance(s, k, suggest(s, k)); return { k, v: value(s, k, odds + (style === 'eager' ? 8 : 0)) * 2 + (k.know === 2 ? 3 : 0) + (k.site ? 20 : 0) + (k.rescue ? 40 : 0) + (k.feature === 'great_bell' ? 4 : 0) + (k.minor ? 5 : 0) }; }).sort((a, b) => b.v - a.v)[0].k;

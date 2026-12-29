@@ -54,7 +54,7 @@ export const BAL = {
   training: { weeks: { skill: 2, trade: 3, together: 1 }, skillMost: 9, bond: 2, teacher: { level: 4, faster: 1 / 3 }, price: 1, /** Checks that somebody of the team has to fail before the Adviser proposes the hall. */ propose: 3 },
 
   // the station
-  build: { crews: 1, move: 3, repairMost: 20, repairPer: 2 }, /** Each way station we already have makes the next one dearer. */ station: { supply: 12, more: 3, weeks: 2, /** Supply a week, before anything is built round it. */ pays: 1 },
+  build: { crews: 1, move: 3, repairMost: 20, repairPer: 2 }, /** Each way station we already have makes the next one dearer. */ station: { /** The first one of a game, so that it comes early enough to matter. */ first: 8, supply: 12, more: 3, weeks: 2, /** Supply a week, before anything is built round it. */ pays: 1 },
   /** Building on a planet: each thing already there makes the next dearer, and so does the outer ring. Hexagons looked at per encounter, when the station opens, and every week after that. */ works: { more: 2, far: 2, perStage: 3, opening: 7, perWeek: 1 }, study: [14, 29, 50, 76], studyCarry: 1, relicSlots: 2, relicSpare: 5, kitSpare: 5,
   mandate: { /** By season: patience runs out. */ drift: [1, 2, 3], newWorld: 1, episode: 2, relic: 1, topic: 0, treaty: 2, death: -5, rout: -3, broke: 3, rescue: 4 },
   /** Percent of Echo that is gone again in a week. */ echo: { fade: 10 },

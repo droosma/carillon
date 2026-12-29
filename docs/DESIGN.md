@@ -289,6 +289,14 @@ below: start the outpost, see how long it takes, or build.
 
 Each thing on a planet makes the next one there 2 Supply dearer, and so does the outer ring.
 
+### The first outpost
+
+A choice has to come early enough to matter, so the first outpost of a game costs 8 Supply (`BAL.station.first`); each one after it costs as before,
+12 and 3 more for each one we have. After the third mission Haverkamp proposes it, once: for the system the team walked in last, with what could stand
+there and why (`advise` in `adviser.ts`, rule 27). She does not while there is no gate window, not enough Supply or nobody free, and the line can be
+waved away for good. When it stands she says where to begin, and the first time that the map is free the surface opens with that hexagon lit up
+(`firstGround`, and `showGround` in `src/ui/beat.ts`).
+
 ## Other people
 
 Five **powers** (the Reign, the Longtow, the Colloquy, the Stillwrights, the Unbound) keep a ledger of opinions: every deed is a
