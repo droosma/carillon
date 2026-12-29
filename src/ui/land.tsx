@@ -3,16 +3,17 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import * as THREE from 'three';
 import { BAL } from '../content/balance.ts';
 import { BIOMES, FEATURES } from '../content/biomes.ts';
-import { MINORS } from '../content/powers.ts';
+import { MINORS, POWERS } from '../content/powers.ts';
 import { LANDS, WORKS } from '../content/works.ts';
 import type { WorkDef } from '../core/defs.ts';
 import { targets } from '../core/field.ts';
-import { adds, gains, ideas, job, knows, lands, order, TILES, total, workCost, workIds, working, workReply, type Gain } from '../core/ground.ts';
+import { could, gains, ideas, job, knows, lands, order, TILES, total, working, workReply, type Choice, type Gain } from '../core/ground.ts';
 import { CELLS } from '../core/hex.ts';
+import { nextWindow } from '../core/income.ts';
 import { placeOf } from '../core/map.ts';
 import { stationCost, stationReply } from '../core/station.ts';
 import { clock, span, weeks } from '../core/time.ts';
-import type { GameState, LandId, Planet, Res, WorkId, World } from '../core/types.ts';
+import type { Crew, GameState, LandId, Planet, Res, World } from '../core/types.ts';
 import { plotAt } from '../view/landing.ts';
 import { wrap } from '../view/skin.ts';
 import { Left, Live } from './clock.tsx';
@@ -67,7 +68,7 @@ export function LandScreen({ s }: { s: GameState }) {
   const more = targets(s, w).some(t => t.planet === l.planet), sum: Partial<Record<Res, number>> = {};
   const best = useMemo(() => ideas(s, w).find(i => i.planet === l.planet), [w, l.planet, ground(s, w)]);
   if (here) for (const b of p.works) if (b.left <= 0) for (const g of gains(w, l.planet, b.at, b.id)) sum[g.res] = (sum[g.res] ?? 0) + g.v;
-  useEffect(() => () => { theatre.land.preview(-1, ''); hideTip(); }, [at, w.silent]);
+  useEffect(() => () => hideTip(), [at, w.silent]);
   return <>
     <div class="tags"><PlotTags key={`${w.i}.${l.planet}`} w={w} planet={l.planet} /></div>
     <section class="system landpanel" aria-label={p.name}>
@@ -77,9 +78,9 @@ export function LandScreen({ s }: { s: GameState }) {
       </header>
       {w.planets.length > 1 && <div class="hops">{w.planets.map((k, n) => k.seen
         && <Button key={n} kind="quiet" on={n === l.planet} onClick={() => openLand(w.i, n)}>{k.name}</Button>)}</div>}
-      {w.silent ? <p class="story">Nothing answers there any more. This is the last picture we have.</p>
-      : at > 0 ? <PlotPanel s={s} w={w} planet={l.planet} at={at} /> : <>
-        <p class="story">{BIOMES[p.biome].text}</p>
+      {w.silent && <p class="story">Nothing answers there any more. This is the last picture we have.</p>}
+      {at >= 0 ? <PlotPanel key={`${w.i}.${l.planet}.${at}`} s={s} w={w} planet={l.planet} at={at} /> : !w.silent && <>
+        <p class="story biome">{BIOMES[p.biome].text}</p>
         <div class="facts"><p><span>Surveyed</span><b>{p.known} of {TILES}</b></p><p><span>Built</span><b>{p.works.filter(b => b.left <= 0).length}</b></p>
           <p><span>Brings in every week</span>{Object.keys(sum).length ? <Yield of={sum} /> : <b>nothing yet</b>}</p></div>
         {!w.station && <Lamp s={s} w={w} />}
@@ -89,54 +90,89 @@ export function LandScreen({ s }: { s: GameState }) {
         {best && <Button wide icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at)}>
           Recommended: {WORKS[best.id].name.toLowerCase()}</Button>}
       </>}
-      {more && <div class="launch"><Button wide icon="opening" hot="o" onClick={() => { set({ land: null }); openWorld(w.i, l.planet); }}>
+      <Steps p={p} at={at} />
+      {more && (at < 0 || !knows(p, at) || w.know < 3) && <div class="launch"><Button wide icon="opening" hot="o" onClick={() => { set({ land: null }); openWorld(w.i, l.planet); }}>
         {place.seen ? 'Send another team' : 'Send a team'}</Button></div>}
     </section>
   </>;
 }
 function Lamp({ s, w }: { s: GameState; w: World }) {
-  const known = s.study.done.includes('way_stations'), all = weeks(BAL.station.weeks);
-  if (w.building) return <div class="waybox"><h3>An outpost first</h3><p>The module is being pressurised. <Left s={w.building} /></p>
-    <Live v={all - w.building} of={all} tone="bronze" label="The outpost, under construction" /></div>;
-  const who = s.crew.filter(c => c.state === 'ready').sort((a, b) => a.level - b.level)[0], ok = stationReply(s, w, who);
-  const why = !who ? 'Nobody is free.' : ok.ok ? undefined : ok.why, build = (): void => { if (who) act({ do: 'way_station', world: w.i, crew: who.id }); };
   return <div class="waybox"><h3>An outpost first</h3>
-    <p>{!known ? 'We cannot keep anybody alive out there yet. It is one of the research projects.' : <>
-      A pressurised module beside the gate, a beacon, and one of us inside. After that we can build on every planet round this star.
-      {who && ` ${who.short} would be away for ${span(all)}.`}</>}</p>
-    {known && <Button icon="way" no={why} onClick={build}>Build it for {stationCost(s)} Supply</Button>}</div>;
+    <p>A pressurised module beside the gate, a beacon, and one of us inside. After that we can build on every planet round this star.</p>
+    <div class="step"><Outpost s={s} w={w} /></div></div>;
 }
-/** One hexagon: what it is, what stands on it, or what could. */
-function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet: number; at: number }) {
+/** Why no outpost can be started, and what to do about it. */
+function outpostWhy(s: GameState, w: World, who?: Crew): string {
+  const ok = stationReply(s, w, who);
+  if (!s.study.done.includes('way_stations')) return 'We cannot keep anybody alive out there yet. Choose Outpost Modules under Research.';
+  if (w.silent) return 'No answer from there. Not any more. There is nothing left to do here.';
+  if (w.know < 3) return 'A team has to go there first. Send one.';
+  if (w.owner && w.owner !== 'earth') return `That system belongs to ${POWERS[w.owner].the}. An outpost has to go somewhere else.`;
+  if (w.minor && !s.minors[w.minor].friend) return 'People live here. We need to be friends first: send a team, and help them with what they ask.';
+  if (s.openings < 1) return Number.isFinite(nextWindow(s)) ? `The gate is still charging. The next gate window is there in ${clock(nextWindow(s))}.` : 'No gate window is charging. The base has to power the gate again first.';
+  if (s.res.supply < stationCost(s)) return `Needs ${stationCost(s)} Supply, and we have ${s.res.supply}. Teams bring it home, and more comes in every week.`;
+  if (!who) { const back = Math.min(...s.crew.filter(c => c.state !== 'dead' && c.left > 0).map(c => c.left)); return Number.isFinite(back) ? `Nobody is free. The first one is back in ${clock(back)}.` : 'Nobody is free. Somebody has to come home first.'; }
+  return ok.ok ? '' : ok.why;
+}
+/** The one step towards an outpost: start it, or see how long it still takes. */
+function Outpost({ s, w }: { s: GameState; w: World }) {
+  const all = weeks(BAL.station.weeks);
+  if (w.building) return <><Button wide class="next" icon="way" no="It is being built already."><>The outpost is being built: <Left s={w.building} /></></Button>
+    <Live v={all - w.building} of={all} tone="bronze" label="The outpost, under construction" /></>;
+  const who = s.crew.filter(c => c.state === 'ready').sort((a, b) => a.level - b.level)[0], why = w.silent ? outpostWhy(s, w) : outpostWhy(s, w, who);
+  return <><Button wide class="next" icon="way" hot="Enter" no={why || undefined} onClick={() => { if (!why) act({ do: 'way_station', world: w.i, crew: who.id }); }}>Build an outpost first: {stationCost(s)} Supply, {span(all)}</Button>
+    <p class={cx('hint', why && 'late')}>{why || `${who.short} goes, and is away for ${span(all)}.`}</p></>;
+}
+/** What the choice would bring, in words. */
+const brings = (c: Choice): string => (Object.entries(c.adds) as [Res, number][]).map(([r, v]) => `${v > 0 ? '+' : ''}${half(v)} ${RES_NAME[r]} a week`).join(', ') || (WORKS[c.id] as WorkDef).says || 'nothing next to it yet';
+/** How many of the things that could stand on a hexagon are shown before asking for the rest. */
+const FIRST = 3;
+/** One hexagon: what it is, what stands on it or could, and below that the next step. */
+export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet: number; at: number }) {
   const p = w.planets[planet], l = lands(w, planet)[at], known = knows(p, at), b = p.works.find(k => k.at === at), name = l === 'mark' ? (planet === 0 && w.minor ? MINORS[w.minor].name : w.feature ? FEATURES[w.feature].name : LANDS.mark.name) : LANDS[l].name;
+  const here = working(w), list = known && !b ? could(s, w, planet, at) : [], all = !!ui.land?.all, shownList = all ? list : list.slice(0, FIRST), chosen = shownList.find(c => c.id === ui.land?.pick) ?? shownList[0], outline = chosen ? `work_${chosen.id}` : '';
+  const look = () => theatre.land.preview(outline ? at : -1, outline);
+  useEffect(() => { const soon = setTimeout(look); return () => { clearTimeout(soon); theatre.land.preview(-1, ''); }; }, [w.i, planet, at, outline]);
+  const outpost = w.station !== 1 || w.silent ? <Outpost s={s} w={w} /> : null;
   if (!known) return <div class="plotbox"><h3>Not surveyed</h3><p class="story">Cloud, and whatever is under it. {order(p).indexOf(at) < p.known + 3 ? 'The next team will map it.' : 'It is a long way from the gate.'}</p></div>;
   if (b) {
-    const list = gains(w, planet, at, b.id), d = WORKS[b.id] as WorkDef;
+    const found = gains(w, planet, at, b.id), d = WORKS[b.id] as WorkDef;
     return <div class="plotbox"><h3>{d.name}</h3><p class="story">{d.text}</p>
       {b.left > 0 && <div class="works"><Rising b={b} />
-        <p class="hint">{working(w) ? <>Finished in <Left s={b.left} />.</> : 'Work stands still until the outpost is running again.'}</p></div>}
-      {b.left <= 0 && <div class="sum"><Why list={list} />{d.says && <p class="good"><span>{d.says}</span></p>}
-        {!list.length && !d.says && <p class="bad"><span>Nothing next to it yet that it could help</span></p>}</div>}
+        <p class="hint">{here ? <>Finished in <Left s={b.left} />.</> : 'Work stands still until the outpost is running again.'}</p></div>}
+      {b.left <= 0 && <div class="sum"><Why list={found} />{d.says && <p class="good"><span>{d.says}</span></p>}
+        {!found.length && !d.says && <p class="bad"><span>Nothing next to it yet that it could help</span></p>}</div>}
+      {outpost && <div class="step">{outpost}</div>}
       <Button kind="quiet" icon="close" onClick={() => act({ do: 'clear_work', world: w.i, planet, at })}>Dismantle</Button></div>;
   }
-  const list = workIds.map(id => ({ id, r: workReply(s, w, planet, at, id) })), fits = list.filter(o => o.r.ok || (!/^(\w| )+: needs|next to the gate|One is enough/.test(o.r.why) && WORKS[o.id].on.includes(l)));
+  const ok = chosen && workReply(s, w, planet, at, chosen.id), why = ok && !ok.ok ? chosen.locked ?? ok.why : '', best = here && !chosen ? ideas(s, w).find(i => i.planet === planet) : undefined;
+  const put = () => {
+    if (why || !act({ do: 'work', world: w.i, planet, at, work: chosen!.id }).ok) return;
+    theatre.land.preview(-1, ''); set({ land: { world: w.i, planet, at: -1 } }); theatre.toPlot(-1);
+  };
   return <div class="plotbox"><h3>{name}</h3><p class="story">{l === 'mark' && w.feature && planet === w.featureOn ? FEATURES[w.feature].text : LANDS[l].text}</p>
-    {!fits.length ? <p class="hint">{l === 'rough' || l === 'mark' ? 'Nothing can be built here.' : 'Nothing we can build would stand here.'}</p> : <div class="works">{fits.map(({ id, r }) => <WorkRow key={id} s={s} w={w} planet={planet} at={at} id={id} no={r.ok ? undefined : r.why} />)}</div>}</div>;
+    {chosen ? <div class="works">{shownList.map(c => <WorkRow key={c.id} w={w} planet={planet} at={at} choice={c} on={c === chosen} look={look} />)}
+      {list.length > FIRST && !all && <Button kind="quiet" class="small" onClick={() => set({ land: { ...ui.land!, all: true } })}>{list.length - FIRST} more</Button>}</div>
+      : !w.silent && <p class="hint">{l === 'gate' || l === 'mark' || l === 'rough' ? 'Nothing can be built here.' : 'Nothing we can build would stand here.'}</p>}
+    <div class="step">{outpost ?? (chosen ? <><Button wide class="next" icon="craft" hot="Enter" no={why || undefined} onClick={put}>Build</Button>{why && <p class="hint late">{why}</p>}</>
+      : best && <Button wide class="next" icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at)}>Recommended: {WORKS[best.id].name.toLowerCase()}</Button>)}</div>
+  </div>;
 }
-function WorkRow({ w, planet, at, id, no }: { s: GameState; w: World; planet: number; at: number; id: WorkId; no?: string }) {
-  const d = WORKS[id] as WorkDef, more = adds(w, planet, at, id), own = gains(w, planet, at, id, true);
+function WorkRow({ w, planet, at, choice, on, look }: { w: World; planet: number; at: number; choice: Choice; on: boolean; look: () => void }) {
+  const id = choice.id, d = WORKS[id] as WorkDef, own = gains(w, planet, at, id, true);
   const plus = (d.plus ?? []).filter(k => !own.some(g => g.text === k.text));
   const about = tip(() => <div class="sum"><b>{d.name}</b><small>{d.text}</small><Why list={own} />
     {plus.map((k, i) => <p key={i}><span>For {k.text}</span><i>+{half(k.v)} {RES_NAME[k.res]}</i></p>)}
-    {d.says && <p class="good"><span>{d.says}</span></p>}{no && <p class="why">{no}</p>}</div>);
-  const put = () => {
-    hideTip(); if (!act({ do: 'work', world: w.i, planet, at, work: id }).ok) return;
-    theatre.land.preview(-1, ''); set({ land: { world: w.i, planet, at: -1 } }); theatre.toPlot(-1);
-  };
-  return <button type="button" class="work" aria-disabled={no ? 'true' : undefined} {...about} onClick={put}
-    onMouseEnter={() => theatre.land.preview(at, `work_${id}`)} onMouseLeave={() => theatre.land.preview(-1, '')}>
-    <b>{d.name}</b>{Object.keys(more).length ? <Yield of={more} /> : <small>{d.says ?? 'nothing next to it yet'}</small>}
-    <span class="price"><ResTag res="supply" n={workCost(w, planet, at, id)} />
+    {d.says && <p class="good"><span>{d.says}</span></p>}{choice.locked && <p class="why">{choice.locked}</p>}</div>);
+  return <button type="button" class={cx('work', on && 'on', choice.locked && 'locked')} aria-pressed={on} {...about} onClick={() => { hideTip(); set({ land: { ...ui.land!, pick: id } }); }}
+    onMouseEnter={() => theatre.land.preview(at, `work_${id}`)} onMouseLeave={look}>
+    <b>{d.name}</b><small>{brings(choice)}{choice.locked ? `. ${choice.locked}` : ''}</small>
+    <span class="price"><ResTag res="supply" n={choice.cost} />
       <small><Icon name="clock" size={13} /> {clock(weeks(d.weeks))}</small></span></button>;
+}
+/** The surveyed hexagons one after another, for a keyboard, and for a finger that finds them small. */
+function Steps({ p, at }: { p: Planet; at: number }) {
+  const list = order(p).slice(0, p.known), i = list.indexOf(at), go = (step: number) => choosePlot(list[i < 0 ? (step > 0 ? 0 : list.length - 1) : (i + step + list.length) % list.length]);
+  return <div class="steps"><Button kind="quiet" class="small" hot="p" label="Previous hexagon" onClick={() => go(-1)}>Previous</Button><span>Hexagons</span><Button kind="quiet" class="small" hot="n" label="Next hexagon" onClick={() => go(1)}>Next</Button></div>;
 }
 export { Icon };
