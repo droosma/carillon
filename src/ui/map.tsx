@@ -161,7 +161,10 @@ export function bladeWarning(s: GameState, w: World, planet: number) { return bl
 
 // ---- one system: its planets, and the plan ---------------------------------------------------------------------------------------
 /** What waits down there. */
-const surfaceLine = (p: Planet): string => `Surface: ${p.known} of ${TILES} surveyed, ${p.works.length ? `${p.works.length} built` : 'nothing built'}`;
+export const surfaceLine = (p: Planet): string => {
+  const done = p.works.filter(b => b.left <= 0).length, going = p.works.length - done;
+  return `Surface: ${p.known} of ${TILES} surveyed, ${done ? `${done} built` : going ? '' : 'nothing built'}${done && going ? ', ' : ''}${going ? `${going} being built` : ''}`;
+};
 /** How far away it is. A gate does not care, but people do. */
 const FAR = (w: World): string => `${lightYears(w)} light-years from Earth`;
 function Holder({ s, w }: { s: GameState; w: World }) { if (w.owner && w.owner !== 'earth' && (s.powers[w.owner].met || w.know === 3)) return <span class="holder"><Crest id={w.owner} size={20} /> {POWERS[w.owner].name}</span>; if (w.station) return <span class="holder"><Icon name="way" size={16} /> Our outpost</span>; if (w.building) return <span class="holder"><Icon name="way" size={16} /> Outpost in {clock(w.building)}</span>; return null; }

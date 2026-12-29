@@ -138,14 +138,14 @@ export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet
   if (b) {
     const found = gains(w, planet, at, b.id), d = WORKS[b.id] as WorkDef;
     return <div class="plotbox"><h3>{d.name}</h3><p class="story">{d.text}</p>
-      {b.left > 0 && <div class="works"><Rising b={b} />
+      {b.left > 0 && !w.silent && <div class="works"><Rising b={b} />
         <p class="hint">{here ? <>Finished in <Left s={b.left} />.</> : 'Work stands still until the outpost is running again.'}</p></div>}
-      {b.left <= 0 && <div class="sum"><Why list={found} />{d.says && <p class="good"><span>{d.says}</span></p>}
+      {b.left <= 0 && !w.silent && <div class="sum"><Why list={found} />{d.says && <p class="good"><span>{d.says}</span></p>}
         {!found.length && !d.says && <p class="bad"><span>Nothing next to it yet that it could help</span></p>}</div>}
       {outpost && <div class="step">{outpost}</div>}
-      <Button kind="quiet" icon="close" onClick={() => act({ do: 'clear_work', world: w.i, planet, at })}>Dismantle</Button></div>;
+      {!w.silent && <Button kind="quiet" icon="close" onClick={() => act({ do: 'clear_work', world: w.i, planet, at })}>Dismantle</Button>}</div>;
   }
-  const ok = chosen && workReply(s, w, planet, at, chosen.id), why = ok && !ok.ok ? chosen.locked ?? ok.why : '', best = here && !chosen ? ideas(s, w).find(i => i.planet === planet) : undefined;
+  const ok = chosen && workReply(s, w, planet, at, chosen.id), why = ok && !ok.ok ? chosen.locked ?? ok.why : '', best = here && !chosen ? ideas(s, w).find(i => i.planet === planet) : undefined, busy = here && !chosen ? job(w) : null;
   const put = () => {
     if (why || !act({ do: 'work', world: w.i, planet, at, work: chosen!.id }).ok) return;
     theatre.land.preview(-1, ''); set({ land: { world: w.i, planet, at: -1 } }); theatre.toPlot(-1);
@@ -155,6 +155,7 @@ export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet
       {list.length > FIRST && !all && <Button kind="quiet" class="small" onClick={() => set({ land: { ...ui.land!, all: true } })}>{list.length - FIRST} more</Button>}</div>
       : !w.silent && <p class="hint">{l === 'gate' || l === 'mark' || l === 'rough' ? 'Nothing can be built here.' : 'Nothing we can build would stand here.'}</p>}
     <div class="step">{outpost ?? (chosen ? <><Button wide class="next" icon="craft" hot="Enter" no={why || undefined} onClick={put}>Build</Button>{why && <p class="hint late">{why}</p>}</>
+      : busy ? <><Button wide class="next" icon="craft" no="One thing at a time.">They are building: {WORKS[busy.id].name.toLowerCase()} on {w.planets[busy.planet].name}. <Left s={busy.left} /></Button><Rising b={busy} /></>
       : best && <Button wide class="next" icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at)}>Recommended: {WORKS[best.id].name.toLowerCase()}</Button>)}</div>
   </div>;
 }

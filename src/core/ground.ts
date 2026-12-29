@@ -69,7 +69,7 @@ export function workReply(s: GameState, w: World, planet: number, at: number, id
 }
 export function build(s: GameState, w: World, planet: number, at: number, id: WorkId): Reply { const r = workReply(s, w, planet, at, id); if (!r.ok) return r; s.res.supply -= workCost(w, planet, at, id); w.planets[planet].works.push({ at, id, left: weeks(WORKS[id].weeks) }); return r; }
 /** Take something down. Half of what it cost comes back. */
-export function clear(s: GameState, w: World, planet: number, at: number): Reply { const p = w.planets[planet], k = p?.works.find(b => b.at === at); if (!k) return no('Nothing of ours stands there.'); p.works = p.works.filter(b => b !== k); s.res.supply += Math.floor(WORKS[k.id].cost / 2); return { ok: true }; }
+export function clear(s: GameState, w: World, planet: number, at: number): Reply { const p = w.planets[planet], k = p?.works.find(b => b.at === at); if (w.silent) return no('No answer from there. Not any more.'); if (!k) return no('Nothing of ours stands there.'); p.works = p.works.filter(b => b !== k); s.res.supply += Math.floor(WORKS[k.id].cost / 2); return { ok: true }; }
 
 const WORTH: Record<Res, number> = { supply: 1, insight: 1.5, influence: 3, bellmetal: 6 };
 const value = (id: WorkId, more: Partial<Record<Res, number>>): number => (Object.entries(more) as [Res, number][]).reduce((n, [k, x]) => n + x * WORTH[k], 0) + (WORKS[id].mods ? 1.2 : 0);
