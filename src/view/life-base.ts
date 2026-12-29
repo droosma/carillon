@@ -496,11 +496,11 @@ const PRACTICE: Record<Practice, Partial<Job>> = {
   use: { act: 'lantern', tool: 'scanner' },
   talk: { act: 'talk', talk: true },
 };
-/** Where the first and the second of them stand, and which way they look: alone, or two together, face to face. */
+/** Where the first and the second of them stand, and which way they look: alone, back to back, or two together, face to face. */
 const SPOTS: Record<'alone' | 'pair', [number, number, number][]> = {
   alone: [
-    [-0.1, 0.02, 90],
-    [0.1, 0.02, -90],
+    [-0.1, 0.02, -90],
+    [0.1, 0.02, 90],
   ],
   pair: [
     [-0.11, 0.02, 90],

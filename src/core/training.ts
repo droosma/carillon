@@ -101,7 +101,7 @@ export function trainSecond(s: GameState, tell: Tell): boolean {
     if (!p.training || p.training.left > EPS) continue;
     const c = p.training.course, list = pupils(s, p.id, c), text = learn(s, p, c); done = true;
     for (const q of list) { delete q.learnt?.[key(q.training!.course)]; delete q.training; q.state = 'ready'; q.courses = (q.courses ?? 0) + 1; }
-    tell(text, 'good', 'crew', { call: true, to: { to: 'train', crew: p.id }, face: p.id }); note(s, `${text}.`, 'crew');
+    tell(text, 'good', 'crew', { to: { to: 'train', crew: p.id }, face: p.id }); note(s, `${text}.`, 'crew');
   }
   return done;
 }

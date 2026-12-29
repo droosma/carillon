@@ -36,9 +36,9 @@ export const shift = (by: number): void => setSpeed(Math.max(0, Math.min(3, ui.s
 
 /** A sound for what matters, and back to an ordinary pace. */
 function announce(lines: News[], catching: boolean): void {
-  tellNews(lines); const call = lines.find(l => l.call); if (!call) return;
+  tellNews(lines); const wanted = (l: News): boolean => !!l.call || !!l.face /* a course that is over: there is a next one to choose */, call = lines.find(wanted); if (!call) return;
   // behind a panel the news cannot be seen: what matters is said over it
-  if (ui.panel || ui.land) for (const l of lines.filter(k => k.call)) toast(l.text, l.tone, 7000);
+  if (ui.panel || ui.land) for (const l of lines.filter(wanted)) toast(l.text, l.tone, 7000);
   // the address of the very system we are looking at
   if (call.kind === 'chord' && call.to?.to === 'world' && ui.world === call.to.world && !ui.plan) door.go(call.to); if (!catching) calm(); const s = game();
   if (call.kind === 'chord' && call.to?.to === 'world') { const w = s.worlds[call.to.world]; sound.found([addressOf(s, w)]); } else if (call.kind === 'insight') sound.outcome('success'); else if (call.kind === 'card') sound.page(); else if (call.kind === 'opening') sound.touch(sixOf(s.worlds[0])); else sound.build();

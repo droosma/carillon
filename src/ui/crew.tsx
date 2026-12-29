@@ -133,7 +133,7 @@ function Schooling({ s, c }: { s: GameState; c: Mate }) {
   const had = learned(c), why = c.training ? '' : working(s, 'drill') ? trainWhy(s, c) : 'Needs a Training hall that works.';
   return <div class="c-school">{c.training ? <Button class="small" icon="undo" onClick={() => callBack(c.id)}>{c.training.course.kind === 'together' ? 'Call both back' : 'Call back'}</Button>
     : <Button class="small" icon="level" no={why || undefined} onClick={() => openPanel('station', { train: c.id, slot: hallSlot(s) })}>Train</Button>}
-    <small>{had || (why ? why : 'No courses yet.')}</small></div>;
+    <small>{[had, why].filter(Boolean).join('. ') || 'No courses yet.'}</small></div>;
 }
 const Sign = ({ good }: { good: boolean }) => <i class={cx('c-sign', good ? 'good' : 'bad')} role="img" aria-label={good ? 'Good' : 'Bad'}><Icon name={good ? 'plus' : 'minus'} size={12} /></i>;
 
