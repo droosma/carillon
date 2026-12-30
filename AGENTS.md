@@ -27,7 +27,7 @@ progress. Science fiction, never "farmery". An address is made of **symbols**, n
 - Nothing merges without the owner: `approval` stays `"required"`. Nothing goes online: a worker never publishes a release.
 - Commits are not signed in this project (the owner, 2026-12-24): a locked 1Password would stop every worker. In a new copy: `git config commit.gpgsign false`.
 - The raw recordings (`.cache/voice`) are only in the main folder. A worker stays in its own folder, and never touches that one.
-- The version is 0.13.0, with the skills that belong to it: `apm install`, once after cloning. `apm.yml` names the revision: change it together with the program (`factory version`).
+- The version is 0.14.0, with the skills that belong to it: `apm install`, once after cloning. `apm.yml` names the revision: change it together with the program (`factory version`).
 - The loop: `factory start`, `factory status`, `factory pause`, `factory stop`; one ticket by hand: `factory dispatch <number>`; what happened: `factory log`. A worker calls `factory` by its name and gets the first one in the
   PATH of the loop. When the computer has more than one version, start the loop with the folder of the right one first: `PATH=<folder>:$PATH factory start --detach`.
 - The instructions of the workers, the reviewer and the auditor are a part of the factory. Workers read our own rules here. **The reviewer does not:** it starts in an empty folder and sees only the ticket and the
