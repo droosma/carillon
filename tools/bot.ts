@@ -6,7 +6,7 @@ import { tacticViews } from '../src/core/clash.ts';
 import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, thereOf, onward, nearby, onReply, waysOut } from '../src/core/field.ts';
 import { front, newGame, perkChoices, run, type Command } from '../src/core/game.ts';
 import { signals } from '../src/core/address.ts';
-import { ideas, job, order, TILES, workReply } from '../src/core/ground.ts';
+import { gains, ideas, job, order, places, TILES, total, value as yieldWorth, workIds, workReply } from '../src/core/ground.ts';
 import { beside, findings, living, studyPace } from '../src/core/life.ts';
 import { here, rosterCap, willing } from '../src/core/people.ts';
 import { trainees, trainPlaces, trainReply } from '../src/core/training.ts';
@@ -16,7 +16,7 @@ import { optionViews, type OptionView } from '../src/core/scene.ts';
 import { buildReply, craftable, fit, relicReply, repairPrice, roomIds, stationReply, topicOpen, topicIds, recruitCost, firstOutpost } from '../src/core/station.ts';
 import { endingsShown, routes } from '../src/core/story.ts';
 import { bestDefenders, holdOdds, raidOdds, raidTeam } from '../src/core/week.ts';
-import { SKILLS, type Clash, type Course, type Crew, type Difficulty, type GameState, type Place, type RoleId, type TacticId, type TreatyId } from '../src/core/types.ts';
+import { SKILLS, type Clash, type Course, type Crew, type Difficulty, type GameState, type Place, type RoleId, type TacticId, type TreatyId, type World, type WorkId } from '../src/core/types.ts';
 
 /** steady: plans like a careful person. eager: loud and greedy. random: picks anything that is allowed. */
 export type Style = 'steady' | 'eager' | 'random';
@@ -83,6 +83,33 @@ function wise(s: GameState, style: Style): boolean {
   return odds + bold - hurt * (n.peril >= 5 ? 9 : n.peril >= 3 ? 6 : 3) - (n.fight ? 6 : 0) - (up.some(c => c.hp === 1) ? n.peril * 2 : 0) > 38;
 }
 function raid(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void { const k = s.raid!; if (k.step === 'muster') { const d = bestDefenders(s); if (!d.length) act({ do: 'last_resort' }); else act({ do: 'muster', team: d.map(c => c.id) }); return; } if (k.step === 'over' || k.clash?.over) { act({ do: 'proceed' }); return; } const t = raidTeam(s), hp = t.reduce((n, c) => n + c.hp, 0); if (!k.scene && hp <= 2 && k.clash!.resolve > 1) { act({ do: 'last_resort' }); return; } act({ do: 'raid_fight', tactic: fightWith(s, k.clash!, { team: t }, style, r) }); }
+/** What a finding a week is worth in a plan, beside what `value` gives for the rest. */
+const FINDING = 0.5;
+export type Plan = { at: number; id: WorkId }[];
+/** What everything on a planet is worth together, in the same coin as the ideas. */
+function planWorth(w: World, planet: number): number {
+  return w.planets[planet].works.reduce((n, k) => n + yieldWorth(k.id, total(gains(w, planet, k.at, k.id))) + (k.id === 'field_lab' ? FINDING * BAL.life.lab.slice(0, beside(w, planet, k.at)).reduce((sum, v) => sum + v, 0) : 0), 0);
+}
+/** The best that could stand on a surveyed planet when money and time do not count: it tries every next building on the `width` best plans so far. Nothing is built where something lives. */
+export function bestPlan(s: GameState, w: World, planet: number, width = 40): Plan {
+  const p = w.planets[planet], had = p.works, spots = order(p).slice(1, p.known).filter(at => !living(w, planet).includes(at));
+  const rich: GameState = { ...s, res: { ...s.res, supply: 9999 }, study: { ...s.study, done: [...topicIds] } };
+  let beam: { works: typeof had; worth: number }[] = [{ works: [], worth: 0 }], best = beam[0];
+  try {
+    for (let n = 0; n < places(p); n++) {
+      const next = new Map<string, typeof best>();
+      for (const plan of beam) {
+        p.works = plan.works;
+        for (const at of spots) for (const id of workIds) if (workReply(rich, w, planet, at, id).ok) {
+          const works = [...plan.works, { at, id, left: 0 }], key = works.map(k => `${k.at}:${k.id}`).sort().join(); if (next.has(key)) continue;
+          p.works = works; next.set(key, { works, worth: planWorth(w, planet) }); p.works = plan.works;
+        }
+      }
+      beam = [...next.values()].sort((a, b) => b.worth - a.worth).slice(0, width); if (!beam.length) break; if (beam[0].worth > best.worth) best = beam[0];
+    }
+  } finally { p.works = had; }
+  return best.works.map(({ at, id }) => ({ at, id }));
+}
 const PLAN = ['console', 'lab', 'workshop', 'quarters', 'felt', 'infirmary', 'watch', 'pumps', 'archive', 'bulkheads', 'guesthouse', 'drill', 'loft', 'strongroom', 'battery', 'sluice', 'foundry'];
 /** Told to with `first` in `tools/sim.ts`: all of Life sciences before anything else, to see what that costs. */
 export const habits = { lifeFirst: false };
@@ -116,6 +143,11 @@ function labs(s: GameState, style: Style, r: () => number, act: (c: Command) => 
     const spot = style === 'random' ? spots[pickFrom(spots.length, r)] : spots.sort((a, b) => b.worth - a.worth)[0]; if (spot) act({ do: 'work', world: w.i, planet: spot.planet, at: spot.at, work: 'field_lab' });
   }
 }
+/** A sensible person leaves the last place of a planet free while its life is not studied anywhere. */
+function keptForLab(s: GameState, w: World, planet: number): boolean {
+  const p = w.planets[planet];
+  return places(p) - p.works.length <= 1 && !p.works.some(k => k.id === 'field_lab') && living(w, planet).length > 0 && findings(s, p.biome).points < BAL.life.most && !studyPace(s, p.biome);
+}
 /** Late in the game a person picks a way out and saves up for it. */
 const saving = (s: GameState): boolean => s.week >= 31 && endingsShown(s) && routes(s).some(k => k.id !== 'high_water' && k.goals.filter(g => !/laid by/.test(g.text)).every(g => g.have >= g.need * 0.8));
 function manage(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean, teach: boolean): void {
@@ -127,7 +159,7 @@ function manage(s: GameState, style: Style, r: () => number, act: (c: Command) =
   if (s.wall < 60 && repairPrice(s).price + 6 < s.res.supply) act({ do: 'repair' });
   if (!save && shown(s, 'station') && s.res.supply > (style === 'eager' ? 12 : 20)) for (const id of style === 'random' ? [roomIds[pickFrom(roomIds.length, r)]] : (s.flags.not_good ?? 0) >= BAL.training.propose ? ['drill', ...PLAN] : PLAN) { const slots = Array.from({ length: 18 }, (_, i) => i).filter(i => buildReply(s, i, id as never).ok); if (!slots.length) continue; slots.sort((a, b) => fit(s, b, id as never).length - fit(s, a, id as never).length); if (act({ do: 'build', slot: slots[0], room: id as never })) break; }
   if (!save) labs(s, style, r, act);
-  if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => i.id !== 'field_lab' && (style === 'random' || !living(w, i.planet).includes(i.at))).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
+  if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => i.id !== 'field_lab' && (style === 'random' || (!living(w, i.planet).includes(i.at) && !keptForLab(s, w, i.planet)))).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
   if (teach) school(s, style, r, act);
   for (const k of craftable(s)) if (s.res.supply > 30) { act({ do: 'craft', kit: k }); break; }
   if (here(s).length < Math.min(rosterCap(s), 12)) for (const c of [...s.candidates]) if (s.res.influence >= recruitCost(s) + 1) act({ do: 'recruit', crew: c.id });

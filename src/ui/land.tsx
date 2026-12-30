@@ -8,7 +8,7 @@ import { MINORS, POWERS } from '../content/powers.ts';
 import { LANDS, WORKS } from '../content/works.ts';
 import type { LifeDef, WorkDef } from '../core/defs.ts';
 import { targets } from '../core/field.ts';
-import { around, could, gains, ideas, job, knows, lands, order, TILES, total, working, workReply, type Choice, type Gain } from '../core/ground.ts';
+import { around, could, full, gains, ideas, job, knows, lands, order, places as room, TILES, total, working, workReply, type Choice, type Gain } from '../core/ground.ts';
 import { CELLS } from '../core/hex.ts';
 import { nextWindow } from '../core/income.ts';
 import { beside, findings, living, studyPace } from '../core/life.ts';
@@ -65,6 +65,11 @@ export function understanding(s: GameState, b: BiomeId): string {
 }
 const pace = (s: GameState, b: BiomeId): string => { const v = Math.round(studyPace(s, b) * 10) / 10; return v ? `Being studied: ${v} findings a week.` : ''; };
 
+/** How many buildings a planet keeps running, said before anybody runs into it. */
+function roomRule(p: Planet): string {
+  const [first, second] = BAL.works.morePlaces.filter(n => p.known < n), more = second ? `One more place at ${first} surveyed hexagons, and one at ${second}.` : first ? `One more place at ${first} surveyed hexagons.` : '';
+  return `An outpost can keep ${room(p)} buildings running here. ${more}`;
+}
 const half = (v: number): string => (v === 0.5 ? '\u00bd' : v % 1 ? `${Math.floor(v)}\u00bd` : `${v}`);
 export const Yield = ({ of }: { of: Partial<Record<Res, number>> }) => <span class="yield">{(Object.entries(of) as [Res, number][]).filter(([, v]) => v > 0).map(([r, v]) => <ResTag key={r} res={r} n={`+${half(v)}`} />)}</span>;
 const Why = ({ list }: { list: Gain[] }) => <>{list.map((g, i) => <p key={i} class="good"><span>{g.text}</span><i>+{half(g.v)} {RES_NAME[g.res]}</i></p>)}</>;
@@ -129,12 +134,13 @@ export function LandScreen({ s }: { s: GameState }) {
       {w.silent && <p class="story">Nothing answers there any more. This is the last picture we have.</p>}
       {at >= 0 ? <PlotPanel key={`${w.i}.${l.planet}.${at}`} s={s} w={w} planet={l.planet} at={at} /> : !w.silent && <>
         <p class="story biome">{BIOMES[p.biome].text}</p>
-        <div class="facts"><p><span>Surveyed</span><b>{p.known} of {TILES}</b></p><p><span>Built</span><b>{p.works.filter(b => b.left <= 0).length}</b></p>
+        <div class="facts"><p><span>Surveyed</span><b>{p.known} of {TILES}</b></p><p><span>Places taken</span><b>{p.works.length} of {room(p)}</b></p>
           <p><span>Brings in every week</span>{Object.keys(sum).length ? <Yield of={sum} /> : <b>nothing yet</b>}</p></div>
+        <p class="hint">{full(p) ?? roomRule(p)}</p>
         {!w.station && <Lamp s={s} w={w} />}
         {here && busy && <div class="works"><Rising b={busy} />
           <p class="hint">They are building: {WORKS[busy.id].name.toLowerCase()} on {w.planets[busy.planet].name}. <Left s={busy.left} /></p></div>}
-        {here && !busy && <p class="hint">Choose a hexagon to build on. New structures have to touch the gate, or something we built.</p>}
+        {here && !busy && !full(p) && <p class="hint">Choose a hexagon to build on. New structures have to touch the gate, or something we built.</p>}
         {best && <Button wide icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at, best.id)}>
           Recommended: {WORKS[best.id].name.toLowerCase()}</Button>}
       </>}
@@ -210,6 +216,7 @@ export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet
     {chosen ? <div class="works">{shownList.map(c => <WorkRow key={c.id} w={w} planet={planet} at={at} choice={c} on={c === chosen} look={look} />)}
       {list.length > FIRST && !all && <Button kind="quiet" class="small" onClick={() => set({ land: { ...ui.land!, all: true } })}>{list.length - FIRST} more</Button>}</div>
       : !w.silent && <p class="hint">{l === 'gate' || l === 'mark' || l === 'rough' ? 'Nothing can be built here.' : 'Nothing we can build would stand here.'}</p>}
+    {chosen && !w.silent && !full(p) && <p class="hint">{p.works.length} of {room(p)} places taken. {roomRule(p)}</p>}
     <div class="step">{outpost ?? (chosen ? <><Button wide class="next" icon="craft" hot="Enter" no={why || undefined} onClick={put}>{note ? <span class="twice"><b>{sure ? 'Press again to build' : 'Build'}</b><small>{note}</small></span> : 'Build'}</Button>{why && <p class="hint late">{why}</p>}</>
       : busy ? <><Button wide class="next" icon="craft" no="One thing at a time.">They are building: {WORKS[busy.id].name.toLowerCase()} on {w.planets[busy.planet].name}. <Left s={busy.left} /></Button><Rising b={busy} /></>
       : best && <Button wide class="next" icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at, best.id)}>Recommended: {WORKS[best.id].name.toLowerCase()}</Button>)}</div>
@@ -221,7 +228,7 @@ function lifeBox(s: GameState, w: World, planet: number, at: number) {
   const unseen = around(at).some(t => !knows(p, t));
   return <div class="lifebox">{step >= 2 && <p class="story">{life.marvel}</p>}
     <p class="hint">{understanding(s, p.biome)} {pace(s, p.biome)}</p>
-    {step < 3 && <><p class="hint alive">{lab ? (around(at).includes(lab.at) ? 'Our field lab stands beside it.' : 'Our field lab on this planet stands elsewhere. One is enough for a planet.') : near ? 'A field lab has to stand beside it, not on it. The lit hexagons would do.' : unseen ? 'A field lab has to stand beside it, not on it. The ground beside it has to be surveyed first: the next team maps more of it, and so does an outpost, week by week.' : 'A field lab has to stand beside it, not on it. No hexagon here can take one.'}</p>{!lab && near && <Button wide icon="scout" onClick={() => choosePlot(near.t, 'field_lab')}>Put a field lab beside it</Button>}</>}</div>;
+    {step < 3 && <><p class="hint alive">{lab ? (around(at).includes(lab.at) ? 'Our field lab stands beside it.' : 'Our field lab on this planet stands elsewhere. One is enough for a planet.') : near ? 'A field lab has to stand beside it, not on it. The lit hexagons would do.' : unseen ? 'A field lab has to stand beside it, not on it. The ground beside it has to be surveyed first: the next team maps more of it, and so does an outpost, week by week.' : 'A field lab has to stand beside it, not on it. No hexagon here can take one.'}</p>{!lab && near && (full(p) ? <p class="hint late">{full(p)}</p> : <Button wide icon="scout" onClick={() => choosePlot(near.t, 'field_lab')}>Put a field lab beside it</Button>)}</>}</div>;
 }
 function WorkRow({ w, planet, at, choice, on, look }: { w: World; planet: number; at: number; choice: Choice; on: boolean; look: () => void }) {
   const id = choice.id, d = WORKS[id] as WorkDef, own = gains(w, planet, at, id, true);
