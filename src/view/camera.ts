@@ -3,6 +3,7 @@ import * as THREE from 'three';
 
 export interface Aim { x: number; y: number; z: number; dist: number; yaw: number; pitch: number }
 export interface Limits { dist: [number, number]; pitch: [number, number]; reach: number }
+export interface Box { left: number; top: number; right: number; bottom: number }
 export class Rig {
   readonly cam: THREE.PerspectiveCamera; readonly now: Aim; readonly goal: Aim; limits: Limits; /** Bigger is quicker. */ haste = 5;
   /** Shift the picture sideways and up, as a share of the screen, to make room for panels. */ readonly shift = { x: 0, y: 0 }; private readonly eased = { x: 0, y: 0 }; private w = 1; private h = 1; private readonly at = new THREE.Vector3(); private ghost: THREE.PerspectiveCamera | null = null;
@@ -27,6 +28,49 @@ export class Rig {
   }
   /** The picture as it will be once the camera has arrived there. Good until the next question. */
   would(a: Aim): THREE.PerspectiveCamera { const c = (this.ghost ??= this.cam.clone()); c.copy(this.cam); this.stand(c, a, this.shift); return c; }
+  /**
+   * Where to go so that all of `must` is inside the box, in pixels, and as many of `also` with it as can be. The shortest way there, and from
+   * further off only when that shows more. Null when there is nowhere better than where it is going already.
+   */
+  bring(must: THREE.Vector3[], also: THREE.Vector3[][], box: Box): { x: number; z: number; dist: number } | null {
+    const from = this.goal, [, far] = this.limits.dist, { reach } = this.limits, p = new THREE.Vector3(), coarse = 0.4, fine = 0.1;
+    const away = (x: number, z: number): number => Math.hypot(x - from.x, z - from.z);
+    const around = (cx: number, cz: number, step: number, n: number): [number, number][] => {
+      const ways: [number, number][] = [];
+      for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) if (Math.hypot(cx + i * step, cz + j * step) <= reach) ways.push([cx + i * step, cz + j * step]);
+      return ways.sort((a, b) => away(...a) - away(...b));
+    };
+    const shows = (x: number, z: number, dist: number): number => {
+      const cam = this.would({ ...from, x, z, dist });
+      const inside = (at: THREE.Vector3): boolean => {
+        p.copy(at).project(cam);
+        const px = ((p.x + 1) / 2) * this.w, py = ((1 - p.y) / 2) * this.h;
+        return p.z < 1 && px >= box.left && px <= box.right && py >= box.top && py <= box.bottom;
+      };
+      return must.every(inside) ? also.filter(h => h.every(inside)).length : -1;
+    };
+    let best: { x: number; z: number; dist: number } | null = null, most = -1;
+    const sweep = (step: number): void => {
+      const ways = around(from.x, from.z, step, Math.ceil((2 * reach) / step));
+      for (let dist = from.dist; most < also.length; dist = Math.min(far, dist + 0.6)) {
+        for (const [x, z] of ways) {
+          const count = shows(x, z, dist);
+          if (count > most) { most = count; best = { x, z, dist }; }
+          if (most === also.length) break;
+        }
+        if (dist >= far) break;
+      }
+    };
+    sweep(coarse);
+    const rough = best as { x: number; z: number; dist: number } | null;
+    if (!rough) sweep(fine);
+    else for (const [x, z] of around(rough.x, rough.z, fine, coarse / fine - 1)) {
+      const count = shows(x, z, rough.dist);
+      if (count > most || (count === most && away(x, z) < away(best!.x, best!.z))) { most = count; best = { x, z, dist: rough.dist }; }
+    }
+    const to = best as { x: number; z: number; dist: number } | null;
+    return to && (to.x !== from.x || to.z !== from.z || to.dist !== from.dist) ? to : null;
+  }
   /** How far the camera still is from where it is going, 0 when it has arrived. */
   get away(): number { const n = this.now, g = this.goal; return Math.abs(n.x - g.x) + Math.abs(n.y - g.y) + Math.abs(n.z - g.z) + Math.abs(n.dist - g.dist) * 0.5 + Math.abs(n.yaw - g.yaw) + Math.abs(n.pitch - g.pitch); }
 }

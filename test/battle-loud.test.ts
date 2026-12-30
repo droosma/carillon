@@ -41,6 +41,12 @@ const charge = (s: GameState, q: number, r: number): BattleAct => ({ a: 'charge'
 const pulse = (s: GameState): BattleAct => ({ a: 'pulse', who: signals(s) });
 
 describe('charge', () => {
+  it('lists somebody whom Revival Reflex gets up again as rallied, and nobody as down', () => {
+    const s = field({ engineer: [0, 2], guard: [0, 0] }); s.study.done.push('second_wind'); crew(s, guard(s)).hp = 1;
+    const events = act(s, charge(s, 0, 0));
+    expect(events[0]).toMatchObject({ e: 'charge', rallied: [guard(s)] });
+    expect(events.filter(e => e.e === 'down')).toEqual([]); expect(crew(s, guard(s)).hp).toBe(1); expect(fighter(s, guard(s)).out).toBeUndefined();
+  });
   /** Two wardens, each with something low or tall between it and the engineer, and the charge between them. */
   const covered = () => {
     const s = field({ engineer: [0, 2], foe1: [0, -2], foe2: [2, -3], foe3: [-4, 0] });

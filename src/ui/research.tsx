@@ -209,16 +209,21 @@ function Topics({ s }: { s: GameState }) {
   return <>
     <div class={cx('rs-tree', down && 'down')}>
       {down ? <div class="rs-chips" role="group" aria-label="Branches">{branches.map(b => { const all = READ.filter(t => T(t).branch === b); return <button type="button" key={b} class={cx('rs-chip', T(id).branch === b && 'on', s.study.current && T(s.study.current).branch === b && 'now')} aria-pressed={T(id).branch === b} onClick={() => pick(all.find(t => s.study.current === t) ?? all.find(t => topicOpen(s, t)) ?? all[0])}><b>{BRANCHES[b].name}</b><small>{all.filter(t => has(s, t)).length} of {all.length}</small></button>; })}</div>
-        : <div class="rs-cols" aria-hidden="true"><span class="rs-known"><b>{known}</b> of {topicIds.length} known</span><div>{COLS.map(c => { const t = topicIds.find(k => T(k).tier === c.tier)!; return <span key={c.tier} style={{ left: pc(c.from / LONG), width: pc((c.to - c.from) / LONG) }}><ResTag res="insight" n={topicCost(t)} />{c.tier === 1 && ` ${RES_NAME.insight} each`}{tooSoon(s, t) && <em><Icon name="lock" size={13} /> not yet</em>}</span>; })}</div></div>}
+        : <div class="rs-cols" aria-hidden="true"><span class="rs-known"><b>{known}</b> of {topicIds.length} known</span><div>{COLS.map(c => { const t = topicIds.find(k => T(k).tier === c.tier)!; return <span key={c.tier} style={{ left: pc(c.from / LONG), width: pc((c.to - c.from) / LONG) }}>{tooSoon(s, t) && <em><Icon name="lock" size={13} /> not yet</em>}</span>; })}</div></div>}
       {shownBranches.map(b => { const all = topicIds.filter(t => T(t).branch === b), n = all.filter(t => has(s, t)).length; return <section key={b} class={cx('rs-band', b === 'life' && 'life')} aria-label={`${BRANCHES[b].name}. ${BRANCHES[b].text}`}>
         {b === 'life' && <Signs10 s={s} />}
-        {!down && <div class="rs-name" {...hover(() => <p class="why">{BRANCHES[b].text}</p>)}><h3>{BRANCHES[b].name}</h3><p>{BRANCHES[b].text}</p><Dots n={n} of={all.length} /></div>}
+        {!down && <div class="rs-name" {...hover(() => <p class="why">{BRANCHES[b].text}</p>)}><h3>{BRANCHES[b].name}</h3><p>{BRANCHES[b].text}</p><Prices branch={b} /><Dots n={n} of={all.length} /></div>}
         <div class="rs-plot"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">{all.flatMap(t => T(t).after.map(a => { const lit = path.includes(t) && (path.includes(a) || (has(s, a) && t !== id) || a === id || (t === id && has(s, a))) && !has(s, t); return { k: `${a}${t}`, d: line(a, t, down), c: cx(has(s, t) ? 'known' : has(s, a) ? 'open' : 'shut', lit && 'lit') }; })).sort((x, y) => +x.c.includes('lit') - +y.c.includes('lit')).map(e => <path key={e.k} d={e.d} class={e.c} />)}</svg>
           {all.map(t => <Node key={t} s={s} id={t} on={t === id} path={path.includes(t)} style={box(t, down)} pick={pick} />)}</div>
       </section>; })}
     </div>
     <TopicCard s={s} id={id} pick={pick} key={id} />
   </>;
+}
+/** What the projects of one branch cost, from the first to the last: on its row, because not every branch pays the same. */
+export function Prices({ branch }: { branch: Branch }) {
+  const each = [...new Set(topicIds.filter(t => T(t).branch === branch).map(topicCost))].sort((a, b) => a - b);
+  return <div class="rs-prices"><ResTag res="insight" n={each.join(' \u00b7 ')} /></div>;
 }
 /** A round sign with a ring that fills up. */
 function Medal({ s, id, size }: { s: GameState; id: TopicId; size: number }) {

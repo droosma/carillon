@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { BiomeId } from '../core/ids.ts';
 import { BARS, BattleView, bring, firstLook, frameOf, layoutOf, lookFrom, type Frame, type Layout, type Look } from './battle-view.ts';
-import { Rig, type Aim, type Limits } from './camera.ts';
+import { Rig, type Aim, type Box, type Limits } from './camera.ts';
 import { Company } from './company.ts';
 import { ChamberFloor, LandFloor } from './floor.ts';
 import { Cutaway } from './cutaway.ts';
@@ -87,8 +87,11 @@ export class Theatre {
   toLand(): void { this.endBattle(); const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 3; const a: Aim = { x: 0, y: 0, z: 0.25, dist: this.landDist(), yaw: 0, pitch: 0.84 }; if (!was) this.close.to({ ...a, dist: 12.6, pitch: 1.1 }, true); this.close.to(a); }
   /** A telephone held upright is narrow: from further off, so that the hexagons round the gate are all in the picture. */
   private landDist(): number { return this.w <= 760 && this.h > this.w ? 13 : 9.6; }
-  /** One hexagon, or all of them. */
-  toPlot(i: number): void { if (i < 0) return this.close.to({ x: 0, y: 0, z: 0.25, dist: this.landDist() }); const p = this.land.centre(i); this.close.to({ x: p.x * 0.7, z: p.z * 0.7 + 0.1, dist: Math.min(this.close.goal.dist, this.landDist() * 0.78) }); }
+  /** All of the landscape again, or one hexagon whole inside the free part of the screen, with as many of `also` as go with it. */
+  toPlot(i: number, also: number[] = [], free: Box = { left: 0, top: 0, right: this.w, bottom: this.h }): void {
+    if (i < 0) return this.close.to({ x: 0, y: 0, z: 0.25, dist: this.landDist() });
+    const to = this.close.bring(this.land.corners(i), also.filter(k => k !== i).map(k => this.land.corners(k)), free); if (to) this.close.to(to);
+  }
   /** The gate chamber from close by, for when somebody comes through uninvited. */
   toChamber(): void {
     this.endBattle(); const near = this.inChamber; this.inChamber = true; this.chamber.evacuate(true); this.go('station'); this.base.limits = CHAMBER; this.base.haste = this.calm ? 14 : near ? 3 : 1.9;

@@ -67,6 +67,8 @@ const GROWS: Partial<Record<BiomeId, [model: string, size: number]>> = {
 const BED: [x: number, z: number, size: number][] = [[0, -0.14, 1], [-0.24, 0.04, 0.85], [0.23, -0.02, 0.9], [-0.08, 0.2, 0.7], [0.14, 0.18, 0.75], [-0.19, -0.2, 0.65], [0.2, -0.22, 0.6], [0.02, 0.03, 0.9], [-0.36, -0.1, 0.6], [0.34, 0.14, 0.6], [0.05, 0.36, 0.55], [-0.04, -0.36, 0.55]];
 /** Distance between two hexagons: just enough to see where one ends. */
 const STEP = 0.885;
+/** From the middle of a hexagon to each of its corners. */
+const CORNER = 0.87;
 /** How far the line of light of a call blade is dimmed where the light has not climbed to yet. */
 const UNLIT = 0.85;
 export const plotAt = (q: number, r: number): [number, number] => [Math.sqrt(3) * (q + r / 2) * STEP, 1.5 * r * STEP];
@@ -547,6 +549,10 @@ export class Landing {
   centre(i: number, up = 0): THREE.Vector3 {
     const p = this.pieces[i];
     return p ? new THREE.Vector3(0, up, 0).applyMatrix4(p.at) : new THREE.Vector3();
+  }
+  corners(i: number): THREE.Vector3[] {
+    const p = this.pieces[i];
+    return p ? Array.from({ length: 6 }, (_, k) => new THREE.Vector3(Math.cos(((k + 0.5) * Math.PI) / 3) * CORNER, 0.05, Math.sin(((k + 0.5) * Math.PI) / 3) * CORNER).applyMatrix4(p.at)) : [];
   }
   mark(hover: number, held: number): void {
     this.marked = [hover, held];

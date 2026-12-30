@@ -1,6 +1,7 @@
 // Life on the screen: every state of a hexagon where something lives, and that what is promised there is what the rules give.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VNode } from 'preact';
+import { BAL } from '../src/content/balance.ts';
 import { LIFE } from '../src/content/life.ts';
 import { advise, firstGround } from '../src/core/adviser.ts';
 import { theirShot } from '../src/core/battle/shots.ts';
@@ -9,12 +10,16 @@ import { newClash } from '../src/core/clash.ts';
 import { newGame, run } from '../src/core/game.ts';
 import { around, could, ideas, knows, lands, order, TILES, workReply } from '../src/core/ground.ts';
 import { homes, living, studyPace } from '../src/core/life.ts';
+import { placeOf } from '../src/core/map.ts';
+import { groundOf } from '../src/ui/stage.ts';
 import { rallies, wound } from '../src/core/people.ts';
 import { findingsBrief } from '../src/core/station.ts';
 import { WEEK } from '../src/core/time.ts';
-import { choosePlot, labSpots, lit, PlotPanel, understanding } from '../src/ui/land.tsx';
+import { choosePlot, ground, labSpots, lit, onResize, PlotPanel, PlotTags, understanding } from '../src/ui/land.tsx';
 import { Strip, unstudied } from '../src/ui/map.tsx';
-import { habitats } from '../src/ui/research.tsx';
+import { habitats, Prices } from '../src/ui/research.tsx';
+import { BRANCHES, TOPICS } from '../src/content/topics.ts';
+import { topicIds, topicCost } from '../src/core/station.ts';
 import { begin, ui } from '../src/ui/session.ts';
 import type { GameState, World } from '../src/core/types.ts';
 import { lab, outposts, skip } from './helpers.ts';
@@ -195,5 +200,56 @@ describe('with Revival Reflex', () => {
     const b = f.clash.battle!, them = b.who.find(p => p.side === 'theirs')!, me = b.who.find(p => p.id === c.id)!;
     let shot; for (let n = 0; n < 50 && !shot; n++) { me.suit = 0; c.hp = 1; delete f.rallied; const e = theirShot(s, them, me, 100)[0]; if (f.rallied) shot = e; }
     expect(shot).toMatchObject({ e: 'shot', hurt: 0, rally: true }); expect(c.hp).toBe(1); expect(me.out).toBeUndefined();
+  });
+});
+
+describe('a world that has gone silent', () => {
+  it('names no life, offers no lab and no work, and says what happened', () => {
+    const { s, w, home } = alive(); w.silent = true;
+    const list = panel(s, w, home), text = words(list);
+    expect(text).not.toContain(LIFE.meadow.name); expect(text).not.toContain('field lab'); expect(text).toContain('Nothing has been heard of it');
+    expect(list.filter(n => (n.type as { name?: string }).name === 'WorkRow' || n.props.choice)).toEqual([]);
+    expect(labSpots(s, w, 0).size).toBe(0); expect(lit(s, w, 0, home).size).toBe(0);
+  });
+  it('takes the name and the plants off the hexagon of a surveyed home', () => {
+    const { s, w, home } = alive(), tag = (): Node => ((PlotTags({ w, planet: 0, spots: new Map() }) as unknown as Node).props.children as Node[])[home];
+    const grown = () => groundOf(s, placeOf(w, 0)).plots.filter(p => p.alive);
+    const shown = () => String(tag().props.class).split(' ').includes('life');
+    expect(words(tag())).toContain(LIFE.meadow.name); expect(shown()).toBe(true); expect(grown().length).toBeGreaterThan(0);
+    w.silent = true;
+    expect(words(tag())).not.toContain(LIFE.meadow.name); expect(words(tag())).not.toContain('alive'); expect(shown()).toBe(false); expect(grown()).toEqual([]);
+  });
+});
+
+describe('the picture of a chosen hexagon', () => {
+  it('is asked for again on every choice, also of the hexagon that is chosen already', () => {
+    const { home } = alive();
+    choosePlot(home, 'garden'); const first = ui.land!.choice!; choosePlot(home, 'garden');
+    expect(ui.land!.at).toBe(home); expect(ui.land!.choice).toBeGreaterThan(first);
+  });
+  it('is made again when the panel changes its size, until the choice is gone', () => {
+    let resized = () => {}; const seen: unknown[] = [], stop = vi.fn(), moved = vi.fn(), panel = {} as Element;
+    vi.stubGlobal('ResizeObserver', class { constructor(f: () => void) { resized = f; } observe(el: unknown) { seen.push(el); } disconnect = stop; });
+    const done = onResize(panel, moved); expect(seen).toEqual([panel]);
+    resized(); resized(); expect(moved).toHaveBeenCalledTimes(2);
+    done(); expect(stop).toHaveBeenCalled(); vi.unstubAllGlobals();
+  });
+});
+
+describe('what the recommendation rests on', () => {
+  it('changes when that kind of life is known', () => {
+    const { s, w } = alive(), before = ground(s, w); s.life.meadow = 100;
+    expect(ground(s, w)).not.toBe(before);
+  });
+});
+
+describe('the price on the row of a branch', () => {
+  it('is what its projects cost, in all five branches', () => {
+    for (const b of Object.keys(BRANCHES) as (keyof typeof BRANCHES)[]) {
+      const shown = nodes(Prices({ branch: b })).find(n => (n.type as { name?: string }).name === 'ResTag')!.props.n;
+      const costs = [...new Set(topicIds.filter(t => TOPICS[t].branch === b).map(topicCost))].sort((x, y) => x - y);
+      expect(String(shown).split(' \u00b7 ').map(Number), b).toEqual(costs);
+    }
+    expect(nodes(Prices({ branch: 'life' })).find(n => n.props.res === 'insight')!.props.n).toBe(BAL.life.study.join(' \u00b7 '));
   });
 });
