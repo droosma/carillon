@@ -5,7 +5,7 @@ import type { RoleId } from '../ids.ts';
 import { rollBand, type Odds } from '../checks.ts';
 import { tacticOdds } from '../clash.ts';
 import { stageOf } from '../field.ts';
-import { byId, gainXp, heal, payTrade, practises, strain } from '../people.ts';
+import { byId, gainXp, payTrade, practises, strain, surgery } from '../people.ts';
 import type { Band, Battle, Fighter, GameState, Reply } from '../types.ts';
 import type { BattleEvent, Played } from './battle.ts';
 import { steps } from './field.ts';
@@ -79,7 +79,7 @@ export function patch(s: GameState, who: string, whom: string): Played {
 
   const band = attempt(s, p, o, 'patch');
   c.used.push('patch');
-  heal(byId(s, q.id)!, HEALS[band]);
+  surgery(s, byId(s, q.id)!, HEALS[band]);
   return { ok: true, events: [{ e: 'patch', who, whom, band }] };
 }
 

@@ -6,7 +6,8 @@ import { tacticViews } from '../src/core/clash.ts';
 import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, thereOf, onward, nearby, onReply, waysOut } from '../src/core/field.ts';
 import { front, newGame, perkChoices, run, type Command } from '../src/core/game.ts';
 import { signals } from '../src/core/address.ts';
-import { ideas } from '../src/core/ground.ts';
+import { ideas, job, order, TILES, workReply } from '../src/core/ground.ts';
+import { beside, findings, living, offered, studyPace } from '../src/core/life.ts';
 import { here, rosterCap, willing } from '../src/core/people.ts';
 import { trainees, trainPlaces, trainReply } from '../src/core/training.ts';
 import { ROLES } from '../src/content/crew.ts';
@@ -83,7 +84,10 @@ function wise(s: GameState, style: Style): boolean {
 }
 function raid(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void { const k = s.raid!; if (k.step === 'muster') { const d = bestDefenders(s); if (!d.length) act({ do: 'last_resort' }); else act({ do: 'muster', team: d.map(c => c.id) }); return; } if (k.step === 'over' || k.clash?.over) { act({ do: 'proceed' }); return; } const t = raidTeam(s), hp = t.reduce((n, c) => n + c.hp, 0); if (!k.scene && hp <= 2 && k.clash!.resolve > 1) { act({ do: 'last_resort' }); return; } act({ do: 'raid_fight', tactic: fightWith(s, k.clash!, { team: t }, style, r) }); }
 const PLAN = ['console', 'lab', 'workshop', 'quarters', 'felt', 'infirmary', 'watch', 'pumps', 'archive', 'bulkheads', 'guesthouse', 'drill', 'loft', 'strongroom', 'battery', 'sluice', 'foundry'];
-const TOPIC = ['way_stations', 'overtones', 'second_console', 'felt_lining', 'field_dressing', 'fourth_seat', 'drainage', 'plain_language', 'good_manners', 'long_ring', 'ropework', 'light_packs', 'open_minutes', 'asylum', 'breakwater', 'quilted_coats', 'muffled_strokes', 'mutual_aid', 'precedent', 'standing', 'rest_notation', 'great_chord', 'long_walks', 'old_hands', 'bell_founding', 'counter_ringing', 'breach', 'sluice_works'];
+/** Told to with `first` in `tools/sim.ts`: all of Life sciences before anything else, to see what that costs. */
+export const habits = { lifeFirst: false };
+const LIFE = ['field_biology', 'tissue_repair', 'cold_sleep', 'calm_compounds', 'field_surgery', 'living_grafts', 'second_wind'];
+const TOPIC = ['way_stations', 'overtones', 'field_biology', 'second_console', 'felt_lining', 'field_dressing', 'tissue_repair', 'fourth_seat', 'drainage', 'plain_language', 'good_manners', 'long_ring', 'ropework', 'light_packs', 'open_minutes', 'asylum', 'breakwater', 'quilted_coats', 'muffled_strokes', 'mutual_aid', 'precedent', 'standing', 'rest_notation', 'great_chord', 'cold_sleep', 'calm_compounds', 'living_grafts', 'field_surgery', 'second_wind', 'long_walks', 'old_hands', 'bell_founding', 'counter_ringing', 'breach', 'sluice_works'];
 /** Planets we could go to and have not finished with: nobody calculates more addresses than they can use. */
 const targetsLeft = (s: GameState): number => s.worlds.reduce((n, w) => n + targets(s, w).length, 0);
 /** What a sensible person would have somebody practise: their own trade first, then another one, then with somebody, then more of their own. */
@@ -105,6 +109,13 @@ function school(s: GameState, style: Style, r: () => number, act: (c: Command) =
     if (!next || !act({ do: 'train', ...next })) break;
   }
 }
+function labs(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean): void {
+  for (const w of s.worlds) {
+    if (w.station !== 1 || w.silent || job(w)) continue;
+    const spots = w.planets.flatMap((p, planet) => (p.seen ? order(p).slice(1, Math.min(TILES, p.known)).filter(at => workReply(s, w, planet, at, 'field_lab').ok).map(at => ({ planet, at, worth: (findings(s, p.biome).points >= BAL.life.most ? 0 : studyPace(s, p.biome) ? 1 : 10) * 10 + beside(w, planet, at) })) : [])).filter(o => o.worth >= 10);
+    const spot = style === 'random' ? spots[pickFrom(spots.length, r)] : spots.sort((a, b) => b.worth - a.worth)[0]; if (spot) act({ do: 'work', world: w.i, planet: spot.planet, at: spot.at, work: 'field_lab' });
+  }
+}
 /** Late in the game a person picks a way out and saves up for it. */
 const saving = (s: GameState): boolean => s.week >= 31 && endingsShown(s) && routes(s).some(k => k.id !== 'high_water' && k.goals.filter(g => !/laid by/.test(g.text)).every(g => g.have >= g.need * 0.8));
 function manage(s: GameState, style: Style, r: () => number, act: (c: Command) => boolean, teach: boolean): void {
@@ -112,10 +123,11 @@ function manage(s: GameState, style: Style, r: () => number, act: (c: Command) =
   for (const c of here(s)) while (c.choose.length) { const p = perkChoices(c); if (!act({ do: 'perk', crew: c.id, perk: p[pickFrom(p.length, r)] })) break; }
   for (const x of s.relics) if (x.state === 'new') act({ do: 'relic', relic: x.id, what: relicReply(s, x.id, 'keep').ok ? 'keep' : relicReply(s, x.id, 'return').ok ? 'return' : 'study' });
   if (style === 'random') { if (r() < 0.06) { const l = signals(s); if (l.length) act({ do: 'compute', world: l[pickFrom(l.length, r)].i }); } } else if (targetsLeft(s) < 7) while (s.computer.list.length < 2) { const w = signals(s).find(k => !s.computer.list.includes(k.i)); if (!w || !act({ do: 'compute', world: w.i })) break; }
-  if (shown(s, 'research') && !s.study.current) { const open = topicIds.filter(t => topicOpen(s, t)); if (open.length) act({ do: 'study', topic: style === 'random' ? open[pickFrom(open.length, r)] : (TOPIC.find(t => open.includes(t as never)) as never) }); }
+  if (shown(s, 'research') && !s.study.current) { const open = topicIds.filter(t => topicOpen(s, t)); if (open.length) act({ do: 'study', topic: style === 'random' ? open[pickFrom(open.length, r)] : ((habits.lifeFirst ? [...LIFE, ...TOPIC] : TOPIC).find(t => open.includes(t as never)) as never) }); }
   if (s.wall < 60 && repairPrice(s).price + 6 < s.res.supply) act({ do: 'repair' });
   if (!save && shown(s, 'station') && s.res.supply > (style === 'eager' ? 12 : 20)) for (const id of style === 'random' ? [roomIds[pickFrom(roomIds.length, r)]] : (s.flags.not_good ?? 0) >= BAL.training.propose ? ['drill', ...PLAN] : PLAN) { const slots = Array.from({ length: 18 }, (_, i) => i).filter(i => buildReply(s, i, id as never).ok); if (!slots.length) continue; slots.sort((a, b) => fit(s, b, id as never).length - fit(s, a, id as never).length); if (act({ do: 'build', slot: slots[0], room: id as never })) break; }
-  if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
+  if (!save && offered()) labs(s, style, r, act);
+  if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => style === 'random' || !offered() || !living(w, i.planet).includes(i.at)).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
   if (teach) school(s, style, r, act);
   for (const k of craftable(s)) if (s.res.supply > 30) { act({ do: 'craft', kit: k }); break; }
   if (here(s).length < Math.min(rosterCap(s), 12)) for (const c of [...s.candidates]) if (s.res.influence >= recruitCost(s) + 1) act({ do: 'recruit', crew: c.id });

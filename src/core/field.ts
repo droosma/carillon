@@ -12,10 +12,10 @@ import { closing, fight, hitBlade, newClash, spoils } from './clash.ts';
 import { holds } from './cond.ts';
 import { apply, gain, giveRelic, goMissing, RES_NAME, type FxContext } from './fx.ts';
 import { gap, neighbours } from './hex.ts';
-import { learn, living, offered } from './life.ts';
+import { learn, living, offered, quickness } from './life.ts';
 import { codaGate, connects, learnNear, placeOf, placesOf, survey, withheld } from './map.ts';
 import { carried, common, cost, shared, sum } from './mods.ts';
-import { able, bedTime, bondAll, byId, clamp, gainXp, here, kitSlots, settleDown, strain, surviveParts, teamCap, willing } from './people.ts';
+import { able, bedTime, bondAll, byId, clamp, gainXp, heal, here, kitSlots, settleDown, strain, surviveParts, teamCap, willing } from './people.ts';
 import { meet } from './powers.ts';
 import { chance, weighted } from './rng.ts';
 import { castOf, choose, nodeOf, optionViews, parOf, perilOf, sceneOf, startScene, tellings, type Stage } from './scene.ts';
@@ -83,6 +83,7 @@ export function goOn(s: GameState, w: Place, approach: Approach): Reply {
   const r = onReply(s, w, approach); if (!r.ok) return r; if (s.worlds[w.i].know < 2) learned(s, s.worlds[w.i]); const f = s.field!, from = standing(s), team = teamOf(s), price = tripCost(s, w, team.length, approach, s.worlds[f.world]), own = Math.min(price, f.haul.res.supply ?? 0); f.haul.res.supply = (f.haul.res.supply ?? 0) - own; s.res.supply -= price - own;
   s.echo = clamp(s.echo + echoOf(s, approach, team.length)); s.stats.openings++; s.stats.trips++; for (const c of team) c.trips++; apply(s, [['strain', 'all', BAL.strain.trip + BAL.trip.onStrain]], { team, extra: carried(f.kits, f.approach) });
   Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: w.planet, approach, stage: 0, stages: BAL.approach[approach].stages, finished: false, settled: false, pip: 0, next: null, down: {}, run: null, clash: null, seen: f.seen.filter(k => k !== 'rescue'), spent: [] }); delete f.tried; delete f.opened;
+  salve(s);
   note(s, `${list(team.map(c => c.short))} went on from ${from.name} to ${w.name}.`, 'trip'); arrive(s, w); return { ok: true };
 }
 
@@ -150,9 +151,13 @@ const endEpisode = (s: GameState): void => { const r = s.field?.run; if (r?.epis
 export function closeEpisode(s: GameState, id: string): void { s.done.push(id); s.flags[`done_${id}`] = s.week; s.mandate = clamp(s.mandate + BAL.mandate.episode); s.threads = s.threads.filter(t => t.id !== id); const e = EPISODES.find(k => k.id === id); if (e) note(s, e.recap, 'story'); }
 /** Press on or come home. What waits is drawn now, so the player can look before deciding. */
 function pause(s: GameState): Reply { const f = s.field!; explore(s.worlds[f.world].planets[f.planet], BAL.works.perStage); f.finished = f.stage >= f.stages; if (f.finished) return finish(s, false); f.step = 'between'; f.next = draw(s); return { ok: true }; }
+function salve(s: GameState): void {
+  const f = s.field!; if (f.salved || !sum(s, 'salve', carried(f.kits))) return; const c = able(teamOf(s)).filter(p => p.state === 'away' && p.hp < p.maxHp).sort((a, b) => a.hp - b.hp)[0]; if (!c) return;
+  heal(c, sum(s, 'salve', carried(f.kits))); f.salved = true; (f.told ??= []).push({ text: `The graft gel closes a wound: ${c.short}`, tone: 'good', kind: 'heal' });
+}
 /** Time goes by for whoever is down out there. */
 const longer = (f: Expedition): void => { for (const id of Object.keys(f.down)) if (!f.through?.includes(id)) f.down[id]++; };
-export function pressOn(s: GameState): Reply { const f = s.field; if (f?.step !== 'between') return no('Not now.'); longer(f); advance(s); return { ok: true }; }
+export function pressOn(s: GameState): Reply { const f = s.field; if (f?.step !== 'between') return no('Not now.'); longer(f); salve(s); advance(s); return { ok: true }; }
 export function comeHome(s: GameState): Reply { const f = s.field; if (f?.step === 'gate') return leave(s, false); if (f?.step !== 'between') return no('Not now.'); return finish(s, false); }
 
 export function fieldFight(s: GameState, id: TacticId, lead?: string, /** Who still fights, when not the whole team does. */ there?: Crew[]): Reply {
@@ -228,7 +233,7 @@ export function openGate(s: GameState, how: WayOut['how'], lead?: string): Reply
 export const survival = (s: GameState, c: Crew, more = 0) => { const f = s.field!; return surviveParts(s, c, { danger: s.worlds[f.world].tier, team: beside(s, c), extra: carried(f.kits, f.approach), pressed: (f.down[c.id] ?? 0) + more }); };
 /** The gate closes behind them. */
 function goHome(s: GameState, routed: boolean): Reply {
-  const f = s.field!, w = standing(s), sys = s.worlds[f.world], team = teamOf(s), lines: Change[] = [], say = (text: string, tone: Change['tone'], kind: string) => lines.push({ text, tone, kind }), extra = carried(f.kits, f.approach), none = !able(thereOf(s)).length; f.routed = routed; f.run = null; f.clash = null; f.next = null; f.step = 'over';
+  const f = s.field!, w = standing(s), sys = s.worlds[f.world], team = teamOf(s), lines: Change[] = [], say = (text: string, tone: Change['tone'], kind: string) => lines.push({ text, tone, kind }), extra = carried(f.kits, f.approach), none = !able(thereOf(s)).length; salve(s); f.routed = routed; f.run = null; f.clash = null; f.next = null; f.step = 'over';
   if (routed) { s.mandate = clamp(s.mandate + BAL.mandate.rout); say(`Mandate \u2212${-BAL.mandate.rout}: the team was driven back`, 'bad', 'rout'); }
   // everyone's odds first, then the dice: whoever dies first does not change the odds of the next
   const down = team.filter(c => c.state === 'away' && c.hp <= 0).map(c => ({ c, p: { danger: w.tier, team: [...beside(s, c)], extra, pressed: f.down[c.id] ?? 0 } })); for (const { c, p } of down) { const r = settleDown(s, c, p, w.name); lines.push(...r.changes); if (r.alive && none && !f.through?.includes(c.id) && chance(s, BAL.leftBehind)) { goMissing(s, c, w); say(`${c.short} did not make it back to the gate`, 'bad', 'missing'); } }
@@ -236,7 +241,7 @@ function goHome(s: GameState, routed: boolean): Reply {
   for (const k of Object.keys(f.haul.res) as Res[]) { const n = Math.round(f.haul.res[k]! * bonus); if (n) { gain(s, k, n); say(`+${n} ${RES_NAME[k]}`, 'good', k); } }
   for (const r of f.haul.relics) { giveRelic(s, r); say(RELICS[r].name, 'good', 'relic'); } for (const k of f.haul.kits) if (!s.kits.includes(k)) { s.kits.push(k); say(KITS[k].name, 'good', 'kit'); }
   if (f.haul.study) { const id = s.study.current; if (id) { s.study.points[id] = (s.study.points[id] ?? 0) + f.haul.study; say(`+${f.haul.study} Research into ${TOPICS[id].name}`, 'good', 'insight'); } else { gain(s, 'insight', f.haul.study); say(`+${f.haul.study} Research`, 'good', 'insight'); } }
-  for (const [b, n] of Object.entries(f.haul.findings ?? {}) as [BiomeId, number][]) learn(s, b, n);
+  for (const [b, n] of Object.entries(f.haul.findings ?? {}) as [BiomeId, number][]) learn(s, b, n * quickness(s));
   settle(s, home); if (f.haul.chords && home.length) { const more = learnNear(s, w.i, f.haul.chords); f.haul.chords = 0; if (more.length) { f.told!.push({ text: `${more.length === 1 ? 'New address' : 'New addresses'}: ${list(more.map(o => o.name))}`, tone: 'good', kind: 'chord' }); f.found!.push(...more.map(o => o.i)); } }
   lines.push(...f.told!); const spot = sys.planets[w.planet]; apply(s, [['strain', 'all', BAL.strain.trip]], { team: home, extra });
   for (const c of home) { const bed = bedTime(s, c), stay = f.stay?.[c.id]; if (stay) { c.left = stay; say(`${c.short} stays behind for ${span(stay)}`, 'plain', 'crew'); } else if (bed) { c.state = 'hurt'; c.left = bed; say(`${c.short}: in bed for ${span(bed)}`, 'bad', 'wound'); } else { c.state = 'ready'; c.left = 0; if (c.strain >= BAL.strain.tired) say(`${c.short} is worn out`, 'bad', 'strain'); } }
@@ -269,7 +274,7 @@ export function suggest(s: GameState, w: Place): Crew[] {
 /** Kits that suit this world best. */
 export function suggestKits(s: GameState, w: Place, team: Crew[], approach: Approach): KitId[] {
   if (!kitSlots(s) || !s.kits.length) return []; const tags = new Map<Tag, number>(); let all = 0; for (const { e, v } of deck(s, w, undefined, approach)) for (const o of (e.nodes ? Object.values(e.nodes) : [{ options: e.options ?? [] }]).flatMap(n => n.options)) for (const t of o.check?.tags ?? []) { tags.set(t, (tags.get(t) ?? 0) + v); all += v; }
-  const skills = new Map(asks(s, w, team, approach).map(a => [a.skill, a.share])), worth = (k: KitId): number => KITS[k].mods.reduce((n, m) => n + (m.on === 'check' ? m.v * (m.tag ? (tags.get(m.tag) ?? 0) / Math.max(1, all) : m.skill ? skills.get(m.skill) ?? 0 : 1) : m.on === 'survive' ? m.v * 0.04 * w.tier : m.on === 'armour' ? m.v * 0.05 * w.tier : m.on === 'haul' ? m.v * 0.2 : 0), 0);
+  const skills = new Map(asks(s, w, team, approach).map(a => [a.skill, a.share])), worth = (k: KitId): number => KITS[k].mods.reduce((n, m) => n + (m.on === 'check' ? m.v * (m.tag ? (tags.get(m.tag) ?? 0) / Math.max(1, all) : m.skill ? skills.get(m.skill) ?? 0 : 1) : m.on === 'survive' ? m.v * 0.04 * w.tier : m.on === 'armour' ? m.v * 0.05 * w.tier : m.on === 'haul' ? m.v * 0.2 : m.on === 'salve' ? m.v * w.tier : 0), 0);
   return [...s.kits].map(k => ({ k, v: worth(k) })).sort((a, b) => b.v - a.v).slice(0, kitSlots(s)).map(o => o.k);
 }
 export const hazardOf = (w: Pick<Place, 'biome'>): string => BIOMES[w.biome].hazard;

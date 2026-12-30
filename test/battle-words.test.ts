@@ -170,6 +170,11 @@ describe('field surgery', () => {
     expect(s.field!.clash!.used).toContain('patch');
   });
 
+  it('closes one wound more with Cellular Surgery', () => {
+    const s = hurt(); s.study.done.push('field_surgery'); act(rolling(s, patch(s), 'success'), patch(s));
+    expect(crew(s, envoy(s)).hp).toBe(5); expect(s.field!.aided).toBe(true);
+  });
+
   it('is done once a battle', () => {
     const s = hurt(); act(s, patch(s));
     expect(why(s, 'patch', medic(s))).toBe('Once per battle.');

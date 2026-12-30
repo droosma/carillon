@@ -21,13 +21,14 @@ export type TopicId =
    | 'great_chord' | 'way_stations' | 'drainage' | 'breakwater' | 'sluice_works' | 'bell_founding'
    | 'counter_ringing' | 'breach' | 'field_dressing' | 'ropework' | 'fourth_seat' | 'light_packs'
    | 'quilted_coats' | 'long_walks' | 'old_hands' | 'good_manners' | 'plain_language' | 'open_minutes' | 'asylum'
-   | 'mutual_aid' | 'precedent' | 'standing';
+   | 'mutual_aid' | 'precedent' | 'standing'
+   | 'field_biology' | 'tissue_repair' | 'cold_sleep' | 'calm_compounds' | 'field_surgery' | 'living_grafts' | 'second_wind';
 export type RoomId =
    | 'watch' | 'quarters' | 'lab' | 'infirmary' | 'workshop' | 'pumps' | 'felt' | 'bulkheads' | 'battery'
    | 'guesthouse' | 'archive' | 'drill' | 'console' | 'strongroom' | 'sluice' | 'foundry' | 'loft' | 'glasshouse';
 export type KitId =
    | 'rope' | 'field_kit' | 'smoke' | 'sample_case' | 'felt_boots' | 'gifts' | 'pry_bars' | 'shields'
-   | 'hand_bell' | 'tape_cutters' | 'moth_lamp' | 'long_spoon' | 'grazer_coat' | 'jacks_hammer';
+   | 'hand_bell' | 'tape_cutters' | 'moth_lamp' | 'long_spoon' | 'grazer_coat' | 'jacks_hammer' | 'graft_gel';
 export type RelicId =
    | 'umbrella_ferrule' | 'ninth_index' | 'sleeping_lamp' | 'borrowed_clock' | 'spring_token' | 'bale_hook'
    | 'quiet_thread' | 'forged_paper' | 'relief_order' | 'first_spoon' | 'weather_whistle' | 'held_ribbon'

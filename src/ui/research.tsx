@@ -34,7 +34,9 @@ import { act, game, set, toast, ui, undo, undoName } from './session.ts';
 
 type Tab = 'topics' | 'signals' | 'shelf' | 'store';
 type Branch = keyof typeof BRANCHES;
-const branches = Object.keys(BRANCHES) as Branch[], kitIds = Object.keys(KITS) as KitId[], T = (id: TopicId): TopicDef => TOPICS[id];
+const T = (id: TopicId): TopicDef => TOPICS[id];
+/** A branch or a kit that only comes from a project the screens do not offer yet is not shown either. */
+const branches = (Object.keys(BRANCHES) as Branch[]).filter(b => topicIds.some(t => T(t).branch === b)), kitIds = (Object.keys(KITS) as KitId[]).filter(k => (KITS[k] as KitDef).from !== 'topic' || topicIds.some(t => T(t).kits?.includes(k)));
 
 // ---- how long things take --------------------------------------------------------------------------------------------------
 const has = (s: GameState, id: TopicId): boolean => s.study.done.includes(id);
@@ -75,6 +77,7 @@ const OWN: Record<string, string> = {
 const SIGN: Record<TopicId, string> = {
   felt_lining: 'felt', overtones: 'echo', second_console: 'console', long_ring: 'bold', muffled_strokes: 'bell', rest_notation: 'rest', great_chord: 'chord', way_stations: 'way', drainage: 'drain', breakwater: 'wall', sluice_works: 'sluice', bell_founding: 'bellmetal', counter_ringing: 'tone', breach: 'raid',
   field_dressing: 'medic', ropework: 'danger', fourth_seat: 'crew', light_packs: 'kit', quilted_coats: 'vanguard', long_walks: 'parley', old_hands: 'level', good_manners: 'envoys', plain_language: 'advocate', open_minutes: 'story', asylum: 'hand', mutual_aid: 'accord', precedent: 'lore', standing: 'mandate',
+  field_biology: 'scout', tissue_repair: 'medic', cold_sleep: 'clock', calm_compounds: 'parley', field_surgery: 'hand', living_grafts: 'kit', second_wind: 'level',
 };
 function Sign({ name, size = 20 }: { name: string; size?: number }) { return OWN[name] ? <svg class="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={1.8} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: OWN[name] }} /> : <Icon name={name} size={size} />; }
 
@@ -113,6 +116,7 @@ const ART: Record<RelicId | KitId, string> = {
   moth_lamp: '<path class="f" d="M27 5l7 14-7 24-10-16z"/><path d="M27 5l7 14-7 24-10-16zM17 27l9-6 8-2M26 21l1-16M26 21l1 22M10 12l3 3M7 23h4M39 30l3 2M40 9l-3 3M12 38l3-3"/>',
   long_spoon: '<path class="f" d="M19 29a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/><path d="M15 24c-3-9 1-17 10-17s14 7 12 14c-1.500 5-6 6-7 11-.8 3.500-2 6-5 7M20 22c-1-5 1-9 5-9s7 4 5 8c-1 2-3 2-3.500 5"/><circle cx="19" cy="35" r="6"/><circle cx="19" cy="35" r="1.600"/>',
   grazer_coat: '<path class="f" d="M18 7 7 14l3 11 5-2v18h18V23l5 2 3-11-11-7c-1 3-3 4.500-6 4.500S19 10 18 7z"/><path d="M18 7 7 14l3 11 5-2v18h18V23l5 2 3-11-11-7c-1 3-3 4.500-6 4.500S19 10 18 7zM15 23v-5M33 23v-5M26 17l-5 8h6l-5 8"/>',
+  graft_gel: '<path class="f" d="M15 14h18l4 8v13c0 4-6 7-13 7s-13-3-13-7V22z"/><path d="M15 14h18l4 8v13c0 4-6 7-13 7s-13-3-13-7V22zM19 14V7h10v7M24 23v12M18 29h12"/>',
   jacks_hammer: '<path class="f" d="M11 8h21l7 6-7 6H11z"/><path d="M11 8h21l7 6-7 6H11zM11 8c-4 2-4 10 0 12M20 20v23h6V20M15 8v12M20 38h6M20 34h6"/>',
 };
 const Art = ({ id, size = 60 }: { id: RelicId | KitId; size?: number }) => <svg class="rs-art" width={size} height={size} viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width={1.7} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ART[id] }} />;
@@ -159,6 +163,7 @@ const AT: Record<TopicId, [number, number]> = {
   way_stations: [0, 0], drainage: [0, 1], sluice_works: [1, 0], breakwater: [1, 1], bell_founding: [2, 1], counter_ringing: [3, 1], breach: [4, 0.5],
   field_dressing: [0, 0], ropework: [0, 1], fourth_seat: [1, 0], light_packs: [1, 1], quilted_coats: [2.5, 0], long_walks: [2.5, 1], old_hands: [4, 0.5],
   good_manners: [0, 0], plain_language: [0, 1], asylum: [1, 0], open_minutes: [1, 1], mutual_aid: [2.5, 0], precedent: [2.5, 1], standing: [4, 0.5],
+  field_biology: [0, 0], tissue_repair: [0, 1], cold_sleep: [1, 0], calm_compounds: [1, 1], field_surgery: [2.5, 0], living_grafts: [2.5, 1], second_wind: [4, 0.5],
 };
 const WIDE = 0.87, LONG = 4 + WIDE, TALL = 0.44, ROW = (lane: number): number => 0.25 + lane * 0.5;
 const COLS: { tier: number; from: number; to: number }[] = [{ tier: 1, from: 0, to: 1 }, { tier: 2, from: 1, to: 2 }, { tier: 3, from: 2, to: 4 }, { tier: 4, from: 4, to: LONG }];

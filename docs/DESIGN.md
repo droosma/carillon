@@ -307,19 +307,42 @@ waved away for good. When it stands she says where to begin, and the first time 
 on a derelict forge or a derelict ship: only what grows on the wreck lives there. The homes come from the planet's seed, as the ground does, but as a layer of
 their own, and are never the gate, the landmark or broken ground.
 
-**No screen offers any of this yet**, and nothing uses the findings.
+**No screen offers any of this yet.** The findings pay for [Life sciences](#life-sciences).
 
 A **field lab** (one a planet, anything flat) stands next to a home, not on it. It brings findings of that kind of planet: 6 a week beside one home, 10 beside
 two, 12 beside three. The lab built first on a kind of planet counts in full and each further one half, so a further lab never adds more than half of what
 it would bring on a kind that nobody studies yet. Findings run from 0 to 100 for each of the ten kinds: 25 is *seen*, 60 *understood*, 100 *known*. They grow by the second, like research.
 
-A team on a planet with life brings 5 findings home for each encounter, 8 with a medic. What it carries shrinks with the rest of the haul when it is driven off.
+A team on a planet with life brings 3 findings home for each encounter, 5 with a medic. What it carries shrinks with the rest of the haul when it is driven off.
 
 While the field lab is `unoffered` (`src/content/works.ts`, the one place that decides it), building on a home ends nothing, because no screen tells about it.
 
 Once it is offered, building on a home is allowed and ends that life for good; taking the building down does not bring it back. `workReply` says so beforehand in
 its `note`: the screen that offers this has to ask twice. `ideas` does not look at homes yet. A saved game in which something already stands on a home gets that
 home moved, when it is opened, to the nearest hexagon that could be a home and has nothing on it (`moved` on the planet). Only when there is none is it lost.
+
+### Life sciences
+
+A fifth branch of research (`src/content/topics.ts`). Each project asks for Research and for findings. It is offered together with the field lab, and until
+then it is on no screen (`topicIds` and `findingsShort` in `src/core/station.ts`). A project that has had Research stays open.
+
+| project | Research | findings on | a friend who shares it | gives |
+|---|---|---|---|---|
+| Field Biology | 12 | 1 kind seen | | findings come in a quarter faster |
+| Tissue Repair | 12 | 1 kind understood | the Longtow | a third less time in bed |
+| Stasis Medicine | 24 | 2 kinds understood | the Colloquy | +6 to survive going down |
+| Calming Compounds | 24 | 2 kinds understood | | strain eases one faster |
+| Cellular Surgery | 40 | 1 kind known, 3 understood | | once a mission, surgery closes one wound more |
+| Living Grafts | 40 | 3 kinds understood | the Stillwrights | the Graft gel: one wound closed on the way, once a mission |
+| Revival Reflex (tier 4) | 60 | 3 kinds known | | the first time somebody goes down in a mission, they get up with 1 health |
+
+A friend is a power that is friendly or has a defence treaty with us. Research here costs a little less than in the other branches (`BAL.life.study`), because
+it has cost outposts and labs already: the findings are the brake, not the price. Whoever goes for life with everything may finish all seven. That is a way to play, and it takes a risk: the way out comes later.
+`node tools/sim.ts 400 steady standard labs` offers the field lab to the bots and counts what they finish; with `labs first` they put life before everything else. In 400 campaigns each, "silenced" was 2% for the
+careful order and 11% for life first. Prices as in the other branches gave 12% to 22%, a third dearer 24% to 36%.
+
+The modifiers of these projects: `findings` and `recovery` are percent, `surgery` and `salve` are wounds closed, `rally` is the health somebody gets up with.
+A mission notes who has had Revival Reflex (`rallied`) and whether Cellular Surgery (`aided`) and the Graft gel (`salved`) are used.
 
 ## Other people
 

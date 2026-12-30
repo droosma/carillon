@@ -244,7 +244,12 @@ export type ModKey =
   | 'haul' | 'xp' | 'opinion'            // percent
   | 'bed'         // weeks shaved off each wound
   | 'chords' | 'distance' | 'drift' | 'hush' | 'mend'
-  | 'compute';    // percent less Research for an address
+  | 'compute'    // percent less Research for an address
+  | 'findings'
+  | 'recovery'
+  | 'surgery'
+  | 'salve'
+  | 'rally';
 
 // ---- state -------------------------------------------------------------------------------------------------
 export type StarKind = 'amber' | 'gold' | 'white' | 'blue' | 'red' | 'twin';
@@ -417,6 +422,7 @@ export interface Expedition {
   /** scene: choosing. between: press on or turn back. gate: home, or on to another gate. shut: the call blade is broken. over: the report is on screen. */
   step: 'scene' | 'clash' | 'between' | 'gate' | 'shut' | 'over';
   /** Somebody has already tried to mend the call blade here. */ tried?: true;
+  rallied?: string[]; aided?: true; salved?: true;
   /** The shut gate has been opened for them to leave. */ opened?: true;
   /** People who have used their second trade on this mission. */ traded?: string[];
   /** Already home: they left a battle through the gate, and the others did not get out. */ through?: string[];
