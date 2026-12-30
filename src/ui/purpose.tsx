@@ -97,7 +97,7 @@ export function PurposeBox({ s, w }: { s: GameState; w: World }) {
   const on = working(w), lived = id !== 'research' || !!resident(s, w), t = purposeTerms(s, w, id);
   return <div class={`waybox purposebox p-${id}`}><h3><PurposeName id={id} size={18} /></h3>
     {!on && <p class="hint late">Silent: out of action until the outpost runs again.</p>}
-    {on && lived && <><ul class="p-gives">{givesLines(s, id, t).map(l => <li key={l}>{l}</li>)}</ul><p class="p-label">Costs</p><ul class="p-costs">{costLines(id, t, resident(s, w)).map(l => <li key={l}>{l}</li>)}</ul></>}
+    {on && lived && <><ul class="p-gives">{givesLines(s, id, t).map(l => <li key={l}>{l}</li>)}</ul>{id !== 'research' && <><p class="p-label">Costs</p><ul class="p-costs">{costLines(id, t).map(l => <li key={l}>{l}</li>)}</ul></>}</>}
     {id === 'research' && <Resident s={s} w={w} />}
   </div>;
 }

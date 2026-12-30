@@ -168,6 +168,8 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
     if (album) { const k = kind(); seen[k] = (seen[k] ?? 0) + 1; if (seen[k] <= album) await picture(); }
     let b = null, name = ''; const pick = (k, sel, odds = 1) => { if (b || r() > odds) return; const l = all(sel); if (l.length) { b = any(l); name = k; } };
     pick('a new number', '.meet .btn.gold');
+    // an outpost that can become something is seen to at once, or a run may never meet the choice
+    if (u.panel === 'purpose') pick('choose a purpose', '.p-choose'); else if (!u.panel) { pick('a word from an outpost', '.asked .card.can-become', 0.8); pick('decide', '.decide', 0.8); }
     if (school() && u.stage === 'game' && !s.ending && !s.field && !s.queue.length && !u.back) {
       if (u.panel !== 'station' || (u.train === null && u.slot !== null)) { c.set({ panel: 'station', slot: null, train: null, world: -1, plan: null, land: null }); tries++; await wait(60); continue; }
       pick('put to training', '.tr-course'); pick('who trains', '.tr-who'); pick('to training', '.tr-put'); pick('call back', '.tr-back');
@@ -198,8 +200,8 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
     trail.push(`${name}: ${b.textContent.slice(0, 40)}`); tick(name); b.click(); steps++; await wait(30);
   }
   if (fight) return { steps, battles: fight.ended.length, ended: fight.ended, pressed: fight.pressed };
-  const s = game(), left = s?.worlds.filter(w => w.kind === 'world' && !w.silent).length;
-  return { count, steps, week: s?.week, second: s?.second, ending: s?.ending, left, labs: { atStart: had, atEnd: labs() } };
+  const s = game(), left = s?.worlds.filter(w => w.kind === 'world' && !w.silent).length, purposes = s?.worlds.flatMap(w => (w.purpose ? [w.purpose.id] : []));
+  return { count, steps, purposes, week: s?.week, second: s?.second, ending: s?.ending, left, labs: { atStart: had, atEnd: labs() } };
 }, { seconds, seed, start, until, album, battle }).catch(e => ({ stuck: [String(e.stack ?? e).slice(0, 700)] }));
 if (pictures.length) {
   const w = 640, h = 372, across = 3, label = text => Buffer.from(`<svg width="${w}" height="${h}"><rect y="${h - 24}" width="${w}" height="24" fill="#000a"/><text x="8" y="${h - 7}" font-family="sans-serif" font-size="15" fill="#fff">${text}</text></svg>`);
