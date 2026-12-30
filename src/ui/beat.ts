@@ -53,7 +53,7 @@ let last = 0, part = 0, drawn = 0, touched = 0, hidden = 0, wall = 0, /** Since 
 export function showGround(): void {
   if (!playing() || ui.stage !== 'game' || ui.busy) return; const s = game(), g = s.flags.met_ground ? null : firstGround(s); if (!g) return;
   const there = ui.land?.world === g.world; if (!there && (theatre?.place !== 'map' || ui.panel || ui.world >= 0 || ui.land || ui.back || ui.elsewhere || s.field || front(s) || s.ending || explaining())) return;
-  act({ do: 'seen_ground' }); if (!there) { calm(); set({ land: { world: g.world, planet: g.planet, at: g.at, pick: g.id }, plan: null }); }
+  act({ do: 'seen_ground' }); calm(); set({ land: { world: g.world, planet: g.planet, at: g.at, pick: g.id }, plan: null }); if (there) theatre?.toPlot(g.at);
 }
 
 function beat(): void {

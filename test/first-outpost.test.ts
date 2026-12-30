@@ -10,7 +10,7 @@ import { begin, ui } from '../src/ui/session.ts';
 import type { GameState, World } from '../src/core/types.ts';
 import { skip } from './helpers.ts';
 
-const picture = vi.hoisted(() => ({ place: 'map' }));
+const picture = vi.hoisted(() => ({ place: 'map', toPlot: vi.fn() }));
 vi.mock('../src/ui/stage.ts', async real => ({ ...await real<object>(), theatre: picture, settle: () => {} }));
 
 /** A new player who is back from the third mission, and walked in the first system. */
@@ -29,6 +29,14 @@ describe('the first outpost', () => {
     expect(a.text).toContain(w.name); expect(a.text).toContain(`${BAL.station.first} Supply`); expect(a.text).toMatch(/a week\.$/);
     expect(a.text.split(/(?<=\.) /).length).toBeLessThanOrEqual(2);
     expect(Object.values(WORKS).some(k => a.text.includes(k.name.toLowerCase()))).toBe(true);
+  });
+
+  it('follows the team to the system where the last mission was closed', () => {
+    const { s, w } = third(), other = s.worlds.find(k => k !== w && k.kind === 'world' && k.ring >= w.ring && k.i > w.i)!;
+    other.know = 3; other.owner = other.minor = ''; for (const p of other.planets) { p.seen = true; p.known = 3; }
+    delete s.flags.walked; expect(advise(s).target).toEqual({ to: 'way_station', world: w.i });
+    s.field = { step: 'over', world: other.i, stage: 1 } as GameState['field']; expect(run(s, { do: 'field_close' }).ok).toBe(true);
+    expect(advise(s)).toMatchObject({ rule: 27, target: { to: 'way_station', world: other.i } });
   });
 
   it('is not proposed before that, without money, or with nobody free', () => {
@@ -81,6 +89,13 @@ describe('the surface when the first outpost stands', () => {
     const { s, w } = standing(), g = firstGround(s)!;
     showGround(); expect(ui.land).toEqual({ world: w.i, planet: g.planet, at: g.at, pick: g.id });
     ui.land = null; showGround(); expect(ui.land).toBeNull();
+  });
+
+  it.each([['the same planet', 0], ['another planet of the system', 1]])('lights the best place for a player who is already on %s', (_, away) => {
+    const { s, w } = standing(), g = firstGround(s)!; picture.place = 'world'; picture.toPlot.mockClear();
+    ui.land = { world: w.i, planet: (g.planet + away) % w.planets.length, at: -1 };
+    showGround(); expect(ui.land).toEqual({ world: w.i, planet: g.planet, at: g.at, pick: g.id }); expect(picture.toPlot).toHaveBeenCalledWith(g.at);
+    picture.place = 'map';
   });
 
   it('waits until the map is in the picture, also after loading a game', () => {
