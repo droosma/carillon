@@ -1,8 +1,9 @@
-// Balance run: `npm run sim -- [games] [style|all] [difficulty] [synth] [labs]`. Plays whole campaigns on all cores and prints what happened.
+// Balance run: `npm run sim -- [games] [style|all] [difficulty] [synth] [labs [first]]`. Plays whole campaigns on all cores and prints what happened.
+// `labs` offers the field lab and Life sciences. With `first` the bot puts Life sciences before everything else.
 // With `synth` it uses a stand-in deck of the right shape, so numbers can be judged apart from the writing.
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { play, type Style } from './bot.ts';
+import type { Style } from './bot.ts';
 import { giveWay } from './give-way.ts';
 import type { Command } from '../src/core/game.ts';
 import { synth } from './synth.ts';
@@ -15,14 +16,14 @@ interface Row { style: Style; ending: string; week: number; lost: number; early:
 const TIMES = [2, 5, 10, 15, 20, 25, 30, 35, 40, 45];
 if (isMainThread) {
   giveWay();
-  const n = Number(process.argv[2] ?? 200), styles = (process.argv[3] && process.argv[3] !== 'all' ? [process.argv[3]] : ['steady', 'eager', 'random']) as Style[], difficulty = (process.argv[4] ?? 'standard') as Difficulty, fake = process.argv.includes('synth'), lab = process.argv.includes('labs'), cores = Math.max(1, Math.min(12, availableParallelism() - 6)), t0 = performance.now();
-  const jobs = styles.flatMap(style => Array.from({ length: n }, (_, i) => ({ seed: 1000 + i, style, difficulty, fake, lab }))), parts = Array.from({ length: cores }, (_, c) => jobs.filter((_, i) => i % cores === c)).filter(p => p.length);
+  const n = Number(process.argv[2] ?? 200), styles = (process.argv[3] && process.argv[3] !== 'all' ? [process.argv[3]] : ['steady', 'eager', 'random']) as Style[], difficulty = (process.argv[4] ?? 'standard') as Difficulty, fake = process.argv.includes('synth'), lab = process.argv.includes('labs'), first = lab && process.argv.includes('first'), cores = Math.max(1, Math.min(12, availableParallelism() - 6)), t0 = performance.now();
+  const jobs = styles.flatMap(style => Array.from({ length: n }, (_, i) => ({ seed: 1000 + i, style, difficulty, fake, lab, first }))), parts = Array.from({ length: cores }, (_, c) => jobs.filter((_, i) => i % cores === c)).filter(p => p.length);
   const rows = (await Promise.all(parts.map(p => new Promise<Row[]>((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: p }); w.once('message', ok); w.once('error', no); })))).flat();
   const avg = (l: number[]) => l.reduce((a, b) => a + b, 0) / Math.max(1, l.length), q = (l: number[], p: number) => [...l].sort((a, b) => a - b)[Math.floor(p * (l.length - 1))] ?? 0, f = (x: number) => (Math.round(x * 10) / 10).toString(), pct = (a: number, b: number) => `${Math.round((100 * a) / Math.max(1, b))}%`;
   const total = (l: Record<string, number>[]) => { const o: Record<string, number> = {}; for (const r of l) for (const [k, v] of Object.entries(r)) o[k] = (o[k] ?? 0) + v; return o; }, shares = (o: Record<string, number>, of?: number) => { const t = of ?? Object.values(o).reduce((a, b) => a + b, 0); return Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${pct(v, t)}`).join('  '); };
   for (const style of styles) {
     const r = rows.filter(k => k.style === style), ok = r.filter(k => !k.error), ends: Record<string, number> = {}; for (const k of r) ends[k.error ? 'CRASH' : k.ending] = (ends[k.error ? 'CRASH' : k.ending] ?? 0) + 1;
-    console.log(`\n== ${style}, ${difficulty}${fake ? ', stand-in deck' : ''}, ${r.length} games`); console.log('endings  ', shares(ends)); for (const e of new Set(r.filter(k => k.error).map(k => k.error))) console.log('  !', e); if (!ok.length) continue;
+    console.log(`\n== ${style}, ${difficulty}${fake ? ', stand-in deck' : ''}${lab ? `, labs${first ? ', life first' : ''}` : ''}, ${r.length} games`); console.log('endings  ', shares(ends)); for (const e of new Set(r.filter(k => k.error).map(k => k.error))) console.log('  !', e); if (!ok.length) continue;
     console.log(`weeks     median ${q(ok.map(k => k.week), 0.5)} (${q(ok.map(k => k.week), 0.1)}-${q(ok.map(k => k.week), 0.9)})   trips ${f(avg(ok.map(k => k.trips)))}   stages ${f(avg(ok.map(k => k.stages)))}   weeks fully charged ${f(avg(ok.map(k => k.unused)))}   worlds ${f(avg(ok.map(k => k.worlds)))}   episodes ${f(avg(ok.map(k => k.episodes)))}`);
     console.log(`people    lost ${f(avg(ok.map(k => k.lost)))} (${q(ok.map(k => k.lost), 0.1)}-${q(ok.map(k => k.lost), 0.9)})   somebody lost in ${pct(ok.filter(k => k.lost).length, ok.length)}, by week 8 in ${pct(ok.filter(k => k.early).length, ok.length)}   rescued ${f(avg(ok.map(k => k.saved)))}   crew at end ${f(avg(ok.map(k => k.crew)))}   checks passed ${pct(avg(ok.map(k => k.good)), avg(ok.map(k => k.checks)))}`);
     console.log(`trips     danger ${[0, 1, 2, 3].map(t => `${t + 1}: ${pct(avg(ok.map(k => k.danger[t])), avg(ok.map(k => k.trips)))}`).join('  ')}   approach ${shares(total(ok.map(k => k.approach)))}   haul per trip ${f(avg(ok.flatMap(k => k.hauls)))}`);
@@ -36,7 +37,10 @@ if (isMainThread) {
   }
   console.log(`\n${rows.length} campaigns in ${f((performance.now() - t0) / 1000)} s`); process.exit(rows.some(r => r.error) ? 1 : 0);
 } else {
-  const jobs = workerData as { seed: number; style: Style; difficulty: Difficulty; fake: boolean; lab: boolean }[]; if (jobs[0]?.fake) synth(); if (jobs[0]?.lab) delete (WORKS.field_lab as WorkDef).unoffered; const { incomeOf, windowsMost } = await import('../src/core/week.ts'), { now, WEEK } = await import('../src/core/time.ts'); const { teamScore } = await import('../src/core/checks.ts'), { bladeOut } = await import('../src/core/blade.ts'); const out: Row[] = [];
+  const jobs = workerData as { seed: number; style: Style; difficulty: Difficulty; fake: boolean; lab: boolean; first: boolean }[]; if (jobs[0]?.fake) synth(); if (jobs[0]?.lab) delete (WORKS.field_lab as WorkDef).unoffered;
+  // Only now: the list of projects is made when the rules are loaded, and Life sciences is on it only when the field lab is offered.
+  const { habits, play } = await import('./bot.ts'), { topicIds } = await import('../src/core/station.ts'); habits.lifeFirst = !!jobs[0]?.first; if (jobs[0]?.lab && !topicIds.includes('field_biology')) throw new Error('the rules were loaded before the field lab was offered');
+  const { incomeOf, windowsMost } = await import('../src/core/week.ts'), { now, WEEK } = await import('../src/core/time.ts'); const { teamScore } = await import('../src/core/checks.ts'), { bladeOut } = await import('../src/core/blade.ts'); const out: Row[] = [];
   for (const j of jobs) {
     const row: Row = { style: j.style, ending: 'none', week: 0, lost: 0, early: 0, trips: 0, stages: 0, checks: 0, good: 0, raids: 0, won: 0, worlds: 0, topics: 0, rooms: 0, peak: 0, friends: 0, stations: 0, crew: 0, episodes: 0, saved: 0, curve: [], life: [], lifeEnd: 0, lifeFirst: 0, labbed: false, go: [[0, 0], [0, 0], [0, 0], [0, 0]], tactics: {}, tacticRounds: 0, approach: {}, danger: [0, 0, 0, 0], clashes: [0, 0], bands: {}, hauls: [], unused: 0, on: 0, over: 0, broken: 0, mended: 0, fromHome: 0, waited: 0, blind: 0, courses: 0, schooled: 0 }; const bump = (o: Record<string, number>, k: string) => { o[k] = (o[k] ?? 0) + 1; };
     let last = 0, know: number[] = [];

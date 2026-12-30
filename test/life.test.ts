@@ -128,9 +128,9 @@ describe('a team where something lives', () => {
     const team = s.crew.filter(c => (c.role === 'medic') === medic).slice(0, medic ? 1 : 2);
     expect(run(s, { do: 'launch', world: w.i, planet: 0, team: team.map(c => c.id), approach: 'standard', kits: [] }).ok).toBe(true); return { s, w };
   };
-  it('brings five findings for an encounter, eight with a medic, and they count at home', () => {
-    expect(trip(false).s.field!.haul.findings).toEqual({ meadow: 5 }); const { s } = trip(true); expect(s.field!.haul.findings).toEqual({ meadow: 8 }); expect(findings(s, 'meadow').points).toBe(0);
-    s.done.push(...EPISODES.filter(e => e.place === 'way_home').map(e => e.id)); s.field!.step = 'between'; expect(run(s, { do: 'come_home' }).ok).toBe(true); expect(s.field!.step).toBe('over'); expect(findings(s, 'meadow').points).toBe(8);
+  it('brings three findings for an encounter, five with a medic, and they count at home', () => {
+    expect(trip(false).s.field!.haul.findings).toEqual({ meadow: 3 }); const { s } = trip(true); expect(s.field!.haul.findings).toEqual({ meadow: 5 }); expect(findings(s, 'meadow').points).toBe(0);
+    s.done.push(...EPISODES.filter(e => e.place === 'way_home').map(e => e.id)); s.field!.step = 'between'; expect(run(s, { do: 'come_home' }).ok).toBe(true); expect(s.field!.step).toBe('over'); expect(findings(s, 'meadow').points).toBe(5);
   });
   it('brings nothing from a planet where all life is gone', () => {
     const s = newGame(5), w = s.worlds[s.flags.first_world]; w.planets[0].spoiled = homes(w, 0);

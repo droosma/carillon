@@ -62,7 +62,7 @@ describe('a project of Life sciences', () => {
     s.study.points[id] = 3; s.powers[power].opinions = []; expect(topicOpen(s, id)).toBe(true);
   });
   it('can be had another way in three cases, and only those', () => { expect(LIFE_TOPICS.filter(id => (TOPICS[id] as TopicDef).friend)).toHaveLength(3); });
-  it('costs at most a third more than a project of the other branches', () => { BAL.life.study.forEach((price, i) => { expect(price).toBeGreaterThanOrEqual(BAL.study[i]); expect(price).toBeLessThanOrEqual(BAL.study[i] * 4 / 3); }); expect(LIFE_TOPICS.map(topicCost)).toEqual([18, 18, 38, 38, 65, 65, 100]); expect(topicCost('old_hands')).toBe(BAL.study[3]); });
+  it('costs a little less than a project of the other branches: the outposts, the labs and the findings are a price too', () => { BAL.life.study.forEach((price, i) => { expect(price).toBeLessThan(BAL.study[i]); expect(price).toBeGreaterThan(BAL.study[i] * 3 / 4); }); expect(LIFE_TOPICS.map(topicCost)).toEqual([12, 12, 24, 24, 40, 40, 60]); expect(topicCost('old_hands')).toBe(BAL.study[3]); });
   it('has every finding it asks for within reach of three good labs, well inside a campaign', () => {
     const { s, worlds } = outposts(...KINDS); worlds.forEach(w => lab(w, 3)); skip(s, 9 * WEEK); for (const b of KINDS) expect(findings(s, b).step).toBe(3);
   });
