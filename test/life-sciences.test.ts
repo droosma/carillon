@@ -12,10 +12,10 @@ import { paceOf, topicCost } from '../src/core/labour.ts';
 import { findings, studyPace } from '../src/core/life.ts';
 import { sum } from '../src/core/mods.ts';
 import { bedTime, surgery, surviveParts, wound } from '../src/core/people.ts';
-import { study, topicIds, topicOpen } from '../src/core/station.ts';
+import { study, topicOpen } from '../src/core/station.ts';
 import { WEEK } from '../src/core/time.ts';
 import type { BiomeId, Crew, GameState, TopicId } from '../src/core/types.ts';
-import { lab, offer, outposts, skip } from './helpers.ts';
+import { lab, outposts, skip } from './helpers.ts';
 
 const LIFE_TOPICS = (Object.keys(TOPICS) as TopicId[]).filter(id => TOPICS[id].branch === 'life');
 const KINDS: BiomeId[] = ['meadow', 'rime', 'salt'];
@@ -29,15 +29,7 @@ function mission(s: GameState, medic = false): Crew[] {
   expect(run(s, { do: 'launch', world: w.i, planet: 0, team: team.map(c => c.id), approach: 'standard', kits: s.kits.includes('graft_gel') ? ['graft_gel'] : [] }).ok).toBe(true); return team;
 }
 
-describe('Life sciences while the field lab is not offered', () => {
-  it('is offered on no screen, whatever we know', () => {
-    const s = late(); know(s, [3, 3]);
-    for (const id of LIFE_TOPICS) { expect(topicIds).not.toContain(id); expect(topicOpen(s, id)).toBe(false); expect(run(s, { do: 'study', topic: id }).ok).toBe(false); }
-  });
-});
-
 describe('a project of Life sciences', () => {
-  offer();
   const needs: [TopicId, [1 | 2 | 3, number][], [1 | 2 | 3, number][], string][] = [
     ['field_biology', [], [[1, 1]], 'Needs life of 1 kind of planet seen: 0 so far.'],
     ['tissue_repair', [[1, 1]], [[2, 1]], 'Needs life of 1 kind of planet understood: 0 so far.'],
@@ -69,7 +61,6 @@ describe('a project of Life sciences', () => {
 });
 
 describe('what Life sciences gives', () => {
-  offer();
   it('brings findings in a quarter faster, from labs and from teams', () => {
     const { s, worlds: [w] } = outposts('meadow'); lab(w, 2); learn(s, 'field_biology'); expect(studyPace(s, 'meadow')).toBe(12.5);
     const t = newGame(5); learn(t, 'field_biology'); t.worlds[t.flags.first_world].planets[0].biome = 'meadow'; mission(t); t.field!.haul.findings = { meadow: 8 }; t.field!.step = 'between'; t.done.push(...EPISODES.filter(e => e.place === 'way_home').map(e => e.id));

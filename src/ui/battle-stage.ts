@@ -141,7 +141,7 @@ function play(b: Battle, e: BattleEvent, long: number, lands: () => void): Promi
   squad.calm = settings.calm;
   switch (e.e) {
     case 'move': { const end = e.path[e.path.length - 1]; where.set(e.who, end); theatre.follow(end); sound.step(); return squad.walk(e.who, e.path, long / 1000); }
-    case 'shot': look(e.at); return squad.shoot(e.who, e.at, e.hurt > 0 || !!e.suit, lands, !!e.suit);
+    case 'shot': { look(e.at); const shot = squad.shoot(e.who, e.at, e.hurt > 0 || !!e.suit || !!e.rally, lands, !!e.suit); return e.rally ? shot.then(() => squad.stumble(e.at)) : shot; }
     case 'down': look(e.who); return squad.fall(e.who);
     case 'duck': squad.duck(e.who, true); return;
     case 'watch': squad.watch(e.who, true); return;
@@ -159,7 +159,7 @@ function play(b: Battle, e: BattleEvent, long: number, lands: () => void): Promi
     }
     case 'lift': look(e.who); return squad.lift(e.who, e.whom);
     case 'drop': look(e.who); squad.drop(e.who); return;
-    case 'charge': theatre.follow(e.to); return squad.throwAt(e.who, e.to, () => { theatre.clearCover(e.gone); squad.flinch(e.hurt); squad.clang(e.suits, squad.spot(e.to)); lands(); });
+    case 'charge': theatre.follow(e.to); return squad.throwAt(e.who, e.to, () => { theatre.clearCover(e.gone); squad.flinch(e.hurt); for (const id of e.rallied ?? []) void squad.stumble(id); squad.clang(e.suits, squad.spot(e.to)); lands(); });
     case 'pulse': look(e.who); return squad.pulse(e.who, () => { squad.flinch(e.hit); lands(); });
   }
   const never: never = e;

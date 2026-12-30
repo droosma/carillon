@@ -8,6 +8,8 @@ import { KITS, RELICS } from '../content/gear.ts';
 import { MINORS, POWERS, TREATIES } from '../content/powers.ts';
 import { ROOMS } from '../content/rooms.ts';
 import { BRANCHES, TOPICS } from '../content/topics.ts';
+import { BIOMES } from '../content/biomes.ts';
+import { LIFE } from '../content/life.ts';
 import { WORKS } from '../content/works.ts';
 import { shown } from '../core/adviser.ts';
 import type { KitDef, RelicDef, RoomDef, TopicDef, TreatyDef, WorkDef } from '../core/defs.ts';
@@ -15,18 +17,19 @@ import { workIds } from '../core/ground.ts';
 import { working } from '../core/mods.ts';
 import { kitSlots } from '../core/people.ts';
 import { RES_NAME } from '../core/fx.ts';
+import { biomeIds, findings, living } from '../core/life.ts';
 import { opinion } from '../core/powers.ts';
 import { forecast } from '../core/labour.ts';
-import { craft, craftable, relic, relicReply, relicSlots, roomCost, study, tooSoon, topicCost, topicIds, topicOpen } from '../core/station.ts';
+import { craft, craftable, findingsBrief, findingsShort, relic, relicReply, relicSlots, roomCost, study, tooSoon, topicCost, topicIds, topicOpen } from '../core/station.ts';
 import { endingsShown, routes, type Route } from '../core/story.ts';
 import { list, signed } from '../core/text.ts';
 import { clock, span, weeks } from '../core/time.ts';
-import type { GameState, KitId, MinorId, PowerId, RelicId, Res, TopicId, TreatyId } from '../core/types.ts';
+import type { BiomeId, GameState, KitId, MinorId, PowerId, RelicId, Res, TopicId, TreatyId } from '../core/types.ts';
 import { incomeLines, incomeOf } from '../core/week.ts';
 import { sound } from '../audio/sound.ts';
 import { doneAt, Left, Live } from './clock.tsx';
 import { Icon } from './icons.tsx';
-import { Yield } from './land.tsx';
+import { understanding, Yield } from './land.tsx';
 import { openPanel } from './map.tsx';
 import { Button, Crest, cx, Dots, hideTip, Mask, PHONE, ResTag, Sheet, Sum, tip, useMedia } from './parts.tsx';
 import './research.css';
@@ -35,8 +38,7 @@ import { act, game, set, toast, ui, undo, undoName } from './session.ts';
 type Tab = 'topics' | 'signals' | 'shelf' | 'store';
 type Branch = keyof typeof BRANCHES;
 const T = (id: TopicId): TopicDef => TOPICS[id];
-/** A branch or a kit that only comes from a project the screens do not offer yet is not shown either. */
-const branches = (Object.keys(BRANCHES) as Branch[]).filter(b => topicIds.some(t => T(t).branch === b)), kitIds = (Object.keys(KITS) as KitId[]).filter(k => (KITS[k] as KitDef).from !== 'topic' || topicIds.some(t => T(t).kits?.includes(k)));
+const branches = Object.keys(BRANCHES) as Branch[], kitIds = Object.keys(KITS) as KitId[];
 
 // ---- how long things take --------------------------------------------------------------------------------------------------
 const has = (s: GameState, id: TopicId): boolean => s.study.done.includes(id);
@@ -157,6 +159,31 @@ function Status({ s, may }: { s: GameState; may: boolean }) {
 }
 
 // ---- one: topics ---------------------------------------------------------------------------------------------------------------
+const ALIVE: Record<BiomeId, string> = {
+  meadow: '<ellipse cx="12" cy="8" rx="5" ry="5.500"/><path d="M12 13.500V21M10.500 14c-3 1-4 3-4 6M13.500 14c3 1 4 3 4 6"/>',
+  lantern: '<path d="M12 3 8.500 9 10 21h4l1.500-12zM4 9v4M20 9v4M6.500 16v2M17.500 16v2"/>',
+  glass: '<path d="M4 15l5-5 9 1 3 3-6 2zM8 16l-3 4M13 16v4M17 15l3 4M9 10 6 6"/>',
+  rime: '<path d="M7 9c0-4 10-4 10 0s-10 4-10 0zM8.500 11 5 21M12 12v9M15.500 11 19 21"/>',
+  drowned: '<path d="M7 17c-3-7 3-10 8-8l4-4v7c0 4-4 6-7 5M9 17l-3 4M13 17l1 4"/>',
+  salt: '<path d="M12 6l3 5 6 1-4 4 1 5-6-3-6 3 1-5-4-4 6-1z"/><circle cx="12" cy="13.500" r="1.800"/>',
+  storm: '<path d="M5 11c2-5 12-5 14 0l-7 2zM7 12l-4 9M10 13l-1 8M14 13l1 8M17 12l4 9M13 2l-3 4h4l-3 3"/>',
+  works: '<path d="M3 20h18M5 20c0-6 3-4 3-9M9 20c0-8 4-6 3-13M13 20c0-5 4-4 4-11M17 20c0-3 3-2 3-6"/>',
+  reef: '<path d="M4 9c4-5 12-5 16 0M7 8v13M11 6.500V21M15 6.500V21M18 8v13"/>',
+  hulk: '<path d="M4 19c-1-4 3-6 5-4 0-5 6-6 7-1 4-1 6 3 4 5zM9 19v-1M14 18v.200M17 19v-1"/>',
+};
+const SEEN = ['never seen', 'seen', 'understood', 'known'];
+function habitats(s: GameState, b: BiomeId): string {
+  const all = s.worlds.filter(w => w.kind === 'world' && w.know >= 2 && !w.silent).flatMap(w => w.planets.flatMap((p, k) => (p.biome === b && (k === 0 || w.know === 3 || p.seen) && living(w, k).length ? [{ name: p.name, ours: w.station === 1 }] : []))).sort((x, y) => Number(y.ours) - Number(x.ours));
+  if (!all.length) return 'No planet with it is on our map yet.';
+  const name = (l: typeof all): string => `${list(l.slice(0, 3).map(p => p.name))}${l.length > 3 ? ` and ${l.length - 3} more` : ''}`, ours = all.filter(p => p.ours), other = all.filter(p => !p.ours);
+  return [ours.length && `A lab could go up on ${name(ours)}.`, other.length && `${name(other)} would need an outpost first.`].filter(Boolean).join(' ');
+}
+function about(s: GameState, b: BiomeId): string { const { step } = findings(s, b); return `${BIOMES[b].name}, ${step ? `${LIFE[b].name.toLowerCase()}, ` : ''}${SEEN[step]}. ${findings(s, b).points ? `${understanding(s, b)} ` : ''}${step === 3 ? '' : habitats(s, b)}`; }
+function Signs10({ s }: { s: GameState }) {
+  const [at, pick] = useState<BiomeId | ''>('');
+  return <div class="rs-life"><div role="group" aria-label="What we know of life, by kind of planet">{biomeIds.map(b => { const { step } = findings(s, b); return <button type="button" key={b} class={cx('rs-sign', `s${step}`, at === b && 'on')} aria-label={about(s, b)} aria-pressed={at === b} onClick={() => pick(at === b ? '' : b)} {...hover(() => <p class="why">{about(s, b)}</p>)}><svg class="icon" width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={1.8} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ALIVE[b] }} /></button>; })}</div>
+    <p aria-live="polite">{at ? about(s, at) : 'What we know of life out there. Point at a sign, or touch it.'}</p></div>;
+}
 /** Where each topic stands in its branch: how far along, and in which of two rows. */
 const AT: Record<TopicId, [number, number]> = {
   overtones: [0, 0], felt_lining: [0, 1], second_console: [1, 0], long_ring: [1, 1], muffled_strokes: [2, 1], rest_notation: [3, 1], great_chord: [4, 0.5],
@@ -183,7 +210,8 @@ function Topics({ s }: { s: GameState }) {
     <div class={cx('rs-tree', down && 'down')}>
       {down ? <div class="rs-chips" role="group" aria-label="Branches">{branches.map(b => { const all = READ.filter(t => T(t).branch === b); return <button type="button" key={b} class={cx('rs-chip', T(id).branch === b && 'on', s.study.current && T(s.study.current).branch === b && 'now')} aria-pressed={T(id).branch === b} onClick={() => pick(all.find(t => s.study.current === t) ?? all.find(t => topicOpen(s, t)) ?? all[0])}><b>{BRANCHES[b].name}</b><small>{all.filter(t => has(s, t)).length} of {all.length}</small></button>; })}</div>
         : <div class="rs-cols" aria-hidden="true"><span class="rs-known"><b>{known}</b> of {topicIds.length} known</span><div>{COLS.map(c => { const t = topicIds.find(k => T(k).tier === c.tier)!; return <span key={c.tier} style={{ left: pc(c.from / LONG), width: pc((c.to - c.from) / LONG) }}><ResTag res="insight" n={topicCost(t)} />{c.tier === 1 && ` ${RES_NAME.insight} each`}{tooSoon(s, t) && <em><Icon name="lock" size={13} /> not yet</em>}</span>; })}</div></div>}
-      {shownBranches.map(b => { const all = topicIds.filter(t => T(t).branch === b), n = all.filter(t => has(s, t)).length; return <section key={b} class="rs-band" aria-label={`${BRANCHES[b].name}. ${BRANCHES[b].text}`}>
+      {shownBranches.map(b => { const all = topicIds.filter(t => T(t).branch === b), n = all.filter(t => has(s, t)).length; return <section key={b} class={cx('rs-band', b === 'life' && 'life')} aria-label={`${BRANCHES[b].name}. ${BRANCHES[b].text}`}>
+        {b === 'life' && <Signs10 s={s} />}
         {!down && <div class="rs-name" {...hover(() => <p class="why">{BRANCHES[b].text}</p>)}><h3>{BRANCHES[b].name}</h3><p>{BRANCHES[b].text}</p><Dots n={n} of={all.length} /></div>}
         <div class="rs-plot"><svg viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">{all.flatMap(t => T(t).after.map(a => { const lit = path.includes(t) && (path.includes(a) || (has(s, a) && t !== id) || a === id || (t === id && has(s, a))) && !has(s, t); return { k: `${a}${t}`, d: line(a, t, down), c: cx(has(s, t) ? 'known' : has(s, a) ? 'open' : 'shut', lit && 'lit') }; })).sort((x, y) => +x.c.includes('lit') - +y.c.includes('lit')).map(e => <path key={e.k} d={e.d} class={e.c} />)}</svg>
           {all.map(t => <Node key={t} s={s} id={t} on={t === id} path={path.includes(t)} style={box(t, down)} pick={pick} />)}</div>
@@ -199,7 +227,7 @@ function Medal({ s, id, size }: { s: GameState; id: TopicId; size: number }) {
 }
 /** The few words under a name. */
 function brief(s: GameState, id: TopicId): string {
-  switch (stateOf(s, id)) { case 'known': return 'known'; case 'now': return Number.isFinite(until(s, [id])) ? `${clock(until(s, [id]))} to go` : 'nothing coming in'; case 'open': return long(until(s, [id])); case 'shut': { const a = before(s, id); return a.length ? `after ${a.length} ${a.length === 1 ? 'other' : 'others'}` : 'too early'; } }
+  switch (stateOf(s, id)) { case 'known': return 'known'; case 'now': return Number.isFinite(until(s, [id])) ? `${clock(until(s, [id]))} to go` : 'nothing coming in'; case 'open': return long(until(s, [id])); case 'shut': { const a = before(s, id); return a.length ? `after ${a.length} ${a.length === 1 ? 'other' : 'others'}` : findingsBrief(s, id) || 'too early'; } }
 }
 function Node({ s, id, on, path, style, pick }: { s: GameState; id: TopicId; on: boolean; path: boolean; style: Record<string, string>; pick: (t: TopicId, e?: MouseEvent) => void }) {
   const st = stateOf(s, id), w = wanted(s, id), d = T(id);
@@ -234,7 +262,7 @@ function TopicCard({ s, id, pick }: { s: GameState; id: TopicId; pick: (t: Topic
       {gives(s, id, true).map((g, i) => <p key={i} class="rs-gives">{g}</p>)}
       <Unlocks s={s} id={id} />
       {w.map(r => <p key={r.id} class="rs-need"><Sign name="pennant" size={16} /><span><b>{r.name} needs this.</b> {r.line}</span></p>)}
-      {st === 'shut' && <div class="rs-first"><h3>First</h3>{first.length > 0 && <div class="rs-links">{first.map(link)}</div>}{tooSoon(s, id) && <p class="hint"><Icon name="clock" size={16} /> {refusal({ ...s, study: { ...s.study, done: [...s.study.done, ...d.after] } }, c => study(c, id))}</p>}{all.length > 0 && <p class="hint">This and everything before it: {Math.ceil(sumAll)} {RES_NAME.insight}{Number.isFinite(path) ? `, about ${span(path)} at this rate` : ''}.</p>}</div>}
+      {st === 'shut' && <div class="rs-first"><h3>First</h3>{first.length > 0 && <div class="rs-links">{first.map(link)}</div>}{findingsShort(s, id) && <p class="hint"><Icon name="scout" size={16} /> {findingsShort(s, id)}</p>}{tooSoon(s, id) && <p class="hint"><Icon name="clock" size={16} /> {refusal({ ...s, study: { ...s.study, done: [...s.study.done, ...d.after] } }, c => study(c, id))}</p>}{all.length > 0 && <p class="hint">This and everything before it: {Math.ceil(sumAll)} {RES_NAME.insight}{Number.isFinite(path) ? `, about ${span(path)} at this rate` : ''}.</p>}</div>}
       {next.length > 0 && st !== 'shut' && <div class="rs-first"><h3>Leads to</h3><div class="rs-links">{next.map(link)}</div></div>}
     </div>
     <footer><p class="rs-short"><b>{d.name}</b><span>{gives(s, id).join(' ')}</span></p>{st === 'known' ? <><p class="rs-done"><Icon name="check" size={18} /><span>We know this{d.mods && !todo.length ? ', and it counts everywhere' : ''}.{todo.length > 0 && ` Still to be built: ${list(todo.map(r => ROOMS[r].name))}.`}</span></p>{todo.length > 0 && <Button wide icon="station" onClick={() => openPanel('station')}>To the base</Button>}</> : <>

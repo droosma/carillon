@@ -31,7 +31,7 @@ export interface Ui {
   /** The number of the top bar whose explanation was asked for. */ explain: NumberId | '';
   battle: { chosen: string; doing: '' | 'shoot' | 'charge' | 'talk' | 'patch' | 'lift'; at: string; why?: boolean };
   hurried: boolean;
-  /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number; /** What is looked at for that hexagon, and whether all of it is listed. */ pick?: WorkId; all?: boolean } | null;
+  /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number; /** What is looked at for that hexagon, and whether all of it is listed. */ pick?: WorkId; all?: boolean; sure?: string } | null;
   /** Worlds that lit up on the last trip, to be shown when the team is home, and the gate it came home from. */ found: number[]; from: number;
   /** How fast the clock runs: 0 stands still, 1 is a second for a second. */ speed: 0 | 1 | 2 | 3;
   /** What happened lately, newest last. */ feed: FeedItem[];

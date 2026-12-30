@@ -5,7 +5,7 @@ import { oddsWith, rollBand, type Odds } from '../checks.ts';
 import { stageOf, thereOf } from '../field.ts';
 import { gear } from '../fx.ts';
 import { carried, common, type Part } from '../mods.ts';
-import { able, byId, clamp, gainXp, strain, wound } from '../people.ts';
+import { able, byId, clamp, gainXp, rallies, strain, wound } from '../people.ts';
 import { d100 } from '../rng.ts';
 import { parOf } from '../scene.ts';
 import type { Band, Battle, Clash, Field, Fighter, GameState, Tag } from '../types.ts';
@@ -113,11 +113,11 @@ export function shoot(s: GameState, who: string, at: string): Played {
 }
 
 /** A hit on one of ours: the suit takes it, or it is one wound unless armour takes it. Says what it cost in health. */
-export function harm(s: GameState, p: Fighter): { hurt: number; suit?: true } {
+export function harm(s: GameState, p: Fighter): { hurt: number; suit?: true; rally?: true } {
   if (p.suit) { p.suit--; p.pinned = true; return { hurt: 0, suit: true }; }
-  const f = s.field!, who = byId(s, p.id)!, had = who.hp;
+  const f = s.field!, who = byId(s, p.id)!, had = who.hp, fallen = rallies(s, who);
   wound(s, who, 1, gear({ team: thereOf(s), extra: carried(f.kits, f.approach) }));
-  return { hurt: had - who.hp };
+  return { hurt: had - who.hp, ...(fallen && f.rallied?.includes(who.id) && { rally: true as const }) };
 }
 
 /** A warden shoots at one of ours, with a chance out of a hundred. */

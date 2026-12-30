@@ -449,7 +449,7 @@ export type Pending =
 /** Something in the tray. Promotions and relics are not stored here: they follow from the crew and the shelf. */
 export interface Card { id: number; scene: string; world: number; planet: number; /** The moment it runs out, in seconds since the start. 0: no limit. */ until: number }
 /** Where a click leads. */
-export type Target = { to: 'station' | 'research' | 'threads' | 'crew' | 'endings' | 'clock' | 'gate' } | { to: 'world'; world: number; planet?: number } | { to: 'way_station'; world: number } | { to: 'ground'; world: number; planet: number; at: number } | { to: 'card'; card: number } | { to: 'person'; crew: string } | /** The next choice in the Training hall. */ { to: 'train'; crew: string } | { to: 'power'; power: string } | { to: 'slot'; slot: number; room: string };
+export type Target = { to: 'station' | 'research' | 'threads' | 'crew' | 'endings' | 'clock' | 'gate' } | { to: 'world'; world: number; planet?: number } | { to: 'way_station'; world: number } | { to: 'ground'; world: number; planet: number; at: number; work?: WorkId } | { to: 'card'; card: number } | { to: 'person'; crew: string } | /** The next choice in the Training hall. */ { to: 'train'; crew: string } | { to: 'power'; power: string } | { to: 'slot'; slot: number; room: string };
 /** Something that happened while the clock was running. */
 export interface News extends Change { /** When, in seconds since the start. */ at: number; /** Somebody should look at this: the clock slows down for it. */ call?: boolean; to?: Target; /** Whose face goes with it. */ face?: string }
 

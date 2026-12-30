@@ -9,7 +9,8 @@ import { FEATURES } from '../content/biomes.ts';
 import { NUMBERS, type NumberId } from '../content/numbers.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
 import { ROOMS } from '../content/rooms.ts';
-import { TOPICS } from '../content/topics.ts';
+import { BRANCHES, TOPICS } from '../content/topics.ts';
+import { WORKS } from '../content/works.ts';
 import { SEASONS } from '../content/voices.ts';
 import { shown, type System } from '../core/adviser.ts';
 import { minorIds, powerIds } from '../core/powers.ts';
@@ -144,6 +145,9 @@ export function groups(s: GameState): Group[] {
       { word: 'Danger', mark: <Danger tier={2} />, text: 'One to four stripes: how hard the tasks are, how badly people get hurt, and how much there is to bring back. Farther out is worse.' },
       { word: 'Outpost', icon: 'station', text: `A pressurised module beside a gate, with a light and one of us in it. Setting it up takes ${time(weeks(BAL.station.weeks))}. After that it pays every week, and we can build on the ground around it.`, also: 'way station colony' },
       { word: 'Ground', icon: 'move', text: 'Eighteen hexagons round every gate. What you build there pays every week, and more on the right ground or beside the right neighbour.', also: 'build land planet terrain' },
+      { word: 'Life', icon: 'scout', text: 'On most planets something lives, on two or three hexagons. Survey one and it is named. Building on it ends it, for good.', also: 'animals plants alive' },
+      { word: WORKS.field_lab.name, icon: 'research', text: `Stands beside life, not on it, one on a planet, and brings findings about that kind of planet: more beside two or three places. A team that meets life brings a few home too.`, also: 'study findings science' },
+      { word: 'Findings', icon: 'research', text: `What we know of the life on each of the ten kinds of planets. It is seen at ${BAL.life.steps[0]}, understood at ${BAL.life.steps[1]} and known at ${BAL.life.steps[2]}. ${BRANCHES.life.name} under Research asks for it.`, also: 'seen understood known biology' },
       { word: FEATURES.great_bell.name, icon: 'bell', text: FEATURES.great_bell.text },
       { word: 'Question', icon: 'questions', of: 'threads', text: 'Part of the story that is waiting for us somewhere. An answer restores Mandate. The same screen shows how all this could end.', also: 'story thread' },
       { word: 'Claim', icon: 'flag', text: 'A coloured edge on the map: somebody says that this is theirs. We can still go. They will hear about it.', also: 'border owner territory' },

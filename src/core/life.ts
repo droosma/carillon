@@ -3,8 +3,7 @@
 import { BAL } from '../content/balance.ts';
 import { BIOMES } from '../content/biomes.ts';
 import { LIFE } from '../content/life.ts';
-import { WORKS } from '../content/works.ts';
-import type { LifeDef, WorkDef } from './defs.ts';
+import type { LifeDef } from './defs.ts';
 import { CELLS, gap } from './hex.ts';
 import { around, lands, lcg, TILES, working } from './ground.ts';
 import { sum } from './mods.ts';
@@ -12,7 +11,6 @@ import { WEEK } from './time.ts';
 import type { BiomeId, GameState, World } from './types.ts';
 
 const EPS = 1e-6, L = BAL.life;
-export const offered = (): boolean => !(WORKS.field_lab as WorkDef).unoffered;
 export const biomeIds = Object.keys(BIOMES) as BiomeId[];
 /** Where life was on a planet when it was found. Always the same for the same planet. */
 const seeded = (w: World, planet: number): number[] => {
@@ -25,11 +23,10 @@ const seeded = (w: World, planet: number): number[] => {
 export const homes = (w: World, planet: number): number[] => seeded(w, planet).map(t => w.planets[planet].moved?.[t] ?? t).sort((a, b) => a - b);
 /** The homes we have not destroyed. */
 export const living = (w: World, planet: number): number[] => homes(w, planet).filter(t => !w.planets[planet].spoiled?.includes(t));
-/** Once the field lab is offered, whatever is built on a home ends the life there, for good. */
-export function spoil(w: World, planet: number, at: number): void { if (offered() && living(w, planet).includes(at)) (w.planets[planet].spoiled ??= []).push(at); }
-/** What was built on a home before the field lab was offered ends nothing: the home moves to the nearest free hexagon, and is lost only when there is none. */
+/** Whatever is built on a home ends the life there, for good. */
+export function spoil(w: World, planet: number, at: number): void { if (living(w, planet).includes(at)) (w.planets[planet].spoiled ??= []).push(at); }
+/** What was built on a home before anybody could know of it ends nothing: the home moves to the nearest free hexagon, and is lost only when there is none. */
 export function settle(s: GameState): void {
-  if (!offered()) return;
   for (const w of s.worlds) w.planets.forEach((p, planet) => {
     for (const first of seeded(w, planet)) {
       const at = p.moved?.[first] ?? first; if (p.spoiled?.includes(at) || !p.works.some(k => k.at === at)) continue;

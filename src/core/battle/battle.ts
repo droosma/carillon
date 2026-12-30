@@ -20,9 +20,9 @@ export type BattleAct = { a: 'move'; who: string; to: number } | { a: 'shoot'; w
   | { a: 'duck'; who: string } | { a: 'watch'; who: string } | { a: 'leave'; who: string } | { a: 'lift'; who: string; whom: string } | { a: 'drop'; who: string } | { a: 'end' };
 /** What happened, in order, for the picture. */
 export type BattleEvent = { e: 'move'; who: string; path: number[] } | { e: 'turn'; side: 'ours' | 'theirs'; turn: number }
-  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true; /** The suit took it. */ suit?: true } | { e: 'down'; who: string }
+  | { e: 'shot'; who: string; at: string; band: Band; hurt: number; /** Theirs only: it went close by, and that was a strain. */ near?: true; /** Fired by somebody who keeps watch. */ watch?: true; /** The suit took it. */ suit?: true; rally?: true } | { e: 'down'; who: string }
   | { e: 'talk'; who: string; at: string; band: Band } | { e: 'patch'; who: string; whom: string; band: Band }
-  | { e: 'charge'; who: string; to: number; gone: number[]; hurt: string[]; /** Whose suit took it. */ suits: string[] } | { e: 'pulse'; who: string; hit: string[] }
+  | { e: 'charge'; who: string; to: number; gone: number[]; hurt: string[]; /** Whose suit took it. */ suits: string[]; rallied?: string[] } | { e: 'pulse'; who: string; hit: string[] }
   | { e: 'blade'; who: string; left: number } | { e: 'leave'; who: string; with?: string } | { e: 'lift' | 'drop'; who: string; whom: string } | { e: 'duck' | 'watch'; who: string } | { e: 'resolve'; left: number; lost: number } | { e: 'over'; how: Clash['over'] };
 export type Played = Reply & { events?: BattleEvent[] };
 

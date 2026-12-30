@@ -5,7 +5,7 @@ import { BIOMES } from '../src/content/biomes.ts';
 import { EPISODES } from '../src/content/index.ts';
 import { LIFE } from '../src/content/life.ts';
 import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
-import { around, ideas, lands, TILES, workIds, workReply } from '../src/core/ground.ts';
+import { around, lands, TILES, workReply } from '../src/core/ground.ts';
 import { closeFight } from '../src/core/field.ts';
 import { newClash } from '../src/core/clash.ts';
 import { BAL } from '../src/content/balance.ts';
@@ -13,7 +13,7 @@ import { findings, homes, living, studyPace } from '../src/core/life.ts';
 import { underWay } from '../src/core/labour.ts';
 import { WEEK } from '../src/core/time.ts';
 import { asWeeks } from './old-saves.ts';
-import { lab, offer, outposts, skip } from './helpers.ts';
+import { lab, outposts, skip } from './helpers.ts';
 import type { BiomeId, Clash, GameState, Haul, World } from '../src/core/types.ts';
 
 const biomes = Object.keys(BIOMES) as BiomeId[];
@@ -37,7 +37,6 @@ describe('what lives on a planet', () => {
 });
 
 describe('the field lab', () => {
-  it('is offered on no screen', () => { const { s, worlds: [w] } = outposts('meadow'); expect(workIds).not.toContain('field_lab'); expect(ideas(s, w).map(i => i.id)).not.toContain('field_lab'); });
   it('stands next to life, not on it, and one on a planet', () => {
     const { s, worlds: [w] } = outposts('meadow'), p = w.planets[0], all = Array.from({ length: TILES - 1 }, (_, i) => i + 1);
     let at = -1; for (let look = 1; at < 0; look++) { p.look = look; const h = homes(w, 0), l = lands(w, 0); at = around(0).find(t => !h.includes(t) && ['open', 'rich'].includes(l[t]) && around(t).some(o => h.includes(o))) ?? -1; }
@@ -86,18 +85,7 @@ function oldDome(): { s: GameState; w: World; at: number } {
   const { s, worlds: [w] } = outposts('meadow'), at = homeByGate(w); w.planets[0].works = [{ at, id: 'garden', left: 0 }]; s.version = 13; delete (s as Partial<GameState>).life; return { s, w, at };
 }
 
-describe('building on life while the lab is not offered', () => {
-  it('ends nothing and says nothing', () => {
-    const { s, worlds: [w] } = outposts('meadow'), at = homeByGate(w), before = homes(w, 0);
-    expect(workReply(s, w, 0, at, 'garden')).toEqual({ ok: true }); expect(run(s, { do: 'work', world: w.i, planet: 0, at, work: 'garden' }).ok).toBe(true); expect(w.planets[0].spoiled).toBeUndefined(); expect(living(w, 0)).toEqual(before);
-  });
-  it('leaves everything alive when a saved game is upgraded', () => {
-    const { s, w } = oldDome(), before = homes(w, 0); expect(upgrade(s)).toBe(true); expect(living(w, 0)).toEqual(before); expect(w.planets[0].moved).toBeUndefined(); expect(w.planets[0].spoiled).toBeUndefined();
-  });
-});
-
-describe('a saved game once the lab is offered', () => {
-  offer();
+describe('a saved game in which something stands on a home', () => {
   it('moves a home from under a building to the hexagon next door, once', () => {
     const { s, w, at } = oldDome(), before = homes(w, 0); expect(upgrade(s)).toBe(true);
     const after = living(w, 0), to = w.planets[0].moved![at]; expect(around(at)).toContain(to); expect(['gate', 'mark', 'rough']).not.toContain(lands(w, 0)[to]); expect(after).toHaveLength(before.length); expect(after).not.toContain(at); expect(after).toContain(to);
@@ -112,7 +100,6 @@ describe('a saved game once the lab is offered', () => {
 });
 
 describe('building on life', () => {
-  offer();
   it('is allowed, says what it costs beforehand, and ends that life for good', () => {
     const { s, worlds: [w] } = outposts('meadow'), p = w.planets[0];
     let at = -1; for (let look = 1; at < 0; look++) { p.look = look; at = homes(w, 0).find(t => around(0).includes(t) && ['open', 'rich'].includes(lands(w, 0)[t])) ?? -1; }
@@ -150,13 +137,7 @@ describe('a team that is driven off', () => {
     const { s, f } = driven(); expect(f.haul.findings).toEqual({ meadow: Math.floor(25 * BAL.clash.keepDriven) });
     s.done.push(...EPISODES.filter(e => e.place === 'way_home').map(e => e.id)); f.clash = null; f.step = 'between'; expect(run(s, { do: 'come_home' }).ok).toBe(true); expect(findings(s, 'meadow').points).toBe(12);
   });
-  it('is told nothing about findings while the field lab is not offered', () => {
-    expect(driven().told).not.toContain(lost); expect(driven({ supply: 4 }).told).toContain(lost);
-  });
-  describe('once the field lab is offered', () => {
-    offer();
-    it('is told that findings were left behind', () => { expect(driven().told).toContain(lost); });
-  });
+  it('is told that findings were left behind', () => { expect(driven().told).toContain(lost); });
 });
 
 describe('a saved game', () => {

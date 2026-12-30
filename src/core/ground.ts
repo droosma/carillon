@@ -6,7 +6,7 @@ import { TOPICS } from '../content/topics.ts';
 import { LANDS, WORKS } from '../content/works.ts';
 import type { BiomeDef, WorkDef } from './defs.ts';
 import { indexOf, neighbours, ring, CELLS } from './hex.ts';
-import { beside, living, nextLab, offered, spoil } from './life.ts';
+import { beside, findings, living, nextLab, spoil } from './life.ts';
 import { weeks } from './time.ts';
 import type { GameState, LandId, Planet, Reply, Res, WorkId, World } from './types.ts';
 
@@ -15,7 +15,7 @@ export const TILES = 19;
 /** Where a landmark stands: just behind the gate, so that it is in every picture of the place. */
 export const MARK = indexOf(0, -1);
 /** What the screens offer. */
-export const workIds = (Object.keys(WORKS) as WorkId[]).filter(id => !(WORKS[id] as WorkDef).unoffered);
+export const workIds = Object.keys(WORKS) as WorkId[];
 export const around = (at: number): number[] => neighbours(at).filter(n => n < TILES);
 export const stepsOut = (at: number): number => ring(...CELLS[at]);
 const no = (why: string): Reply => ({ ok: false, why });
@@ -69,7 +69,7 @@ export function workReply(s: GameState, w: World, planet: number, at: number, id
   if (d.next === 'gate' && !around(at).includes(0)) return no('It has to stand next to the gate.'); if (d.studies) { if (living(w, planet).includes(at)) return no('It studies what lives here. It has to stand next to it, not on it.'); if (!beside(w, planet, at)) return no('Nothing lives next to this spot.'); }
   if (bare) return { ok: true }; if (!around(at).some(t => t === 0 || p.works.some(k => k.at === t))) return no('It has to touch the gate, or something we built.'); if (job(w)) return no(`The crew is still on the ${WORKS[job(w)!.id].name.toLowerCase()}. One thing at a time.`);
   const price = workCost(w, planet, at, id); if (s.res.supply < price) return no(`Needs ${price} Supply.`);
-  return offered() && living(w, planet).includes(at) ? { ok: true, note: 'Something lives here. Building on it ends it, for good.' } : { ok: true };
+  return living(w, planet).includes(at) ? { ok: true, note: 'Something lives here. Building on it ends it, for good.' } : { ok: true };
 }
 export function build(s: GameState, w: World, planet: number, at: number, id: WorkId): Reply { const r = workReply(s, w, planet, at, id); if (!r.ok) return r; s.res.supply -= workCost(w, planet, at, id); spoil(w, planet, at); w.planets[planet].works.push({ at, id, left: weeks(WORKS[id].weeks), ...((WORKS[id] as WorkDef).studies && { order: nextLab(s) }) }); return r; }
 /** Take something down. Half of what it cost comes back. */
@@ -77,11 +77,12 @@ export function clear(s: GameState, w: World, planet: number, at: number): Reply
 
 const WORTH: Record<Res, number> = { supply: 1, insight: 1.5, influence: 3, bellmetal: 6 };
 const value = (id: WorkId, more: Partial<Record<Res, number>>): number => (Object.entries(more) as [Res, number][]).reduce((n, [k, x]) => n + x * WORTH[k], 0) + (WORKS[id].mods ? 1.2 : 0);
+const study = (s: GameState, w: World, planet: number, at: number, id: WorkId): number => ((WORKS[id] as WorkDef).studies && findings(s, w.planets[planet].biome).points < BAL.life.most ? 100 + beside(w, planet, at) : 0);
 export interface Choice { id: WorkId; adds: Partial<Record<Res, number>>; cost: number; /** What has to be found out first. */ locked?: string }
 /** What could stand on a hexagon, the best first: what we know how to build, then what we would have to find out about. */
 export function could(s: GameState, w: World, planet: number, at: number): Choice[] {
   const clever: GameState = { ...s, study: { ...s.study, done: [...s.study.done, ...workIds.flatMap(id => (WORKS[id] as WorkDef).topic ?? [])] } };
-  return workIds.filter(id => workReply(clever, w, planet, at, id, true).ok).map(id => { const t = (WORKS[id] as WorkDef).topic, more = adds(w, planet, at, id), cost = workCost(w, planet, at, id); return { id, adds: more, cost, locked: t && !s.study.done.includes(t) ? `Needs ${TOPICS[t].name}.` : undefined, worth: value(id, more) / cost }; })
+  return workIds.filter(id => workReply(clever, w, planet, at, id, true).ok).map(id => { const t = (WORKS[id] as WorkDef).topic, more = adds(w, planet, at, id), cost = workCost(w, planet, at, id); return { id, adds: more, cost, locked: t && !s.study.done.includes(t) ? `Needs ${TOPICS[t].name}.` : undefined, worth: study(s, w, planet, at, id) || value(id, more) / cost }; })
     .sort((a, b) => Number(!!a.locked) - Number(!!b.locked) || b.worth - a.worth).map(({ worth: _, ...c }) => c);
 }
 /** The best that could stand next to the gate of a system, before there is an outpost: what we know how to build, on ground we have surveyed. */
@@ -90,11 +91,12 @@ export function prospect(s: GameState, w: World): Choice | undefined {
     .filter(c => value(c.id, c.adds) > 0 && Object.values(c.adds).some(v => v > 0)).sort((a, b) => value(b.id, b.adds) / b.cost - value(a.id, a.adds) / a.cost)[0];
 }
 export interface Idea { planet: number; at: number; id: WorkId; adds: Partial<Record<Res, number>>; cost: number; worth: number }
-/** Everything that could be built in a system, best value first. Money is not asked about. */
+/** Everything that could be built in a system, best value first. Money is not asked about. Where something lives is proposed only when nothing else is left. */
 export function ideas(s: GameState, w: World): Idea[] {
   if (!working(w) || job(w)) return []; const rich: GameState = { ...s, res: { ...s.res, supply: 999 } }, out: Idea[] = [];
-  w.planets.forEach((p, planet) => { if (!p.seen) return; for (const at of order(p).slice(1, p.known)) for (const id of workIds) if (workReply(rich, w, planet, at, id).ok) { const more = adds(w, planet, at, id), cost = workCost(w, planet, at, id), v = value(id, more); if (v > 0) out.push({ planet, at, id, adds: more, cost, worth: v / cost }); } });
-  return out.sort((a, b) => b.worth - a.worth);
+  w.planets.forEach((p, planet) => { if (!p.seen) return; for (const at of order(p).slice(1, p.known)) for (const id of workIds) if (workReply(rich, w, planet, at, id).ok) { const more = adds(w, planet, at, id), cost = workCost(w, planet, at, id), worth = study(s, w, planet, at, id) || value(id, more) / cost; if (worth > 0) out.push({ planet, at, id, adds: more, cost, worth }); } });
+  const away = out.filter(i => !living(w, i.planet).includes(i.at));
+  return (away.length ? away : out).sort((a, b) => b.worth - a.worth);
 }
 /** Once a week the people at an outpost have a look round. */
 export function lookRound(w: World): void { if (working(w)) for (const p of w.planets) if (p.seen) explore(p, BAL.works.perWeek); }

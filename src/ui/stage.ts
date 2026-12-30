@@ -10,7 +10,8 @@ import { bladeOut } from '../core/blade.ts';
 import { standing, thereOf } from '../core/field.ts';
 import { nodeOf, sceneOf } from '../core/scene.ts';
 import { codaGate, placeOf } from '../core/map.ts';
-import { knows, lands, working } from '../core/ground.ts';
+import { around, knows, lands, working } from '../core/ground.ts';
+import { living } from '../core/life.ts';
 import { CELLS, gap } from '../core/hex.ts';
 import { raidTeam } from '../core/week.ts';
 import type { FoeId } from '../core/ids.ts';
@@ -21,7 +22,7 @@ import type { Slot, Trains } from '../view/cutaway.ts';
 import type { Practice } from '../view/life-base.ts';
 import { ROLES } from '../content/crew.ts';
 import { hallSlot, trainees } from '../core/training.ts';
-import type { Ground, Plot } from '../view/landing.ts';
+import { plotAt, type Ground, type Plot } from '../view/landing.ts';
 import { Theatre } from '../view/theatre.ts';
 import { BLADES } from '../view/gate-shape.ts';
 import { forgetField, inBattle, showEvents, showingField, setField } from './battle-stage.ts';
@@ -76,11 +77,15 @@ let mute = false;
 /** The gate here is not opened from here: the blade is broken, or the base does it. */
 let fromHome = false;
 const bladeBroken = (s: GameState): boolean => bladeOut(s, s.worlds[s.field!.world], s.field!.planet);
+function labLook(w: World, at: number, alive: number[]): { faces?: number; idle?: boolean } {
+  const to = around(at).find(t => alive.includes(t)); if (to === undefined || !working(w)) return { idle: true };
+  const [x, z] = plotAt(...CELLS[at]), [a, b] = plotAt(...CELLS[to]); return { faces: Math.atan2(a - x, b - z) };
+}
 /** The ground of a planet as it is now. `whole`: as if we had seen all of it. */
 export function groundOf(s: GameState, p: Place, whole = false): Ground {
   const w = s.worlds[p.i], planet = w.planets[p.planet], marks: { model: string; size?: number; room?: number }[] = [], old = p.minor ? `home_${p.minor}` : p.feature === 'seat' && p.owner && p.owner !== 'earth' ? `seat_${p.owner}` : FEATURE[p.feature] ?? '';
   if (w.station === 1 && p.planet === 0) marks.push({ model: 'way_station' }); if (p.rescue) marks.push({ model: 'rescue_flag' }); if (p.owner && p.owner !== 'earth') marks.push({ model: `claim_${p.owner}` });
-  const home = w.kind === 'home', land = home ? [] : lands(w, p.planet), plots: Plot[] = home ? [{ q: 0, r: 0, look: 1, land: 'gate', seen: true, core: '' }] : land.map((l, i) => { const b = planet.works.find(k => k.at === i); return { q: CELLS[i][0], r: CELLS[i][1], look: p.look + i * 131, land: l, seen: whole || knows(planet, i), core: l === 'mark' ? old : b ? (b.left > 0 ? 'work_site' : `work_${b.id}`) : '' }; });
+  const home = w.kind === 'home', land = home ? [] : lands(w, p.planet), alive = home ? [] : living(w, p.planet), plots: Plot[] = home ? [{ q: 0, r: 0, look: 1, land: 'gate', seen: true, core: '' }] : land.map((l, i) => { const b = planet.works.find(k => k.at === i), seen = whole || knows(planet, i); return { q: CELLS[i][0], r: CELLS[i][1], look: p.look + i * 131, land: l, seen, core: l === 'mark' ? old : b ? (b.left > 0 ? 'work_site' : `work_${b.id}`) : '', ...(seen && alive.includes(i) && { alive: true }), ...(b?.id === 'field_lab' && b.left <= 0 && labLook(w, i, alive)) }; });
   const sky = w.planets.filter((_, k) => k !== p.planet).map(k => globeOf(k)); if (sky.length < 2) sky.push(`globe_giant_${1 + (w.look % 3)}`);
   return { home: w.kind === 'home', biome: p.biome, look: p.look, silent: p.silent, mute: bladeOut(s, w, p.planet), pale: !!w.coda, marks, sky: sky.slice(0, 2), plots };
 }

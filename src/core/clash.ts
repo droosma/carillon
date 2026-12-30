@@ -5,7 +5,7 @@ import { FOES, TACTICS } from '../content/foes.ts';
 import { harmText, leads, ranked, rollBand, type Odds } from './checks.ts';
 import { apply, gear, type FxContext } from './fx.ts';
 import { sum, type Part, type Source } from './mods.ts';
-import { able, gainXp, payTrade, practises, strain, surgery, wound } from './people.ts';
+import { able, gainXp, payTrade, practises, strain, surgery, rallies, wound } from './people.ts';
 import { pick } from './rng.ts';
 import { fill } from './text.ts';
 import { parOf, type Stage } from './scene.ts';
@@ -41,7 +41,7 @@ export function tacticViews(s: GameState, c: Clash, st: FightStage): TacticView[
     const t = tactic(id); if (t.place && t.place !== c.place) continue; const may = t.role ? team.filter(p => practises(s, p, t.role!)) : team; if (!may.length) continue;
     const spent = !!t.once && c.used.includes(id), deaf = id === 'parley' && f.mindless, whole = id === 'patch' && !team.some(p => p.hp < p.maxHp);
     const who = tacticOdds(s, c, st, id), k = costs(c, t);
-    const fails = (lead: Crew): string => (id === 'parley' ? 'They press harder' : id === 'patch' ? 'The wound stays open' : id === 'fallback' ? `Half of it is left behind, and ${harmText({ lead: k.lead, other: 0, down: false }, lead)}` : t.risk === 'strain' ? `${lead.short} is shaken` : c.shield ? `${lead.short} is safe this round${k.other ? '. Somebody else takes a wound' : ''}` : harmText({ ...k, down: false }, lead));
+    const fails = (lead: Crew): string => (id === 'parley' ? 'They press harder' : id === 'patch' ? 'The wound stays open' : id === 'fallback' ? `Half of it is left behind, and ${harmText({ lead: k.lead, other: 0, down: false }, lead, rallies(s, lead))}` : t.risk === 'strain' ? `${lead.short} is shaken` : c.shield ? `${lead.short} is safe this round${k.other ? '. Somebody else takes a wound' : ''}` : harmText({ ...k, down: false }, lead, rallies(s, lead)));
     out.push({ id, name: t.name, text: t.text, odds: who[0], who, hits: t.hits, fails, open: !spent && !deaf && !whole, why: spent ? 'Once per fight' : deaf ? 'Nothing there to talk to' : whole ? 'Nobody is wounded' : '' });
   }
   return out;

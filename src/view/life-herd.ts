@@ -1,4 +1,4 @@
-// Small animals in the middle distance. They live in little groups round a place of their own, go about looking for something to eat,
+// Small animals. They live in a group on the hexagon that is their home, go about looking for something to eat,
 // stop and look up, and make off when somebody comes too close or when the gate opens.
 import type { Circle } from './landing.ts';
 import * as THREE from 'three';
@@ -64,37 +64,22 @@ export class Herd {
   private floor: Floor | null = null;
   private r: () => number = Math.random;
 
-  set(biome: BiomeId | null, floor: Floor, seed: number, stage: Circle[]): void {
+  set(biome: BiomeId | null, floor: Floor, seed: number, stage: Circle[], homes: [number, number][]): void {
     this.clear();
     const k = biome && LIVES[biome];
     if (!k || !has(`wild_${k.gait}`)) return;
     this.kind = k;
     this.floor = floor;
     const r = (this.r = dice(seed + 77));
-    // one group within sight of the gate, and one farther off
-    for (const [near, far] of ease.lean
-      ? [[0.5, 1.4]]
-      : [
-          [0.5, 1.3],
-          [1.5, 3.1],
-        ])
-      for (let i = 0; i < 40; i++) {
-        const a = r() * TAU,
-          d = near + r() * (far - near),
-          x = Math.sin(a) * d,
-          z = Math.cos(a) * d;
-        if (floor.room(x, z) < 0.1 || stage.some(([p, q, w]) => Math.hypot(p - x, q - z) < w + 0.12)) continue;
-        this.homes.push([x, z]);
-        break;
-      }
+    this.homes = homes;
     this.homes.forEach(([hx, hz], home) => {
-      for (let i = 0; i < k.many - home * 2; i++)
+      for (let i = 0; i < (ease.lean ? 3 : k.many - 1); i++)
         for (let n = 0; n < 12; n++) {
           const a = r() * TAU,
             d = Math.sqrt(r()) * 0.3,
             x = hx + Math.cos(a) * d,
             z = hz + Math.sin(a) * d;
-          if (floor.room(x, z) < 0.03) continue;
+          if (floor.room(x, z) < 0.03 || stage.some(([p, q, w]) => Math.hypot(p - x, q - z) < w + 0.12)) continue;
           const face = r() * TAU;
           this.list.push({ x, z, x0: x, z0: z, x1: x, z1: z, at: 1, long: 1, wait: r() * 4, face, want: face, more: 0, scared: 0, home, own: r() });
           break;

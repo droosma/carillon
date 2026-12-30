@@ -12,7 +12,7 @@ import { closing, fight, hitBlade, newClash, spoils } from './clash.ts';
 import { holds } from './cond.ts';
 import { apply, gain, giveRelic, goMissing, RES_NAME, type FxContext } from './fx.ts';
 import { gap, neighbours } from './hex.ts';
-import { learn, living, offered, quickness } from './life.ts';
+import { learn, living, quickness } from './life.ts';
 import { codaGate, connects, learnNear, placeOf, placesOf, survey, withheld } from './map.ts';
 import { carried, common, cost, shared, sum } from './mods.ts';
 import { able, bedTime, bondAll, byId, clamp, gainXp, heal, here, kitSlots, settleDown, strain, surviveParts, teamCap, willing } from './people.ts';
@@ -125,7 +125,7 @@ function advance(s: GameState): void {
 }
 
 /** Where something lives, a team sees some of it at every encounter, and a medic sees more. It counts when they are home. */
-function watch(s: GameState, w: Place): void { if (!living(s.worlds[w.i], w.planet).length) return; const seen = (s.field!.haul.findings ??= {}); seen[w.biome] = (seen[w.biome] ?? 0) + (able(thereOf(s)).some(c => c.role === 'medic') ? BAL.life.medic : BAL.life.team); }
+function watch(s: GameState, w: Place): void { if (!living(s.worlds[w.i], w.planet).length) return; if (!s.flags.life_found) Object.assign(s.flags, { life_found: s.week, life_world: w.i, life_planet: w.planet }); const seen = (s.field!.haul.findings ??= {}); seen[w.biome] = (seen[w.biome] ?? 0) + (able(thereOf(s)).some(c => c.role === 'medic') ? BAL.life.medic : BAL.life.team); }
 
 // ---- one moment ---------------------------------------------------------------------------------------------------
 export function fieldChoose(s: GameState, id: string, lead?: string): Reply {
@@ -183,7 +183,7 @@ function recast(s: GameState): void {
   for (const [k, id] of Object.entries(cast)) if (s.field!.through!.includes(id)) cast[k] = pool.find(p => !Object.values(cast).includes(p)) ?? pool[0] ?? id;
 }
 /** Leave part of the haul behind. Says whether there was anything to leave. */
-function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0 || (offered() && Object.values(h.findings ?? {}).some(n => n)); for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); for (const b of Object.keys(h.findings ?? {}) as BiomeId[]) h.findings![b] = Math.floor(h.findings![b]! * share); return had; }
+function keep(f: Expedition, share: number): boolean { const h = f.haul, had = Object.values(h.res).some(n => n) || h.relics.length > 0 || h.study > 0 || Object.values(h.findings ?? {}).some(n => n); for (const k of Object.keys(h.res) as Res[]) h.res[k] = Math.floor(h.res[k]! * share); h.relics.splice(Math.ceil(h.relics.length * share)); h.kits.splice(Math.ceil(h.kits.length * share)); h.study = Math.floor(h.study * share); for (const b of Object.keys(h.findings ?? {}) as BiomeId[]) h.findings![b] = Math.floor(h.findings![b]! * share); return had; }
 
 // ---- home ------------------------------------------------------------------------------------------------------------
 /** Back at the gate. When there is somewhere else to go from there, and everybody can still stand, they may choose. */

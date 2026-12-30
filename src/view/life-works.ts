@@ -19,7 +19,7 @@ import { shared, surfaceMaterial } from './surface.ts';
 type P3 = [number, number, number];
 /** One hexagon as the landscape has it: where it lies, and what stands on it. */
 export interface Patch {
-  plot: { q: number; r: number; seen: boolean; core: string };
+  plot: { q: number; r: number; seen: boolean; core: string; alive?: boolean; idle?: boolean };
   at: THREE.Matrix4;
   back: THREE.Matrix4;
   art: Diorama;
@@ -199,6 +199,7 @@ const SIGNS: Record<string, Glint[]> = {
   work_dig: [{ at: [-0.05, 0.13, 0.05], color: '#5fe0d2', size: 0.12, beat: 'pulse', day: 0.2, soft: true }],
   work_table: [{ at: [0, 0.058, 0], color: '#ffd9a0', size: 0.07, beat: 'pulse', day: 0.35, soft: true }],
   work_garden: [{ at: [-0.062, 0.113, 0.355], color: '#dcebff', size: 0.03, beat: 'steady', day: 0.3 }],
+  work_field_lab: [{ at: [0.205, 0.25, -0.03], color: '#ffd27a', size: 0.075, beat: 'pulse', day: 1, soft: true }],
   work_site: [{ at: [0.24, 0.075, -0.12], color: '#ff9b3a', size: 0.04, beat: 'blink', day: 1 }],
   // one post hands it on to the next
   work_hedge: [-41, -24.6, -8.2, 8.2, 24.6, 41].map((d, i): Glint => {
@@ -270,6 +271,11 @@ const TASKS: Record<string, Task[]> = {
     [0.18, 0.075, 2.7, 'use', 12],
     [-0.1, 0.04, -2.9, 'lantern', 9, { tool: 'scanner' }],
   ],
+  work_field_lab: [
+    [-0.12, 0.21, BACK, 'lantern', 12, { tool: 'scanner' }],
+    [0.12, 0.22, BACK + 0.2, 'use', 9],
+    [0.3, 0.1, -2.2, 'gather', 8],
+  ],
   work_site: [
     [0.095, 0.155, BACK, 'aim', 26, { tool: 'welder' }],
     [-0.09, 0.31, BACK, 'gather', 9],
@@ -279,7 +285,7 @@ const TASKS: Record<string, Task[]> = {
   ],
 };
 /** Who gets people first when there are not enough of them. */
-const WANTED = ['work_site', 'work_dig', 'work_pit', 'work_mast', 'work_barn', 'work_table', 'work_garden', 'work_hedge'];
+const WANTED = ['work_site', 'work_dig', 'work_pit', 'work_field_lab', 'work_mast', 'work_barn', 'work_table', 'work_garden', 'work_hedge'];
 /** How many people a building has. */
 const CREW: Record<string, number> = {
   work_garden: 1,
@@ -289,6 +295,7 @@ const CREW: Record<string, number> = {
   work_pit: 2,
   work_table: 3,
   work_hedge: 1,
+  work_field_lab: 1,
   work_site: 2,
 };
 
@@ -660,6 +667,7 @@ function lay(f: Floor, list: Float32Array, m: THREE.Matrix4, tell: (at: number, 
 
 /** Something we have built: which, where, how large, and a number of its own. */
 interface Building {
+  idle?: boolean;
   name: string;
   base: THREE.Matrix4;
   size: number;
@@ -703,7 +711,7 @@ export class Works {
       vents: Vent[] = [],
       welds: Weld[] = [];
     this.machines(mine, s.silent);
-    if (!s.silent) for (const b of mine) this.outfit(b, vents, welds);
+    if (!s.silent) for (const b of mine) if (!b.idle) this.outfit(b, vents, welds);
     const post = s.silent || s.home ? undefined : s.patches[0].art.props.find(p => p.model === 'way_station');
     if (post) this.outpost(post, s, vents);
     if (s.home) this.site(s, vents, welds);
@@ -711,7 +719,8 @@ export class Works {
     this.sparks.set(welds);
     this.place(shared.uTime.value);
     if (s.silent) return;
-    this.herd.set(s.home ? null : s.biome, floor, s.look, s.stage);
+    const homes = s.patches.flatMap(p => (p.plot.alive ? [new THREE.Vector3().setFromMatrixPosition(p.at)] : []));
+    this.herd.set(s.home ? null : s.biome, floor, s.look, s.stage, homes.map(h => [h.x, h.z]));
     const yards = mine.map(b => this.yard(b.base, b.name, floor));
     this.people(s, floor, mine, post);
     this.vehicles(
@@ -727,7 +736,7 @@ export class Works {
     for (const p of s.patches) {
       const prop = p.plot.seen && PARTS_OR_PEOPLE.has(p.plot.core) ? p.art.props.find(q => q.model === p.plot.core) : undefined;
       if (prop)
-        out.push({ name: prop.model, base: placing(prop, p.at).clone(), size: prop.s, seed: rough(p.plot.q * 7 + p.plot.r * 13, s.look % 50) });
+        out.push({ name: prop.model, base: placing(prop, p.at).clone(), size: prop.s, seed: rough(p.plot.q * 7 + p.plot.r * 13, s.look % 50), idle: p.plot.idle });
     }
     return out;
   }
@@ -850,7 +859,7 @@ export class Works {
       r = dice(s.look + 17),
       turnOf = (b: THREE.Matrix4) => Math.atan2(b.elements[8], b.elements[10]);
     const jobs = mine.map(b =>
-      (TASKS[b.name] ?? []).map(([x, z, turn, act, seconds, more]): Job & { stays?: boolean } => {
+      (b.idle ? [] : TASKS[b.name] ?? []).map(([x, z, turn, act, seconds, more]): Job & { stays?: boolean } => {
         v.set(x, 0, z).applyMatrix4(b.base);
         return { x: v.x, z: v.z, face: turn + turnOf(b.base), act, seconds, ...more };
       }),

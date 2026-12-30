@@ -121,6 +121,12 @@ export class Squad implements Cast {
     return this.promise(done => this.later(1200, () => { done(); this.faceAll(false); }));
   }
 
+  stumble(id: string): Promise<void> {
+    const m = this.members.get(id); if (!m || m.piece.down || this.calm) return DONE;
+    m.piece.fall(true);
+    return this.promise(done => this.later(900, () => { m.piece.fall(false); this.faceAll(false); done(); }));
+  }
+
   rise(id: string): void {
     const m = this.members.get(id); if (!m || !m.piece.down || m.carriedBy) return;
     m.piece.fall(false); if (this.calm) { m.piece.tick(5); m.piece.tick(5); }
