@@ -10,8 +10,10 @@ import { byId } from '../core/people.ts';
 import { now } from '../core/time.ts';
 import type { Approach, Change, Difficulty, GameState, KitId, News, Reply, WorkId } from '../core/types.ts';
 
+/** Whether an address asks for battles. A link out of a sentence takes the comma or the full stop behind it along, and that has to work too. */
+export const asksForBattle = (address: string): boolean => /[?&#]battle(?![a-z])/i.test(address);
 /** Battles on the ground are being tried out: only with ?battle in the address of the page. */
-export const trial: boolean = typeof location !== 'undefined' && new URLSearchParams(location.search).has('battle');
+export const trial: boolean = typeof location !== 'undefined' && [location.search, location.hash].some(asksForBattle);
 
 // ---- what is on screen -------------------------------------------------------------------------------------------
 export type Panel = 'station' | 'crew' | 'research' | 'envoys' | 'questions' | 'menu' | 'help';
