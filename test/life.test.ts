@@ -142,7 +142,7 @@ describe('a team that is driven off', () => {
 
 describe('a saved game', () => {
   it('goes on from version 7, from the version before this one and from the present one', () => {
-    for (const version of [7, VERSION - 1, VERSION]) { const s = newGame(5); s.version = version; if (version < VERSION) delete (s as Partial<GameState>).life; expect(upgrade(s)).toBe(true); expect(s.version).toBe(VERSION); expect(s.life).toEqual({}); skip(s, WEEK); expect(s.week).toBe(2); }
+    for (const version of [7, 13, VERSION - 1, VERSION]) { const s = newGame(5); s.version = version; if (version < 14) delete (s as Partial<GameState>).life; expect(upgrade(s)).toBe(true); expect(s.version).toBe(VERSION); expect(s.life).toEqual({}); skip(s, WEEK); expect(s.week).toBe(2); }
     const old = asWeeks(newGame(5)); delete (old as Partial<GameState>).life; expect(upgrade(old)).toBe(true); expect(old.life).toEqual({});
   });
 });

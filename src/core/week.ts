@@ -8,11 +8,12 @@ import type { FoeDef, LastingDef } from './defs.ts';
 import { closing, fight, forecast, newClash } from './clash.ts';
 import { apply, gain } from './fx.ts';
 import { lookRound } from './ground.ts';
-import { broke, echoFade, incomeOf, mandateDrift } from './income.ts';
+import { broke, echoWeek, incomeOf, mandateDrift } from './income.ts';
 import { labour, paceOf, underWay, type Pace, type Tell } from './labour.ts';
 import { sum, working } from './mods.ts';
 import { able, bedTime, byId, clamp, gainXp, here, mourn, recruitFromEarth, rosterCap, settleDown, strain, teamCap } from './people.ts';
 import { lapse, powerDay, powerIds, quarrel, say } from './powers.ts';
+import { listener, resident, sendHome, tradeWeek, warning } from './purpose.ts';
 import { chance, pick, weighted } from './rng.ts';
 import { episode, expire, lastLit, minded, overdue, post, silentNear, tellStory } from './story.ts';
 import { note } from './text.ts';
@@ -25,7 +26,7 @@ export { chargeTime, echoDrift, incomeLines, incomeOf, mandateDrift, nextWindow,
 // ---- raids ---------------------------------------------------------------------------------------------------
 /** The chance in a hundred of an attack within a week, as loud as we are now. */
 export const raidOdds = (s: GameState): number => (s.week < BAL.raid.earliest || s.raidRest > 0 || s.powers.escheat.treaties.includes('stay') ? 0 : Math.max(0, Math.min(BAL.raid.most, Math.round((s.echo - BAL.raid.from) * BAL.raid.perEcho * (1 + sum(s, 'raid_odds') / 100) * BAL.difficulty[s.difficulty].raids))));
-export const defenders = (s: GameState): Crew[] => here(s).filter(c => c.state !== 'away' && c.state !== 'hurt' && c.hp > 0);
+export const defenders = (s: GameState): Crew[] => here(s).filter(c => c.state !== 'away' && c.state !== 'posted' && c.state !== 'hurt' && c.hp > 0);
 export const defenderCap = (s: GameState): number => teamCap(s) + 1;
 export const bestDefenders = (s: GameState): Crew[] => [...defenders(s)].sort((a, b) => b.skill.force * 2 + b.skill.scout + b.hp - (a.skill.force * 2 + a.skill.scout + a.hp)).slice(0, defenderCap(s));
 function raidFoe(s: GameState): FoeId { const tier = s.season, list = (Object.keys(FOES) as FoeId[]).filter(f => (FOES[f] as FoeDef).tags.includes('law') && (FOES[f] as FoeDef).tier[0] <= tier + 1 && (FOES[f] as FoeDef).tier[1] >= tier); return weighted(s, list.length ? list : (Object.keys(FOES) as FoeId[]), () => 1)!; }
@@ -61,8 +62,10 @@ export const keptLit = (s: GameState, w: World): boolean => (w.feature === 'grea
 export const nextSilent = (s: GameState): World[] => s.worlds.filter(w => w.kind === 'world' && !w.coda && !w.silent && !keptLit(s, w)).map(w => ({ w, v: w.ring * 1000 - (w.station ? 300 : 0) + ((w.look * 7919 + s.seed) % 600) })).sort((a, b) => b.v - a.v).map(o => o.w);
 /** Systems that fall silent in a week, at this moment of the story. */
 export function hushPace(s: GameState): number { if (s.season < 3) return 0; const age = s.week - (s.flags.hush_since ?? s.week); return (BAL.hush.rate + Math.max(0, age) * BAL.hush.grow) * (1 - Math.min(BAL.hush.most, sum(s, 'hush'))) * BAL.difficulty[s.difficulty].hush; }
-export function silence(s: GameState, w: World, lines: Change[]): void { w.silent = true; s.computer.list = s.computer.list.filter(i => i !== w.i); const had = w.station || w.building; w.station = 0; w.building = 0; if (w.site) { const id = w.site; w.site = ''; s.threads = s.threads.filter(t => t.id !== id); if (episode(id)?.late) s.later.push({ scene: id, at: now(s) + weeks(1), world: 0, planet: 0 }); else { s.done.push(id); s.flags[`missed_${id}`] = 1; } } if (w.rescue) loseMissing(s, w, lines); if (w.know >= 2) lines.push({ text: `${w.name} has gone silent${had ? ', and our outpost with it' : ''}`, tone: 'bad', kind: 'hush' }); note(s, `${w.name} went silent.`, 'hush'); s.log.at(-1)!.at = w.i; }
+export function silence(s: GameState, w: World, lines: Change[]): void { w.silent = true; s.computer.list = s.computer.list.filter(i => i !== w.i); const had = w.station || w.building; sendBack(s, w, c => lines.push({ text: `${c.short} comes home from ${w.name}`, tone: 'plain', kind: 'crew' })); w.station = 0; w.building = 0; if (w.site) { const id = w.site; w.site = ''; s.threads = s.threads.filter(t => t.id !== id); if (episode(id)?.late) s.later.push({ scene: id, at: now(s) + weeks(1), world: 0, planet: 0 }); else { s.done.push(id); s.flags[`missed_${id}`] = 1; } } if (w.rescue) loseMissing(s, w, lines); if (w.know >= 2) lines.push({ text: `${w.name} has gone silent${had ? ', and our outpost with it' : ''}`, tone: 'bad', kind: 'hush' }); note(s, `${w.name} went silent.`, 'hush'); s.log.at(-1)!.at = w.i; }
 function loseMissing(s: GameState, w: World, lines: Change[]): void { for (const id of w.rescue?.crew ?? []) { const c = byId(s, id); if (c?.state === 'missing') { c.state = 'dead'; s.stats.lost++; if (c.lost) c.lost.how = 'never found'; lines.push({ text: `${c.short} was never found`, tone: 'bad', kind: 'death' }); note(s, `${c.name} was never found.`, 'crew'); } } w.rescue = null; }
+
+const sendBack = (s: GameState, w: World, say: (c: Crew) => void): void => { const c = resident(s, w); if (c) { sendHome(c); say(c); } };
 
 // ---- the clock -----------------------------------------------------------------------------------------------
 const RES: Res[] = ['supply', 'bellmetal', 'influence'], METERS: Meter[] = ['mandate', 'echo', 'wall'], EPS = 1e-6;
@@ -70,7 +73,7 @@ const RES: Res[] = ['supply', 'bellmetal', 'influence'], METERS: Meter[] = ['man
 const STORY = 4, POST = 92, PATROL = 128, QUARREL = 66, POWER = (n: number): number => 34 + n * 21, NIGHTS = new Set(Array.from({ length: 7 }, (_, d) => Math.round((d + 0.12) * DAY)));
 /** What a second is worth while nothing changes. */
 interface Flow extends Pace { res: Record<Res, number>; meter: Record<Meter, number>; hush: number }
-const flowOf = (s: GameState): Flow => ({ ...paceOf(s), res: { supply: incomeOf(s, 'supply'), bellmetal: incomeOf(s, 'bellmetal'), influence: incomeOf(s, 'influence'), insight: 0 }, meter: { mandate: mandateDrift(s), echo: echoFade(s), wall: sum(s, 'mend') }, hush: hushPace(s) });
+const flowOf = (s: GameState): Flow => ({ ...paceOf(s), res: { supply: incomeOf(s, 'supply'), bellmetal: incomeOf(s, 'bellmetal'), influence: incomeOf(s, 'influence'), insight: 0 }, meter: { mandate: mandateDrift(s), echo: echoWeek(s), wall: sum(s, 'mend') }, hush: hushPace(s) });
 /** A weekly amount, second by second. Whole units only; the rest waits. True when a unit came or went. */
 function drip(s: GameState, k: Res | Meter, perWeek: number, move: (n: number) => void): boolean {
   if (!perWeek) return false; const all = (s.part[k] ?? 0) + perWeek / WEEK, n = all >= 1 - EPS ? Math.floor(all + EPS) : all <= -1 + EPS ? Math.ceil(all - EPS) : 0; s.part[k] = all - n; if (n) move(n); return n !== 0;
@@ -100,18 +103,22 @@ function world(s: GameState, f: Flow, tell: Tell, lines: News[]): boolean {
   for (const c of s.cards) if (!lying.has(c.id)) tell(`A message: ${SCENES[c.scene].title}`, 'plain', 'card', { call: true, to: { to: 'card', card: c.id } });
   powerIds.forEach((id, n) => { if (t === POWER(n)) { powerDay(s, id, tell); turn = true; } }); if (t === QUARREL) { quarrel(s, tell); turn = true; }
   if (t === PATROL) stripped(s, tell); for (const w of s.worlds) if (w.station === 1 && t === (w.i * 17) % WEEK) lookRound(w);
-  if (NIGHTS.has(t) && !s.queue.length) { const p = raidOdds(s) / 100; if (p > 0 && chance(s, 100 * (1 - (1 - p) ** (1 / 7)))) startRaid(s); }
+  if (NIGHTS.has(t) && !s.queue.length && !s.coming) { const p = raidOdds(s) / 100; if (p > 0 && chance(s, 100 * (1 - (1 - p) ** (1 / 7)))) approach(s, tell); }
+  if (s.coming && s.coming.at <= now(s) && !s.queue.length) { if (s.powers.escheat.treaties.includes('stay')) { delete s.coming; tell('The wardens have had their tribute, and turn back', 'good', 'raid'); } else { const { foe } = s.coming; delete s.coming; startRaid(s, foe); } }
   if (s.mandate <= 0) s.queue.push({ type: 'ending', id: 'closed' }); else if (s.wall <= 0) s.queue.push({ type: 'ending', id: 'drowned' });
   return turn;
+}
+function approach(s: GameState, tell: Tell): void {
+  const lead = warning(s); if (!lead) { startRaid(s); return; } const foe = raidFoe(s); s.coming = { at: now(s) + lead, foe }; tell(`The listening post on ${listener(s)!.name} hears them: ${FOES[foe].name}, at our gate in ${span(lead)}`, 'bad', 'raid', { call: true, to: { to: 'station' } });
 }
 /** Monday, midnight: seasons turn, new files arrive from Earth, and people get over things. */
 function newWeek(s: GameState, tell: Tell, add: (list: Change[]) => void): void {
   if (s.season === 1 && s.week >= BAL.story.seasonTwo) { s.season = 2; s.queue.push({ type: 'season', n: 2 }); } if (s.season === 2 && s.week >= BAL.story.seasonThree) { s.season = 3; s.queue.push({ type: 'season', n: 3 }); } if (s.season >= 3) s.flags.hush_seen = 1;
-  add(mourn(s)); if (s.week % BAL.recruit.every === 0) { s.candidates = []; if (s.week >= BAL.recruit.from) { for (let i = 0; i < BAL.recruit.offers; i++) s.candidates.push(recruitFromEarth(s)); tell('New personnel files from the Council', 'plain', 'crew', { to: { to: 'crew' } }); } }
+  add(mourn(s)); tradeWeek(s, text => tell(text, 'good', 'station', { call: true })); if (s.week % BAL.recruit.every === 0) { s.candidates = []; if (s.week >= BAL.recruit.from) { for (let i = 0; i < BAL.recruit.offers; i++) s.candidates.push(recruitFromEarth(s)); tell('New personnel files from the Council', 'plain', 'crew', { to: { to: 'crew' } }); } }
   if (here(s).length < BAL.recruit.floor && here(s).length < rosterCap(s)) { const c = recruitFromEarth(s); s.crew.push(c); tell(`${c.name} has been sent down to us. We did not have to ask`, 'good', 'crew', { to: { to: 'person', crew: c.id } }); }
 }
 /** Once a week wardens may find one of our outposts. */
-function stripped(s: GameState, tell: Tell): void { for (const w of s.worlds) if (w.station === 1 && !w.silent && !w.coda && chance(s, BAL.raid.station * (s.echo / 100) * (s.powers.escheat.treaties.includes('stay') ? 0 : 1) * Math.max(0.2, 1 - sum(s, 'defence') / 60))) { w.station = 0; w.building = weeks(1); tell(`Wardens stripped our outpost on ${w.name}. ${span(w.building)} to get it running again`, 'bad', 'raid', { call: true, to: { to: 'world', world: w.i } }); } }
+function stripped(s: GameState, tell: Tell): void { for (const w of s.worlds) if (w.station === 1 && !w.silent && !w.coda && chance(s, BAL.raid.station * (s.echo / 100) * (s.powers.escheat.treaties.includes('stay') ? 0 : 1) * Math.max(0.2, 1 - sum(s, 'defence') / 60))) { sendBack(s, w, c => tell(`${c.short} comes home from ${w.name}`, 'bad', 'crew', { to: { to: 'person', crew: c.id } })); w.station = 0; w.building = weeks(1); tell(`Wardens stripped our outpost on ${w.name}. ${span(w.building)} to get it running again`, 'bad', 'raid', { call: true, to: { to: 'world', world: w.i } }); } }
 
 /** Why the clock cannot run now, if it cannot. */
 export function clockReply(s: GameState): Reply { if (s.ending) return { ok: false, why: 'It is over.' }; if (s.field) return { ok: false, why: 'The clock at home waits for the team.' }; if (s.queue.length || s.raid) return { ok: false, why: 'Something needs your answer first.' }; return { ok: true }; }

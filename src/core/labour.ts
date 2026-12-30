@@ -4,6 +4,7 @@ import { BAL } from '../content/balance.ts';
 import { ROOMS } from '../content/rooms.ts';
 import { TOPICS } from '../content/topics.ts';
 import { WORKS } from '../content/works.ts';
+import { FOES } from '../content/foes.ts';
 import { addressCost, addressPoints, calculate } from './address.ts';
 import type { TopicDef } from './defs.ts';
 import { trainingTime, trainSecond } from './training.ts';
@@ -14,7 +15,7 @@ import { hearCoda } from './map.ts';
 import { sum } from './mods.ts';
 import { bedTime, clamp, strain } from './people.ts';
 import { note } from './text.ts';
-import { WEEK } from './time.ts';
+import { now, WEEK } from './time.ts';
 import type { BiomeId, GameState, News, Target, TopicId, World } from './types.ts';
 
 const EPS = 1e-6;
@@ -89,7 +90,7 @@ export function labour(s: GameState, p: Pace, tell: Tell, idle = false): boolean
   }
   if (trainSecond(s, tell)) done = true;
   for (const c of s.crew) {
-    if (c.state === 'dead' || c.state === 'missing' || c.state === 'held' || s.field?.team.includes(c.id)) continue; if (c.state === 'ready' && c.hp < c.maxHp) { c.state = 'hurt'; c.left = bedTime(s, c); } const resting = c.state === 'ready' || c.state === 'hurt' || c.state === 'training';
+    if (c.state === 'dead' || c.state === 'missing' || c.state === 'held' || s.field?.team.includes(c.id)) continue; if (c.state === 'ready' && c.hp < c.maxHp) { c.state = 'hurt'; c.left = bedTime(s, c); } const resting = c.state === 'ready' || c.state === 'hurt' || c.state === 'training' || c.state === 'posted';
     if (c.left > 0 && --c.left === 0) { if (c.state === 'hurt') { c.hp = c.maxHp; tell(`${c.short} is fit for duty again`, 'good', 'crew', { to: { to: 'person', crew: c.id } }); } else if (c.state === 'away' || c.state === 'resting') tell(`${c.short} is back at the base`, 'good', 'crew', { to: { to: 'person', crew: c.id } }); c.state = 'ready'; }
     if (!resting || c.strain <= 0) { c.calm = 0; continue; } c.calm = (c.calm ?? 0) + p.ease; if (c.calm >= 1 - EPS) { c.calm = 0; strain(c, -1); }
   }
@@ -118,6 +119,7 @@ export function coming(s: GameState): Coming[] {
   for (const w of s.worlds) { add(`The outpost on ${w.name}`, 'station', w.building, { to: 'world', world: w.i }); if (working(w)) w.planets.forEach((p, planet) => { for (const b of p.works) add(`${WORKS[b.id].name} on ${p.name}`, 'station', b.left, { to: 'ground', world: w.i, planet, at: b.at }, true); }); }
   for (const c of s.crew) if (c.state === 'hurt' || c.state === 'resting' || (c.state === 'away' && c.left > 0)) add(c.state === 'hurt' ? `${c.short} is fit again` : `${c.short} is back`, 'crew', c.left, { to: 'person', crew: c.id }, true);
   for (const c of s.crew) if (c.training) add(`${c.short} has finished training`, 'crew', trainingTime(s, c), { to: 'person', crew: c.id }, true);
+  if (s.coming) add(`${FOES[s.coming.foe].name} at our gate`, 'raid', s.coming.at - now(s), { to: 'station' });
   return out.sort((a, b) => a.seconds - b.seconds);
 }
 /** What skipping ahead goes to. */

@@ -29,7 +29,7 @@ export const nodeOf = (run: SceneRun): Node => {
 export const tellings = (id: string): number => 1 + ((sceneOf(id) as Encounter).variants?.length ?? 0);
 
 /** Everyone who could step into a scene, given where it happens. */
-const present = (s: GameState, st: Stage): Crew[] => (st.team ? able(st.team) : here(s).filter(c => c.state !== 'away' && c.hp > 0));
+const present = (s: GameState, st: Stage): Crew[] => (st.team ? able(st.team) : here(s).filter(c => c.state !== 'away' && c.state !== 'posted' && c.hp > 0));
 /** The people a check is made with: the team, or the three best at the station. */
 export const party = (s: GameState, st: Stage, skill: Skill): Crew[] => (st.team ? able(st.team) : [...present(s, st)].sort((a, b) => skillOf(b, skill) - skillOf(a, skill) || a.id.localeCompare(b.id)).slice(0, 3));
 export const parOf = (s: GameState, st: Stage): number => (st.world && st.team ? BAL.par.world[st.world.tier - 1] : BAL.par.station[s.season - 1]) + BAL.difficulty[s.difficulty].par;

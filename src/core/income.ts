@@ -2,6 +2,7 @@
 import { BAL } from '../content/balance.ts';
 import { landIncome } from './ground.ts';
 import { income, sum } from './mods.ts';
+import { purposeEcho, purposeLines } from './purpose.ts';
 import { here } from './people.ts';
 import type { GameState, Res } from './types.ts';
 
@@ -19,6 +20,7 @@ export function incomeLines(s: GameState, res: Res): Line[] {
   if (posts) out.push({ text: 'Outposts', v: posts });
   if (land) out.push({ text: 'What we built on other planets', v: land });
   if (more) out.push({ text: 'Rooms, friends and treaties', v: more });
+  out.push(...purposeLines(s, res));
   return out.filter(l => l.v);
 }
 export const incomeOf = (s: GameState, res: Res): number => incomeLines(s, res).reduce((n, l) => n + l.v, 0);
@@ -28,7 +30,8 @@ export const broke = (s: GameState): boolean => s.res.supply <= 0 && incomeOf(s,
 /** How much of the Echo dies away in a week, before rounding: a part of what is left, so loud weeks are forgotten and loud months are not. */
 export const echoFade = (s: GameState): number => (s.echo <= 0 ? 0 : -Math.max(1, (s.echo * (BAL.echo.fade + sum(s, 'hush_sound'))) / 100));
 /** The same as a whole number, for the screen. */
-export const echoDrift = (s: GameState): number => { const v = Math.round(echoFade(s)); return v === 0 ? 0 : v; };
+export const echoWeek = (s: GameState): number => echoFade(s) + purposeEcho(s);
+export const echoDrift = (s: GameState): number => { const v = Math.round(echoWeek(s)); return v === 0 ? 0 : v; };
 /** What a week does to the patience of the Council. */
 export const mandateDrift = (s: GameState): number => -BAL.mandate.drift[s.season - 1] + sum(s, 'drift') - (broke(s) ? BAL.mandate.broke : 0);
 /** Windows the reactor charges at the same time. */

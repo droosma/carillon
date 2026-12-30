@@ -23,6 +23,7 @@ import { list, note, plural } from './text.ts';
 import { span } from './time.ts';
 import { onWayHome } from './story.ts';
 import { nextWindow } from './income.ts';
+import { shareOf } from './purpose.ts';
 import { SKILLS, type Approach, type Change, type Check, type Crew, type Encounter, type Expedition, type GameState, type KitId, type Reply, type Res, type Skill, type Tag, type TacticId, type Place, type World, type BiomeId } from './types.ts';
 
 export const teamOf = (s: GameState): Crew[] => (s.field?.team ?? []).map(id => byId(s, id)).filter((c): c is Crew => !!c);
@@ -82,9 +83,27 @@ export function onReply(s: GameState, w: Place, a: Approach = s.field?.approach 
 export function goOn(s: GameState, w: Place, approach: Approach): Reply {
   const r = onReply(s, w, approach); if (!r.ok) return r; if (s.worlds[w.i].know < 2) learned(s, s.worlds[w.i]); const f = s.field!, from = standing(s), team = teamOf(s), price = tripCost(s, w, team.length, approach, s.worlds[f.world]), own = Math.min(price, f.haul.res.supply ?? 0); f.haul.res.supply = (f.haul.res.supply ?? 0) - own; s.res.supply -= price - own;
   s.echo = clamp(s.echo + echoOf(s, approach, team.length)); s.stats.openings++; s.stats.trips++; for (const c of team) c.trips++; apply(s, [['strain', 'all', BAL.strain.trip + BAL.trip.onStrain]], { team, extra: carried(f.kits, f.approach) });
-  Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: w.planet, approach, stage: 0, stages: BAL.approach[approach].stages, finished: false, settled: false, pip: 0, next: null, down: {}, run: null, clash: null, seen: f.seen.filter(k => k !== 'rescue'), spent: [] }); delete f.tried; delete f.opened;
+  Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: w.planet, approach, stage: 0, stages: BAL.approach[approach].stages, finished: false, settled: false, pip: 0, next: null, down: {}, run: null, clash: null, seen: f.seen.filter(k => k !== 'rescue'), spent: [] }); delete f.tried; delete f.opened; delete f.rested;
   salve(s);
   note(s, `${list(team.map(c => c.short))} went on from ${from.name} to ${w.name}.`, 'trip'); arrive(s, w); return { ok: true };
+}
+
+// ---- havens ------------------------------------------------------------------------------------------------------
+export const havens = (s: GameState): World[] => { const f = s.field; return f ? s.worlds.filter(w => shareOf(s, w, 'haven') > 0 && connects(s, s.worlds[f.world], w)) : []; };
+const weary = (c: Crew): boolean => c.hp < c.maxHp || c.strain > 0;
+export function havenReply(s: GameState, w: World): Reply {
+  const f = s.field; if (f?.step !== 'gate') return no('The team is not at a gate.'); if (!havens(s).includes(w)) return no('We have no haven there that this gate reaches.'); if (f.rested) return no('They have rested already.');
+  const team = teamOf(s); if (!team.some(weary)) return no('Nobody needs to rest.'); if (w.i === f.world) return { ok: true };
+  const price = tripCost(s, w, team.length, 'quiet', s.worlds[f.world]); return (f.haul.res.supply ?? 0) + s.res.supply < price ? no(`Needs ${price} Supply.`) : { ok: true };
+}
+export function toHaven(s: GameState, w: World): Reply {
+  const r = havenReply(s, w); if (!r.ok) return r; const f = s.field!, team = teamOf(s), share = shareOf(s, w, 'haven');
+  if (w.i !== f.world) {
+    const price = tripCost(s, w, team.length, 'quiet', s.worlds[f.world]), own = Math.min(price, f.haul.res.supply ?? 0); f.haul.res.supply = (f.haul.res.supply ?? 0) - own; s.res.supply -= price - own; s.echo = clamp(s.echo + echoOf(s, 'quiet', team.length)); s.stats.openings++;
+    Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: 0, stage: 0, finished: false, settled: true }); delete f.tried; delete f.opened; note(s, `${list(team.map(c => c.short))} went to the haven on ${w.name}.`, 'trip');
+  }
+  for (const c of team) { heal(c, Math.ceil((c.maxHp - c.hp) * share)); strain(c, -Math.ceil(c.strain * share)); }
+  f.rested = true; f.before = (f.before ?? 0) + 1; (f.told ??= []).push({ text: `The team rested in the haven on ${w.name}`, tone: 'good', kind: 'heal' }); return { ok: true };
 }
 
 // ---- the deck ----------------------------------------------------------------------------------------------------
@@ -189,7 +208,7 @@ function keep(f: Expedition, share: number): boolean { const h = f.haul, had = O
 /** Back at the gate. When there is somewhere else to go from there, and everybody can still stand, they may choose. */
 function finish(s: GameState, routed: boolean): Reply {
   const f = s.field!, team = teamOf(s); if (routed || f.routed || f.through?.length || bladeOut(s, s.worlds[f.world], f.planet) || s.stats.trips < BAL.trip.onFrom || team.some(c => c.hp <= 0 || c.state !== 'away')) return leave(s, routed); const was = f.step; f.step = 'gate'; settle(s, team);
-  if ([...onward(s), ...nearby(s)].some(p => onReply(s, p, 'quiet').ok)) { f.run = null; f.clash = null; f.next = null; return { ok: true }; } f.step = was; return leave(s, false);
+  if ([...onward(s), ...nearby(s)].some(p => onReply(s, p, 'quiet').ok) || havens(s).some(w => havenReply(s, w).ok)) { f.run = null; f.clash = null; f.next = null; return { ok: true }; } f.step = was; return leave(s, false);
 }
 /** What a place gave us, apart from what the team carries: new addresses, a new system on the map, and whatever its people learned. Once for every stop. */
 function settle(s: GameState, home: Crew[]): void {
