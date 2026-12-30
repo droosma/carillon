@@ -12,8 +12,9 @@ import { homes, living, studyPace } from '../src/core/life.ts';
 import { rallies, wound } from '../src/core/people.ts';
 import { findingsBrief } from '../src/core/station.ts';
 import { WEEK } from '../src/core/time.ts';
-import { choosePlot, labSpots, PlotPanel, understanding } from '../src/ui/land.tsx';
-import { unstudied } from '../src/ui/map.tsx';
+import { choosePlot, labSpots, lit, PlotPanel, understanding } from '../src/ui/land.tsx';
+import { Strip, unstudied } from '../src/ui/map.tsx';
+import { habitats } from '../src/ui/research.tsx';
 import { begin, ui } from '../src/ui/session.ts';
 import type { GameState, World } from '../src/core/types.ts';
 import { lab, outposts, skip } from './helpers.ts';
@@ -45,6 +46,19 @@ describe('a hexagon where something lives', () => {
   it('says nothing about it before it is surveyed', () => {
     const { s, w, home } = alive(); w.planets[0].known = 1; expect(knows(w.planets[0], home)).toBe(false);
     const text = words(panel(s, w, home)); expect(text).toContain('Not surveyed'); expect(text).not.toContain(LIFE.meadow.name);
+  });
+  it('lights nothing when it is chosen before it is surveyed', () => {
+    const { s, w, home } = alive(); expect(lit(s, w, 0, home).size).toBeGreaterThan(0);
+    w.planets[0].known = 1; expect(lit(s, w, 0, home).size).toBe(0);
+  });
+  it('leads to a lab spot that touches what we have, also when there is no Supply', () => {
+    const { s, w, home } = alive(), p = w.planets[0]; s.res.supply = 0;
+    press(panel(s, w, home).find(n => words(n) === 'Put a field lab beside it')!);
+    expect(around(ui.land!.at).some(t => t === 0 || p.works.some(k => k.at === t))).toBe(true);
+  });
+  it('offers no lab when there is nothing left to find out', () => {
+    const { s, w, home } = alive(); s.life.meadow = 100; const text = words(panel(s, w, home));
+    expect(text).not.toContain('Put a field lab beside it'); expect(text).not.toContain('has to stand beside it');
   });
   it('says what it is, how far we understand it, and that a lab has to stand beside it', () => {
     const { s, w, home } = alive(), text = words(panel(s, w, home));
@@ -101,10 +115,38 @@ describe('the first time a team finds life', () => {
     expect(a.target).toMatchObject({ to: 'ground', world: w.i, planet: 0, work: 'field_lab' });
     lab(w, 1); expect(advise(s).rule).not.toBe(29);
   });
+  it('is still said after weeks in which something more urgent spoke, and for one week after it was on screen', () => {
+    const { s, w } = alive(); s.flags.veteran = 1; s.mandate = 60; s.cards = []; s.stats.trips = 3; s.week = 2; Object.assign(s.flags, { life_found: 2, life_world: w.i, life_planet: 0 });
+    s.wall = 30; s.res.supply = 500; expect(advise(s).rule).toBe(1);
+    s.week = 6; s.wall = 100; const say = (Strip({ s }) as unknown as Node), button = nodes(say).find(n => n.props.class === 'say')!;
+    expect(advise(s).rule).toBe(29); expect(s.flags.met_life).toBeUndefined();
+    (button as unknown as { ref: (el: object) => void }).ref({}); expect(s.flags.met_life).toBe(6);
+    s.week = 7; expect(advise(s).rule).toBe(29); s.week = 8; expect(advise(s).rule).not.toBe(29);
+  });
+  it('is dropped when nothing lives there any more', () => {
+    const { s, w } = alive(); s.flags.veteran = 1; s.wall = 100; s.mandate = 60; s.cards = []; s.stats.trips = 3; s.week = 2; Object.assign(s.flags, { life_found: 2, life_world: w.i, life_planet: 0 });
+    expect(advise(s).rule).toBe(29); w.planets[0].spoiled = homes(w, 0); expect(advise(s).rule).not.toBe(29);
+  });
   it('is remembered when a team first brings findings', () => {
     const s = newGame(5), w = s.worlds[s.flags.first_world];
     expect(run(s, { do: 'launch', world: w.i, planet: 0, team: s.crew.slice(0, 2).map(c => c.id), approach: 'standard', kits: [] }).ok).toBe(true);
     expect(s.flags).toMatchObject({ life_found: 1, life_world: w.i, life_planet: 0 });
+  });
+});
+
+describe('where a kind of life could be studied', () => {
+  const sign = (s: GameState, w: World): string => { for (const o of s.worlds) if (o !== w) for (const p of o.planets) if (p.biome === 'meadow') p.biome = 'salt'; return habitats(s, 'meadow'); };
+  it('is a planet with an outpost and ground for a lab', () => {
+    const { s, w } = alive(); expect(sign(s, w)).toBe(`A lab could go up on ${w.planets[0].name}.`);
+  });
+  it('is not proposed again where a lab stands', () => {
+    const { s, w } = alive(); lab(w, 1); expect(sign(s, w)).toBe(`A field lab already stands on ${w.planets[0].name}.`);
+  });
+  it('asks for an outpost where there is none', () => {
+    const { s, w } = alive(); w.station = 0; expect(sign(s, w)).toBe(`${w.planets[0].name} would need an outpost first.`);
+  });
+  it('is not a planet where no hexagon can take a lab', () => {
+    const { s, w } = alive(); w.planets[0].known = 1; expect(sign(s, w)).toBe(`No hexagon on ${w.planets[0].name} can take a lab yet.`);
   });
 });
 

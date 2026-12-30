@@ -127,10 +127,12 @@ export function Seals({ s }: { s: GameState }) {
 }
 
 // ---- bottom: who is free, and what now -------------------------------------------------------------------------------------
+/** Put on the button of the line about the first life, so that it counts from when it can be read. */
+const told = (el: HTMLElement | null): void => { if (el && game().flags.met_life === undefined) act({ do: 'life_told' }); };
 export function Strip({ s }: { s: GameState }) {
   const list = s.crew.filter(c => c.state !== 'dead'), order = { ready: 0, resting: 1, hurt: 2, training: 2, away: 3, held: 4, missing: 5, dead: 6 }, a = advise(s, ui.quiet), undoable = undoName();
   return <footer class="strip">
-    <div class={cx('advice', explaining() && 'waits')}><Mask id="griet" size={38} /><button type="button" class="say" onClick={() => go(a.target)}>{a.text}</button>{HUSHABLE.has(a.rule) && <button type="button" class="hush" aria-label="Not now" onClick={() => set({ quiet: { ...ui.quiet, [a.rule]: s.week - 1 } })}><Icon name="close" size={13} /></button>}</div>
+    <div class={cx('advice', explaining() && 'waits')}><Mask id="griet" size={38} /><button type="button" class="say" ref={a.rule === 29 && !explaining() && !ui.back && !ui.elsewhere ? told : undefined} onClick={() => go(a.target)}>{a.text}</button>{HUSHABLE.has(a.rule) && <button type="button" class="hush" aria-label="Not now" onClick={() => set({ quiet: { ...ui.quiet, [a.rule]: s.week - 1 } })}><Icon name="close" size={13} /></button>}</div>
     {shown(s, 'crew') || ui.plan ? <div class="crew" role="group" aria-label="Crew">{[...list].sort((x, y) => order[x.state] - order[y.state]).map(c => <Mate key={c.id} c={c} />)}</div> : <span />}
     <div class="endweek">
       {undoable && <Button kind="quiet" icon="undo" hot="u" label={`Take back ${undoable}`} onClick={undo} tip={() => <p class="why">Take back {undoable}</p>} />}

@@ -8,6 +8,7 @@ import { SCENES } from '../content/index.ts';
 import { RES_NAME } from './fx.ts';
 import { echoOf, launchReply, suggest, targets } from './field.ts';
 import { ideas, prospect, working, type Idea } from './ground.ts';
+import { living } from './life.ts';
 import { connects } from './map.ts';
 import { WORKS } from '../content/works.ts';
 import { here, willing } from './people.ts';
@@ -46,6 +47,8 @@ export function toMeet(s: GameState): NumberId | null {
 export function meet(s: GameState, id: NumberId, card = false): void { s.flags[`met_${id}`] = 1; if (card) { s.flags.card_at = now(s); s.flags.card_trips = s.stats.trips; } }
 /** What was heard stays heard when something is taken back, and the next card still waits. */
 export function stillHeard(from: GameState, to: GameState): void { for (const [k, v] of Object.entries(from.flags)) if (k.startsWith('met_') || k.startsWith('card_')) to.flags[k] = v; }
+/** The line about the first life has been on screen: from now on it has a week left. */
+export function lifeTold(s: GameState): void { s.flags.met_life ??= s.week; }
 /** Every planet we could go to right now: the story first, then new systems, safest and nearest first. */
 export const reachable = (s: GameState): Place[] => s.worlds.filter(w => connects(s, s.worlds[0], w)).flatMap(w => targets(s, w)).sort((a, b) => (a.site ? -9 : 0) - (b.site ? -9 : 0) || (a.know === 3 ? 1 : 0) - (b.know === 3 ? 1 : 0) || a.tier - b.tier || a.ring - b.ring || a.i - b.i || a.planet - b.planet);
 
@@ -103,8 +106,8 @@ export function advise(s: GameState, quiet: Record<number, number> = {}): Advice
   return say(20, 'Nothing here needs you, Director. Let the clock run. If the gate opens by itself, I will wake you.', { to: 'clock' });
 }
 function lifeFound(s: GameState): { world: number; planet: number; target: Target } | null {
-  const f = s.flags; if (!f.life_found || s.week > f.life_found + 1 || s.worlds.some(w => w.planets.some(p => p.works.some(k => (WORKS[k.id] as WorkDef).studies)))) return null;
-  const world = f.life_world, planet = f.life_planet, w = s.worlds[world], lab = ideas(s, w).find(i => i.planet === planet && (WORKS[i.id] as WorkDef).studies);
+  const f = s.flags; if (!f.life_found || (f.met_life !== undefined && s.week > f.met_life + 1) || s.worlds.some(w => w.planets.some(p => p.works.some(k => (WORKS[k.id] as WorkDef).studies)))) return null;
+  const world = f.life_world, planet = f.life_planet, w = s.worlds[world]; if (w.silent || !living(w, planet).length) return null; const lab = ideas(s, w).find(i => i.planet === planet && (WORKS[i.id] as WorkDef).studies);
   return { world, planet, target: lab ? { to: 'ground', world, planet, at: lab.at, work: lab.id } : { to: 'world', world, planet } };
 }
 export const bringsText = (id: WorkId, adds: Partial<Record<Res, number>>): string => (WORKS[id] as WorkDef).studies ? 'findings of what lives there' : gainText(adds) || 'a quieter gate';

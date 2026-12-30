@@ -312,7 +312,7 @@ The findings pay for [Life sciences](#life-sciences).
 **What shows it.** A surveyed home has the name of what lives there on it and the word *alive*, with its animals (`src/view/life-herd.ts`) and plants (`GROWS` in
 `src/view/landing.ts`) gathered on it. Choosing it says how far we understand it and offers a spot for a lab; while a lab is being placed, the hexagons where it
 would touch life are lit, with the number. The planner says when something lives on a planet that nobody has studied, Research has a sign for each of the ten
-kinds, and the first team that finds life gets one line from Haverkamp. The lab turns its glass to what it studies, and its lamp is lit while somebody works.
+kinds, and the first team that finds life gets one line from Haverkamp, which waits until it has been on screen. The lab turns its glass to what it studies, and its lamp is lit while somebody works.
 
 A **field lab** (one a planet, anything flat) stands next to a home, not on it. It brings findings of that kind of planet: 6 a week beside one home, 10 beside
 two, 12 beside three. The lab built first on a kind of planet counts in full and each further one half, so a further lab never adds more than half of what

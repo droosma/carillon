@@ -34,8 +34,8 @@ function choices(s: GameState, w: World, planet: number, at: number): { list: Ch
   const p = w.planets[planet], list = at >= 0 && knows(p, at) && !p.works.some(k => k.at === at) ? could(s, w, planet, at) : [];
   return { list, chosen: list.find(c => c.id === ui.land?.pick) ?? list[0] };
 }
-const lit = (s: GameState, w: World, planet: number, at: number): Map<number, number> =>
-  at >= 0 && (living(w, planet).includes(at) || choices(s, w, planet, at).chosen?.id === 'field_lab') ? labSpots(s, w, planet) : new Map();
+export const lit = (s: GameState, w: World, planet: number, at: number): Map<number, number> =>
+  at >= 0 && ((knows(w.planets[planet], at) && living(w, planet).includes(at)) || choices(s, w, planet, at).chosen?.id === 'field_lab') ? labSpots(s, w, planet) : new Map();
 export function understanding(s: GameState, b: BiomeId): string {
   const { points, step } = findings(s, b), [seen, understood, known] = BAL.life.steps;
   if (step === 3) return 'Known. There is nothing left to find out.';
@@ -66,7 +66,7 @@ function PlotTags({ w, planet, spots }: { w: World; planet: number; spots: Map<n
   useLayoutEffect(() => {
     HANGS.forEach((at, i) => theatre.labels.set(2000 + i, { el: box.current!.children[i] as HTMLElement, at: knows(p, i) && alive.includes(i) ? OVER[i] : at, far: 99 }));
     return () => HANGS.forEach((_, i) => theatre.labels.delete(2000 + i));
-  }, [alive.join()]);
+  }, [alive.join(), p.known]);
   const sign = (l: LandId, i: number) => {
     if (!knows(p, i)) return null; if (i === 0) return <b>The gate</b>; const b = p.works.find(k => k.at === i);
     if (b) return <><b>{WORKS[b.id].name}</b>{w.silent ? null : b.left <= 0 ? <Yield of={total(gains(w, planet, i, b.id))} />
@@ -190,11 +190,10 @@ export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet
 }
 function lifeBox(s: GameState, w: World, planet: number, at: number) {
   const p = w.planets[planet], life = LIFE[p.biome] as LifeDef, { step } = findings(s, p.biome), lab = p.works.find(k => (WORKS[k.id] as WorkDef).studies);
-  const near = [...labSpots(s, w, planet)].filter(([t]) => around(at).includes(t)).map(([t, n]) => ({ t, n: n + (workReply(s, w, planet, t, 'field_lab').ok ? 10 : 0) })).sort((a, b) => b.n - a.n)[0];
+  const near = [...labSpots(s, w, planet)].filter(([t]) => around(at).includes(t)).map(([t, n]) => ({ t, n: n + (around(t).some(o => o === 0 || p.works.some(k => k.at === o)) ? 10 : 0) })).sort((a, b) => b.n - a.n)[0];
   return <div class="lifebox">{step >= 2 && <p class="story">{life.marvel}</p>}
     <p class="hint">{understanding(s, p.biome)} {pace(s, p.biome)}</p>
-    <p class="hint alive">{lab ? (around(at).includes(lab.at) ? 'Our field lab stands beside it.' : 'Our field lab on this planet stands elsewhere. One is enough for a planet.') : near ? 'A field lab has to stand beside it, not on it. The lit hexagons would do.' : 'A field lab has to stand beside it, not on it. No hexagon here can take one.'}</p>
-    {!lab && near && <Button wide icon="scout" onClick={() => choosePlot(near.t, 'field_lab')}>Put a field lab beside it</Button>}</div>;
+    {step < 3 && <><p class="hint alive">{lab ? (around(at).includes(lab.at) ? 'Our field lab stands beside it.' : 'Our field lab on this planet stands elsewhere. One is enough for a planet.') : near ? 'A field lab has to stand beside it, not on it. The lit hexagons would do.' : 'A field lab has to stand beside it, not on it. No hexagon here can take one.'}</p>{!lab && near && <Button wide icon="scout" onClick={() => choosePlot(near.t, 'field_lab')}>Put a field lab beside it</Button>}</>}</div>;
 }
 function WorkRow({ w, planet, at, choice, on, look }: { w: World; planet: number; at: number; choice: Choice; on: boolean; look: () => void }) {
   const id = choice.id, d = WORKS[id] as WorkDef, own = gains(w, planet, at, id, true);
