@@ -283,13 +283,25 @@ below: start the outpost, see how long it takes, or build.
 
 | | needs | brings in a week |
 |---|---|---|
-| Hydroponics dome | open or fertile ground | 1 Supply, 1 more on fertile ground |
-| Supply depot | anything flat | 1 Supply for each dome next to it, at most 3 |
-| Sensor array | open, high, old | 1 Research, 1 more on high ground, 1 more beside a landmark |
+| Hydroponics dome | open or fertile ground | 2 Supply, 1 more on fertile ground |
+| Supply depot | open, fertile, ancient ruins | 1 Supply, 4 more beside a dome |
+| Sensor array | open, high, old | 1 Research, 2 more on high ground, 1 more beside a landmark |
 | Excavation (Harmonic Analysis) | ancient ruins | 2 Research, 1 more beside a sensor array |
-| Alloy mine (Reactor Restart) | an alloy vein | half an Alloy |
-| Embassy (First Contact Protocol) | one a planet | half an Influence, another half beside the gate |
-| Damper field (Resonance Damping) | beside the gate, one a planet | Echo fades a tenth faster |
+| Alloy mine (Reactor Restart) | an alloy vein | 1 Alloy |
+| Embassy (First Contact Protocol) | one a planet | 1 Influence, half more beside the gate |
+| Damper field (Resonance Damping) | beside the gate, one a planet | Echo fades a tenth faster, 2 Research beside a sensor array |
+| Field lab | beside something living, one a planet | findings, see "Life" |
+
+**Places.** An outpost can keep three buildings running on a planet (`BAL.works.places`), one more when 12 hexagons are surveyed and one more at 19
+(`morePlaces`): five at most. A saved game with more keeps all of them running, and nothing more can be built there until fewer stand than there
+are places. The screen says how many places are taken before anybody runs into it.
+
+**Neighbours.** The first neighbour of a kind counts fully, the second half, a third adds nothing (`near`).
+
+**A real choice.** `bestPlan` in `tools/bot.ts` looks for the best five buildings of a surveyed planet, without asking about money. Over 200 planets
+each of the eight kinds has to be in at least 15 of 100 plans and none in more than 70 (`test/works-plans.test.ts`). It values a unit as the ideas do
+(`value` in `ground.ts`) and a finding a week as half of 1 Supply. Change a number in `works.ts` and that test says whether it still holds.
+The costs do not enter the plan. They hold the income of a campaign where it was (`node tools/sim.ts 40 steady standard`).
 
 Each thing on a planet makes the next one there 2 Supply dearer, and so does the outer ring.
 

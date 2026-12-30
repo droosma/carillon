@@ -13,7 +13,7 @@ import { LIFE } from '../content/life.ts';
 import { WORKS } from '../content/works.ts';
 import { shown } from '../core/adviser.ts';
 import type { KitDef, RelicDef, RoomDef, TopicDef, TreatyDef, WorkDef } from '../core/defs.ts';
-import { workIds } from '../core/ground.ts';
+import { full, workIds } from '../core/ground.ts';
 import { working } from '../core/mods.ts';
 import { kitSlots } from '../core/people.ts';
 import { RES_NAME } from '../core/fx.ts';
@@ -173,10 +173,10 @@ const ALIVE: Record<BiomeId, string> = {
 };
 const SEEN = ['never seen', 'seen', 'understood', 'known'];
 export function habitats(s: GameState, b: BiomeId): string {
-  const all = s.worlds.filter(w => w.kind === 'world' && w.know >= 2 && !w.silent).flatMap(w => w.planets.flatMap((p, k) => (p.biome === b && (k === 0 || w.know === 3 || p.seen) && living(w, k).length ? [{ name: p.name, lab: p.works.some(o => o.id === 'field_lab'), ours: w.station === 1, room: () => labSpots(s, w, k).size > 0 }] : [])));
+  const all = s.worlds.filter(w => w.kind === 'world' && w.know >= 2 && !w.silent).flatMap(w => w.planets.flatMap((p, k) => (p.biome === b && (k === 0 || w.know === 3 || p.seen) && living(w, k).length ? [{ name: p.name, lab: p.works.some(o => o.id === 'field_lab'), ours: w.station === 1, full: !!full(p), fits: () => labSpots(s, w, k).size > 0 }] : [])));
   if (!all.length) return 'No planet with it is on our map yet.';
-  const name = (l: typeof all): string => `${list(l.slice(0, 3).map(p => p.name))}${l.length > 3 ? ` and ${l.length - 3} more` : ''}`, studied = all.filter(p => p.lab), rest = all.filter(p => !p.lab), ours = rest.filter(p => p.ours && p.room()), other = rest.filter(p => !p.ours);
-  return [studied.length && `A field lab already stands on ${name(studied)}.`, ours.length && `A lab could go up on ${name(ours)}.`, other.length && `${name(other)} would need an outpost first.`].filter(Boolean).join(' ') || `No hexagon on ${name(rest)} can take a lab yet.`;
+  const name = (l: typeof all): string => `${list(l.slice(0, 3).map(p => p.name))}${l.length > 3 ? ` and ${l.length - 3} more` : ''}`, studied = all.filter(p => p.lab), rest = all.filter(p => !p.lab), fit = rest.filter(p => p.ours && p.fits()), ours = fit.filter(p => !p.full), taken = fit.filter(p => p.full), other = rest.filter(p => !p.ours);
+  return [studied.length && `A field lab already stands on ${name(studied)}.`, ours.length && `A lab could go up on ${name(ours)}.`, other.length && `${name(other)} would need an outpost first.`, taken.length && `All places on ${name(taken)} are taken.`].filter(Boolean).join(' ') || `No hexagon on ${name(rest)} can take a lab yet.`;
 }
 function about(s: GameState, b: BiomeId): string { const { step } = findings(s, b); return `${BIOMES[b].name}, ${step ? `${LIFE[b].name.toLowerCase()}, ` : ''}${SEEN[step]}. ${findings(s, b).points ? `${understanding(s, b)} ` : ''}${step === 3 ? '' : habitats(s, b)}`; }
 function Signs10({ s }: { s: GameState }) {

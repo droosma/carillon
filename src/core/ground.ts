@@ -45,7 +45,7 @@ export interface Gain { text: string; res: Res; v: number }
 /** What a building brings on this spot, reason by reason. Buildings still being put up count as if they were finished when `soon` is set. */
 export function gains(w: World, planet: number, at: number, id: WorkId, soon = false): Gain[] {
   const d = WORKS[id] as WorkDef, land = lands(w, planet), works = w.planets[planet].works, out: Gain[] = (Object.entries(d.gives) as [Res, number][]).map(([res, v]) => ({ text: d.name, res, v }));
-  for (const b of d.plus ?? []) { if (b.land) { if (land[at] === b.land) out.push({ text: b.text, res: b.res, v: b.v }); continue; } const n = Math.min(b.most ?? 6, around(at).filter(t => (b.beside === 'gate' || b.beside === 'mark' ? land[t] === b.beside : works.some(k => k.at === t && k.id === b.beside && (soon || k.left <= 0)))).length); if (n) out.push({ text: b.text, res: b.res, v: b.v * n }); }
+  for (const b of d.plus ?? []) { if (b.land) { if (land[at] === b.land) out.push({ text: b.text, res: b.res, v: b.v }); continue; } const n = around(at).filter(t => (b.beside === 'gate' || b.beside === 'mark' ? land[t] === b.beside : works.some(k => k.at === t && k.id === b.beside && (soon || k.left <= 0)))).length; if (n) out.push({ text: b.text, res: b.res, v: b.v * BAL.works.near.slice(0, n).reduce((sum, share) => sum + share, 0) }); }
   return out;
 }
 export const total = (list: Gain[]): Partial<Record<Res, number>> => { const out: Partial<Record<Res, number>> = {}; for (const g of list) out[g.res] = (out[g.res] ?? 0) + g.v; return out; };
@@ -58,6 +58,18 @@ export const working = (w: World): boolean => w.station === 1 && !w.silent;
 export function landIncome(w: World, res: Res): number { if (!working(w)) return 0; let n = 0; w.planets.forEach((p, k) => { for (const b of p.works) if (b.left <= 0) for (const g of gains(w, k, b.at, b.id)) if (g.res === res) n += g.v; }); return n; }
 
 // ---- building ----------------------------------------------------------------------------------------------------------------
+/** How many buildings a planet can keep running. More than that stands only in a game saved before there was a limit. */
+export const places = (p: Planet): number => BAL.works.places + BAL.works.morePlaces.filter(n => p.known >= n).length;
+/** Why nothing more can be built on a planet, if it is full. */
+export function full(p: Planet): string | undefined {
+  const n = places(p), built = p.works.length; if (built < n) return undefined;
+  const next = BAL.works.morePlaces.find(k => p.known < k), more = next ? `Survey ${next} hexagons for one more place` : '';
+  if (built > n) {
+    const wider = BAL.works.morePlaces.find(k => places({ ...p, known: k }) > built), ran = `${built} buildings run here, and there are ${n} places. All of them go on working`;
+    return wider ? `${ran}. Survey ${wider} hexagons to make room for another, or dismantle until fewer than ${n} stand.` : `${ran}, but nothing more can be built until fewer than ${n} stand.`;
+  }
+  return `All ${n} places here are taken. ${more ? `${more}, or dismantle something.` : 'Dismantle something to build something else.'}`;
+}
 export const workCost = (w: World, planet: number, at: number, id: WorkId): number => WORKS[id].cost + BAL.works.more * w.planets[planet].works.length + (stepsOut(at) > 1 ? BAL.works.far : 0);
 /** What is being built in this system right now. One thing at a time, like anywhere. */
 export const job = (w: World): { planet: number; at: number; id: WorkId; left: number } | null => { for (let k = 0; k < w.planets.length; k++) { const b = w.planets[k].works.find(o => o.left > 0); if (b) return { planet: k, ...b }; } return null; };
@@ -67,7 +79,7 @@ export function workReply(s: GameState, w: World, planet: number, at: number, id
   if (!p.seen) return no('None of us has stood there yet.'); if (!knows(p, at)) return no('That ground has not been surveyed yet.'); const land = lands(w, planet)[at]; if (land === 'gate' || land === 'mark') return no('That spot is taken.'); if (p.works.some(k => k.at === at)) return no('We have built there already.'); if (land === 'rough') return no(LANDS.rough.text);
   if (d.topic && !s.study.done.includes(d.topic)) return no(`Needs ${TOPICS[d.topic].name}.`); if (!d.on.includes(land)) return no(`${d.name}: needs ${d.on.map(k => LANDS[k].name.toLowerCase()).join(' or ')}.`); if (d.most && p.works.filter(k => k.id === id).length >= d.most) return no('One is enough for a planet.');
   if (d.next === 'gate' && !around(at).includes(0)) return no('It has to stand next to the gate.'); if (d.studies) { if (living(w, planet).includes(at)) return no('It studies what lives here. It has to stand next to it, not on it.'); if (!beside(w, planet, at)) return no('Nothing lives next to this spot.'); }
-  if (bare) return { ok: true }; if (!around(at).some(t => t === 0 || p.works.some(k => k.at === t))) return no('It has to touch the gate, or something we built.'); if (job(w)) return no(`The crew is still on the ${WORKS[job(w)!.id].name.toLowerCase()}. One thing at a time.`);
+  if (bare) return { ok: true }; const taken = full(p); if (taken) return no(taken); if (!around(at).some(t => t === 0 || p.works.some(k => k.at === t))) return no('It has to touch the gate, or something we built.'); if (job(w)) return no(`The crew is still on the ${WORKS[job(w)!.id].name.toLowerCase()}. One thing at a time.`);
   const price = workCost(w, planet, at, id); if (s.res.supply < price) return no(`Needs ${price} Supply.`);
   return living(w, planet).includes(at) ? { ok: true, note: 'Something lives here. Building on it ends it, for good.' } : { ok: true };
 }
@@ -76,7 +88,7 @@ export function build(s: GameState, w: World, planet: number, at: number, id: Wo
 export function clear(s: GameState, w: World, planet: number, at: number): Reply { const p = w.planets[planet], k = p?.works.find(b => b.at === at); if (w.silent) return no('No answer from there. Not any more.'); if (!k) return no('Nothing of ours stands there.'); p.works = p.works.filter(b => b !== k); s.res.supply += Math.floor(WORKS[k.id].cost / 2); return { ok: true }; }
 
 const WORTH: Record<Res, number> = { supply: 1, insight: 1.5, influence: 3, bellmetal: 6 };
-const value = (id: WorkId, more: Partial<Record<Res, number>>): number => (Object.entries(more) as [Res, number][]).reduce((n, [k, x]) => n + x * WORTH[k], 0) + (WORKS[id].mods ? 1.2 : 0);
+export const value = (id: WorkId, more: Partial<Record<Res, number>>): number => (Object.entries(more) as [Res, number][]).reduce((n, [k, x]) => n + x * WORTH[k], 0) + (WORKS[id].mods ? 1.2 : 0);
 const study = (s: GameState, w: World, planet: number, at: number, id: WorkId): number => ((WORKS[id] as WorkDef).studies && findings(s, w.planets[planet].biome).points < BAL.life.most ? 100 + beside(w, planet, at) : 0);
 export interface Choice { id: WorkId; adds: Partial<Record<Res, number>>; cost: number; /** What has to be found out first. */ locked?: string }
 /** What could stand on a hexagon, the best first: what we know how to build, then what we would have to find out about. */

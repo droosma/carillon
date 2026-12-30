@@ -36,6 +36,17 @@ const hex = (w: World, ...kinds: LandId[]): number => lands(w, 0).findIndex(l =>
 
 beforeEach(() => { ui.land = null; effects.length = 0; preview.mockClear(); });
 
+describe('the places of a planet', () => {
+  it('are on the screen before one runs into the limit, and say when more come', () => {
+    const { s, w } = surveyed(), p = w.planets[0]; p.known = BAL.works.opening;
+    const whole = (): string => words(nodes(LandScreen({ s })));
+    expect(whole()).toContain('0 of 3'); expect(whole()).toContain('One more place at 12 surveyed hexagons, and one at 19.');
+    expect(words(panel(s, w, hex(w, 'open')))).toContain('0 of 3 places taken.');
+    p.known = 12; ui.land = { ...ui.land!, at: -1 }; expect(whole()).toContain('One more place at 19 surveyed hexagons.');
+    p.known = TILES; expect(whole()).toContain('An outpost can keep 5 buildings running here.'); expect(whole()).not.toContain('more place');
+  });
+});
+
 describe('a hexagon without an outpost', () => {
   it('shows what could stand there, at most three, and one button that starts the outpost', () => {
     const { s, w } = surveyed(), at = hex(w, 'open'), list = panel(s, w, at);

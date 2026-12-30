@@ -4,7 +4,7 @@ import type { BiomeId, CrewLook, Deed, FoeId, Fx, KitId, LandId, MinorId, Mod, P
 export interface BiomeDef { name: string; /** The two skills most things here ask for. */ asks: [Skill, Skill]; /** One sentence for the inspector. */ text: string; /** What goes wrong here. */ hazard: string; /** How much more, or less, of each kind of ground there is than on other planets. */ lands: Partial<Record<LandId, number>>; /** Name parts for worlds. */ names: string[] }
 export interface LandDef { name: string; text: string }
 /** A bonus for standing on one kind of ground, or for each neighbour of one kind. */
-export interface WorkPlus { land?: LandId; beside?: WorkId | 'gate' | 'mark'; /** Count at most this many neighbours. */ most?: number; res: Res; v: number; text: string }
+export interface WorkPlus { land?: LandId; beside?: WorkId | 'gate' | 'mark'; res: Res; v: number; text: string }
 export interface WorkDef { name: string; text: string; /** Ground it can stand on. */ on: LandId[]; /** Every week. */ gives: Partial<Record<Res, number>>; plus?: WorkPlus[]; mods?: Mod[]; /** What the mods do, in plain words. */ says?: string; cost: number; weeks: number; /** How many on one planet. */ most?: number; /** Has to stand next to the gate. */ next?: 'gate'; topic?: TopicId; /** Stands next to something living, not on it. */ studies?: true; }
 export interface LifeDef { name: string; text: string; /** What is remarkable about it. */ marvel: string; /** Only one place on a planet: what grows on a wreck. */ grows?: true }
 export interface FeatureDef { name: string; text: string; /** Added to the way station's yields. */ yields?: Partial<Record<Res, number>> }
