@@ -7,7 +7,7 @@ import { theirShot } from '../src/core/battle/shots.ts';
 import { harmText } from '../src/core/checks.ts';
 import { newClash } from '../src/core/clash.ts';
 import { newGame, run } from '../src/core/game.ts';
-import { around, could, ideas, knows, lands, TILES, workReply } from '../src/core/ground.ts';
+import { around, could, ideas, knows, lands, order, TILES, workReply } from '../src/core/ground.ts';
 import { homes, living, studyPace } from '../src/core/life.ts';
 import { rallies, wound } from '../src/core/people.ts';
 import { findingsBrief } from '../src/core/station.ts';
@@ -63,6 +63,28 @@ describe('a hexagon where something lives', () => {
   it('says what it is, how far we understand it, and that a lab has to stand beside it', () => {
     const { s, w, home } = alive(), text = words(panel(s, w, home));
     expect(text).toContain(LIFE.meadow.name); expect(text).toContain(LIFE.meadow.text); expect(text).toContain('We know nothing about it yet.'); expect(text).toContain('has to stand beside it'); expect(text).not.toContain(LIFE.meadow.marvel);
+  });
+  it('asks for a survey while the ground beside it is unknown, and says no lab fits only when all of it is known', () => {
+    const { s, w, home } = alive(), p = w.planets[0]; p.known = order(p).indexOf(home) + 1;
+    p.works = around(home).filter(t => t && knows(p, t)).map(at => ({ at, id: 'garden' as const, left: 0 }));
+    expect(around(home).some(t => !knows(p, t))).toBe(true); expect(around(home).filter(t => labSpots(s, w, 0).has(t))).toEqual([]);
+    const text = words(panel(s, w, home)); expect(text).toContain('has to be surveyed first'); expect(text).not.toContain('No hexagon here can take one');
+    p.known = TILES; p.works = around(home).map(at => ({ at, id: 'garden' as const, left: 0 }));
+    expect(words(panel(s, w, home))).toContain('No hexagon here can take one');
+  });
+  it('never counts more life than is surveyed, and says when there is more', () => {
+    const { s, w } = alive(), p = w.planets[0]; let hidden = 0;
+    for (let n = 1; n <= TILES; n++) {
+      p.known = n;
+      for (const t of order(p).slice(1, n)) {
+        const near = living(w, 0).filter(h => around(t).includes(h)), seen = near.filter(h => knows(p, h)).length;
+        if (!labSpots(s, w, 0).has(t)) continue;
+        ui.land!.pick = 'field_lab'; const text = words(panel(s, w, t)), places = seen === 1 ? 'one place' : `${seen} places`;
+        if (seen < near.length) hidden++;
+        expect(text).toContain(`A lab here touches life ${!seen ? 'on ground not surveyed yet' : seen < near.length ? `in ${places}, and more on ground not surveyed yet` : `in ${places}`}.`);
+      }
+    }
+    expect(hidden).toBeGreaterThan(0);
   });
   it('puts a field lab on one of the lit hexagons, and it brings what the rules give', () => {
     const { s, w, home } = alive(), button = panel(s, w, home).find(n => words(n) === 'Put a field lab beside it')!;

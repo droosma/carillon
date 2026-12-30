@@ -30,6 +30,14 @@ door.down = (world, planet) => openLand(world, planet);
 export function leaveLand(): void { const l = ui.land; set({ land: null }); if (l) openWorld(l.world, l.planet); }
 export function choosePlot(at: number, pick?: WorkId): void { const l = ui.land; if (!l) return; hideTip(); theatre.land.preview(-1, ''); const to = at === l.at && !pick ? -1 : at; set({ land: { ...l, at: to, pick: pick ?? l.pick, sure: undefined } }); theatre.toPlot(to); }
 export const labSpots = (s: GameState, w: World, planet: number): Map<number, number> => new Map(Array.from({ length: TILES }, (_, t) => t).filter(t => workReply(s, w, planet, t, 'field_lab', true).ok).map(t => [t, beside(w, planet, t)]));
+/** How much of the life next to a hexagon is surveyed, and whether the rules count more: the number never says more than the homes on the screen. */
+function touch(w: World, planet: number, at: number): { seen: number; more: boolean } {
+  const next = around(at), all = living(w, planet).filter(t => next.includes(t)), seen = all.filter(t => knows(w.planets[planet], t)).length;
+  return { seen, more: all.length > seen };
+}
+const places = (n: number): string => (n === 1 ? 'one place' : `${n} places`);
+const inPlaces = (w: World, planet: number, at: number): string => { const { seen, more } = touch(w, planet, at); return !seen ? 'on ground not surveyed yet' : `in ${places(seen)}${more ? ', and more on ground not surveyed yet' : ''}`; };
+const tagged = (w: World, planet: number, at: number): string => { const { seen, more } = touch(w, planet, at); return !seen ? 'touches unsurveyed life' : `touches ${seen}${more ? ' and more' : ''}`; };
 function choices(s: GameState, w: World, planet: number, at: number): { list: Choice[]; chosen: Choice | undefined } {
   const p = w.planets[planet], list = at >= 0 && knows(p, at) && !p.works.some(k => k.at === at) ? could(s, w, planet, at) : [];
   return { list, chosen: list.find(c => c.id === ui.land?.pick) ?? list[0] };
@@ -72,7 +80,7 @@ function PlotTags({ w, planet, spots }: { w: World; planet: number; spots: Map<n
     if (b) return <><b>{WORKS[b.id].name}</b>{w.silent ? null : b.left <= 0 ? <Yield of={total(gains(w, planet, i, b.id))} />
       : <span class="calc"><Rising b={b} /><em><b><Left s={until(w, b)} /></b></em></span>}</>;
     if (alive.includes(i)) return <><b>{LIFE[p.biome].name}</b><em>alive</em></>;
-    if (spots.has(i)) return <><b>Lab here</b><em>touches {spots.get(i)}</em></>;
+    if (spots.has(i)) return <><b>Lab here</b><em>{tagged(w, planet, i)}</em></>;
     const old = l !== 'mark' ? '' : planet === 0 && w.minor ? MINORS[w.minor].name : w.feature ? FEATURES[w.feature].name : '';
     return old ? <b>{old}</b> : l === 'open' || l === 'rough' ? null : <em>{LANDS[l].name}</em>;
   };
@@ -161,7 +169,7 @@ export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet
   if (b) {
     const found = gains(w, planet, at, b.id), d = WORKS[b.id] as WorkDef;
     return <div class="plotbox"><h3>{d.name}</h3><p class="story">{d.text}</p>{gone}
-      {d.studies && !w.silent && <div class="sum"><p class={beside(w, planet, at) ? 'good' : 'bad'}><span>{beside(w, planet, at) ? `Life next to it, in ${beside(w, planet, at) === 1 ? 'one place' : `${beside(w, planet, at)} places`}: ${LIFE[p.biome].name.toLowerCase()}` : 'Nothing lives next to it any more'}</span></p></div>}
+      {d.studies && !w.silent && <div class="sum"><p class={beside(w, planet, at) ? 'good' : 'bad'}><span>{beside(w, planet, at) ? `Life next to it, ${inPlaces(w, planet, at)}: ${LIFE[p.biome].name.toLowerCase()}` : 'Nothing lives next to it any more'}</span></p></div>}
       {d.studies && !w.silent && <p class="hint">{understanding(s, p.biome)} {pace(s, p.biome)}</p>}
       {b.left > 0 && !w.silent && <div class="works"><Rising b={b} />
         <p class="hint">{here ? <>Finished in <Left s={b.left} />.</> : 'Work stands still until the outpost is running again.'}</p></div>}
@@ -179,7 +187,7 @@ export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet
   };
   return <div class="plotbox"><h3>{alive ? LIFE[p.biome].name : name}</h3><p class="story">{alive ? LIFE[p.biome].text : l === 'mark' && w.feature && planet === w.featureOn ? FEATURES[w.feature].text : LANDS[l].text}</p>{gone}
     {alive && lifeBox(s, w, planet, at)}
-    {!alive && chosen?.id === 'field_lab' && <p class="hint alive">A lab here touches life in {beside(w, planet, at) === 1 ? 'one place' : `${beside(w, planet, at)} places`}.</p>}
+    {!alive && chosen?.id === 'field_lab' && <p class="hint alive">A lab here touches life {inPlaces(w, planet, at)}.</p>}
     {chosen ? <div class="works">{shownList.map(c => <WorkRow key={c.id} w={w} planet={planet} at={at} choice={c} on={c === chosen} look={look} />)}
       {list.length > FIRST && !all && <Button kind="quiet" class="small" onClick={() => set({ land: { ...ui.land!, all: true } })}>{list.length - FIRST} more</Button>}</div>
       : !w.silent && <p class="hint">{l === 'gate' || l === 'mark' || l === 'rough' ? 'Nothing can be built here.' : 'Nothing we can build would stand here.'}</p>}
@@ -191,9 +199,10 @@ export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet
 function lifeBox(s: GameState, w: World, planet: number, at: number) {
   const p = w.planets[planet], life = LIFE[p.biome] as LifeDef, { step } = findings(s, p.biome), lab = p.works.find(k => (WORKS[k.id] as WorkDef).studies);
   const near = [...labSpots(s, w, planet)].filter(([t]) => around(at).includes(t)).map(([t, n]) => ({ t, n: n + (around(t).some(o => o === 0 || p.works.some(k => k.at === o)) ? 10 : 0) })).sort((a, b) => b.n - a.n)[0];
+  const unseen = around(at).some(t => !knows(p, t));
   return <div class="lifebox">{step >= 2 && <p class="story">{life.marvel}</p>}
     <p class="hint">{understanding(s, p.biome)} {pace(s, p.biome)}</p>
-    {step < 3 && <><p class="hint alive">{lab ? (around(at).includes(lab.at) ? 'Our field lab stands beside it.' : 'Our field lab on this planet stands elsewhere. One is enough for a planet.') : near ? 'A field lab has to stand beside it, not on it. The lit hexagons would do.' : 'A field lab has to stand beside it, not on it. No hexagon here can take one.'}</p>{!lab && near && <Button wide icon="scout" onClick={() => choosePlot(near.t, 'field_lab')}>Put a field lab beside it</Button>}</>}</div>;
+    {step < 3 && <><p class="hint alive">{lab ? (around(at).includes(lab.at) ? 'Our field lab stands beside it.' : 'Our field lab on this planet stands elsewhere. One is enough for a planet.') : near ? 'A field lab has to stand beside it, not on it. The lit hexagons would do.' : unseen ? 'A field lab has to stand beside it, not on it. The ground beside it has to be surveyed first: the next team maps more of it, and so does an outpost, week by week.' : 'A field lab has to stand beside it, not on it. No hexagon here can take one.'}</p>{!lab && near && <Button wide icon="scout" onClick={() => choosePlot(near.t, 'field_lab')}>Put a field lab beside it</Button>}</>}</div>;
 }
 function WorkRow({ w, planet, at, choice, on, look }: { w: World; planet: number; at: number; choice: Choice; on: boolean; look: () => void }) {
   const id = choice.id, d = WORKS[id] as WorkDef, own = gains(w, planet, at, id, true);
