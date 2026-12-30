@@ -5,7 +5,9 @@ import { TOPICS } from '../src/content/topics.ts';
 import { newClash } from '../src/core/clash.ts';
 import type { TopicDef } from '../src/core/defs.ts';
 import { EPISODES } from '../src/content/index.ts';
+import { onReply, onward } from '../src/core/field.ts';
 import { newGame, run } from '../src/core/game.ts';
+import { survey } from '../src/core/map.ts';
 import { paceOf, topicCost } from '../src/core/labour.ts';
 import { findings, studyPace } from '../src/core/life.ts';
 import { sum } from '../src/core/mods.ts';
@@ -60,7 +62,7 @@ describe('a project of Life sciences', () => {
     s.study.points[id] = 3; s.powers[power].opinions = []; expect(topicOpen(s, id)).toBe(true);
   });
   it('can be had another way in three cases, and only those', () => { expect(LIFE_TOPICS.filter(id => (TOPICS[id] as TopicDef).friend)).toHaveLength(3); });
-  it('costs more than a project of the other branches', () => { expect(LIFE_TOPICS.map(topicCost)).toEqual([50, 50, 100, 100, 170, 170, 200]); expect(topicCost('old_hands')).toBe(BAL.study[3]); });
+  it('costs at most a third more than a project of the other branches', () => { BAL.life.study.forEach((price, i) => { expect(price).toBeGreaterThanOrEqual(BAL.study[i]); expect(price).toBeLessThanOrEqual(BAL.study[i] * 4 / 3); }); expect(LIFE_TOPICS.map(topicCost)).toEqual([18, 18, 38, 38, 65, 65, 100]); expect(topicCost('old_hands')).toBe(BAL.study[3]); });
   it('has every finding it asks for within reach of three good labs, well inside a campaign', () => {
     const { s, worlds } = outposts(...KINDS); worlds.forEach(w => lab(w, 3)); skip(s, 9 * WEEK); for (const b of KINDS) expect(findings(s, b).step).toBe(3);
   });
@@ -93,6 +95,17 @@ describe('what Life sciences gives', () => {
     const s = late(); know(s, [2, 3]); run(s, { do: 'study', topic: 'living_grafts' }); s.study.points.living_grafts = topicCost('living_grafts') - 0.01; s.res.insight = 5; skip(s, 5); expect(s.kits).toContain('graft_gel'); expect(KITS.graft_gel.gives).toBeTruthy();
     learn(s, 'light_packs'); s.openings = 1; const [a, b] = mission(s); a.hp = 1; b.hp = 2; s.field!.step = 'between'; s.field!.next = null; expect(run(s, { do: 'press_on' }).ok).toBe(true); expect([a.hp, b.hp]).toEqual([2, 2]);
     s.field!.step = 'between'; expect(run(s, { do: 'press_on' }).ok).toBe(true); expect([a.hp, b.hp]).toEqual([2, 2]); expect(s.field!.told!.map(c => c.text)).toContain(`The graft gel closes a wound: ${a.short}`);
+  });
+  it('closes a wound with the graft gel on the way home', () => {
+    const s = late(); s.kits.push('graft_gel'); learn(s, 'light_packs'); s.openings = 1; const [a] = mission(s); s.done.push(...EPISODES.filter(e => e.place === 'way_home').map(e => e.id));
+    a.hp = 1; s.field!.step = 'between'; expect(run(s, { do: 'come_home' }).ok).toBe(true); expect(s.field!.step).toBe('over'); expect(a.hp).toBe(2); expect(s.field!.salved).toBe(true);
+  });
+  it('closes a wound with the graft gel when going on to another gate, and not again after that', () => {
+    const s = newGame(5, 'standard', true); s.stats.trips = 3; s.res.supply = 60; s.kits.push('graft_gel'); learn(s, 'light_packs'); const w = s.worlds[s.flags.first_world]; survey(s, w, 0, 3); w.planets[0].left = 2;
+    const [a, b] = s.crew; expect(run(s, { do: 'launch', world: w.i, planet: 0, team: [a.id, b.id], approach: 'quiet', kits: ['graft_gel'] }).ok).toBe(true);
+    s.field!.step = 'gate'; s.field!.run = null; a.hp = 1; const to = onward(s).find(p => onReply(s, p, 'quiet').ok)!;
+    expect(run(s, { do: 'go_on', world: to.i, planet: to.planet, approach: 'quiet' }).ok).toBe(true); expect(a.hp).toBe(2);
+    b.hp = 1; s.field!.step = 'between'; s.field!.next = null; expect(run(s, { do: 'press_on' }).ok).toBe(true); expect(b.hp).toBe(1);
   });
   it('gets somebody up the first time they go down in a mission, and only then', () => {
     const s = newGame(5); learn(s, 'second_wind'); const [a, b] = mission(s);

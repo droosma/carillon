@@ -328,16 +328,19 @@ then it is on no screen (`topicIds` and `findingsShort` in `src/core/station.ts`
 
 | project | Research | findings on | a friend who shares it | gives |
 |---|---|---|---|---|
-| Field Biology | 50 | 1 kind seen | | findings come in a quarter faster |
-| Tissue Repair | 50 | 1 kind understood | the Longtow | a third less time in bed |
-| Stasis Medicine | 100 | 2 kinds understood | the Colloquy | +6 to survive going down |
-| Calming Compounds | 100 | 2 kinds understood | | strain eases one faster |
-| Cellular Surgery | 170 | 1 kind known, 3 understood | | once a mission, surgery closes one wound more |
-| Living Grafts | 170 | 3 kinds understood | the Stillwrights | the Graft gel: one wound closed on the way, once a mission |
-| Revival Reflex (tier 4) | 200 | 3 kinds known | | the first time somebody goes down in a mission, they get up with 1 health |
+| Field Biology | 18 | 1 kind seen | | findings come in a quarter faster |
+| Tissue Repair | 18 | 1 kind understood | the Longtow | a third less time in bed |
+| Stasis Medicine | 38 | 2 kinds understood | the Colloquy | +6 to survive going down |
+| Calming Compounds | 38 | 2 kinds understood | | strain eases one faster |
+| Cellular Surgery | 65 | 1 kind known, 3 understood | | once a mission, surgery closes one wound more |
+| Living Grafts | 65 | 3 kinds understood | the Stillwrights | the Graft gel: one wound closed on the way, once a mission |
+| Revival Reflex (tier 4) | 100 | 3 kinds known | | the first time somebody goes down in a mission, they get up with 1 health |
 
-A friend is a power that is friendly or has a defence treaty with us. Research here is dearer than in the other branches, so that a campaign reaches any of
-these and seldom all of them. `node tools/sim.ts 40 steady standard labs` offers the field lab to the bots and counts what they finish.
+A friend is a power that is friendly or has a defence treaty with us. Research here is at most a third dearer than in the other branches (`BAL.life.study`): the findings are the brake, not the price. Whoever goes for
+life with everything may finish all seven. `node tools/sim.ts 40 steady standard labs` offers the field lab to the bots and counts what they finish, by week 38 and by the end.
+
+The modifiers of these projects: `findings` and `recovery` are percent, `surgery` and `salve` are wounds closed, `rally` is the health somebody gets up with.
+A mission notes who has had Revival Reflex (`rallied`) and whether Cellular Surgery (`aided`) and the Graft gel (`salved`) are used.
 
 ## Other people
 
