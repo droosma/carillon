@@ -33,6 +33,13 @@ const whole = (rig: Rig, screen: { w: number; h: number }, corners: THREE.Vector
 };
 
 describe.each(SCREENS)('a chosen hexagon at $w by $h', screen => {
+  it('stays where the player has moved the picture to, until something is chosen again', () => {
+    const { t, rig, free, home } = look(screen), lower = { ...free, bottom: free.bottom - 40 }; home();
+    t.toPlot(7, [], free, 'first'); t.toPlot(7, [], lower, 'first'); expect(whole(rig, screen, t.land.corners(7), lower)).toBe(true);
+    rig.pan(260, 120); const stood = { ...rig.goal }; t.toPlot(7, [], free, 'first'); t.toPlot(7, [], lower, 'first'); expect(rig.goal).toEqual(stood);
+    t.toPlot(7, [], lower, 'second'); expect(whole(rig, screen, t.land.corners(7), lower)).toBe(true);
+    rig.pan(260, 120); t.toPlot(-1); t.toPlot(7, [], free, 'second'); expect(whole(rig, screen, t.land.corners(7), free)).toBe(true);
+  });
   it('is whole in the picture and clear of the panel, whichever it is', () => {
     const { t, rig, free, home } = look(screen);
     for (let i = 0; i < 19; i++) { home(); t.toPlot(i, [], free); expect(whole(rig, screen, t.land.corners(i), free), `hexagon ${i}`).toBe(true); }

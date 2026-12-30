@@ -84,14 +84,19 @@ export class Theatre {
   /** Earth, small and round, with a pumping station on it. `near` is 1 for the whole of it, less for the gate. */
   toHome(near = 1): void { this.endBattle(); const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 1.6; const a: Aim = { x: 0, y: 0.1, z: 0, dist: 4.1 * near, yaw: was ? this.close.goal.yaw : 0.3, pitch: 0.5 }; if (!was) this.close.to({ ...a, dist: 6.4 * near, pitch: 0.72 }, true); this.close.to(a); }
   /** The whole landscape round the gate, to build on. */
-  toLand(): void { this.endBattle(); const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 3; const a: Aim = { x: 0, y: 0, z: 0.25, dist: this.landDist(), yaw: 0, pitch: 0.84 }; if (!was) this.close.to({ ...a, dist: 12.6, pitch: 1.1 }, true); this.close.to(a); }
+  toLand(): void { this.framed = null; this.endBattle(); const was = this.place === 'world' && this.wide; this.wide = true; this.go('world'); this.close.limits = WIDE; this.close.haste = this.calm ? 14 : 3; const a: Aim = { x: 0, y: 0, z: 0.25, dist: this.landDist(), yaw: 0, pitch: 0.84 }; if (!was) this.close.to({ ...a, dist: 12.6, pitch: 1.1 }, true); this.close.to(a); }
   /** A telephone held upright is narrow: from further off, so that the hexagons round the gate are all in the picture. */
   private landDist(): number { return this.w <= 760 && this.h > this.w ? 13 : 9.6; }
-  /** All of the landscape again, or one hexagon whole inside the free part of the screen, with as many of `also` as go with it. */
-  toPlot(i: number, also: number[] = [], free: Box = { left: 0, top: 0, right: this.w, bottom: this.h }): void {
+  /** All of the landscape again, or one hexagon whole inside the free part of the screen, with as many of `also` as go with it. `choice` names one
+   *  time of choosing: until the next one the picture follows the panel, but not once the player has looked elsewhere by hand. */
+  toPlot(i: number, also: number[] = [], free: Box = { left: 0, top: 0, right: this.w, bottom: this.h }, choice = ''): void {
+    const aim = () => JSON.stringify(this.close.goal), was = this.framed; this.framed = null;
     if (i < 0) return this.close.to({ x: 0, y: 0, z: 0.25, dist: this.landDist() });
+    if (choice && was?.choice === choice && was.aim !== aim()) { this.framed = was; return; }
     const to = this.close.bring(this.land.corners(i), also.filter(k => k !== i).map(k => this.land.corners(k)), free); if (to) this.close.to(to);
+    if (choice) this.framed = { choice, aim: aim() };
   }
+  private framed: { choice: string; aim: string } | null = null;
   /** The gate chamber from close by, for when somebody comes through uninvited. */
   toChamber(): void {
     this.endBattle(); const near = this.inChamber; this.inChamber = true; this.chamber.evacuate(true); this.go('station'); this.base.limits = CHAMBER; this.base.haste = this.calm ? 14 : near ? 3 : 1.9;

@@ -115,7 +115,7 @@ export function LandScreen({ s }: { s: GameState }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = panel.current; if (at < 0 || !el) return;
-    return onResize(el, () => theatre.toPlot(at, [...spots.keys()], freeOf(el)));
+    return onResize(el, () => theatre.toPlot(at, [...spots.keys()], freeOf(el), `${w.i}.${l.planet}.${at}.${l.choice ?? 0}`));
   }, [w.i, l.planet, at, l.choice, shining]);
   return <>
     <div class="tags"><PlotTags key={`${w.i}.${l.planet}`} w={w} planet={l.planet} spots={spots} /></div>
