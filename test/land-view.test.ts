@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { CELLS } from '../src/core/hex.ts';
 import { loadPack } from '../src/view/models.ts';
-import { freeBox } from '../src/ui/land.tsx';
+import { freeBox, freeOf } from '../src/ui/land.tsx';
 import type { Box, Rig } from '../src/view/camera.ts';
 import type { Ground } from '../src/view/landing.ts';
 import { Theatre } from '../src/view/theatre.ts';
@@ -71,6 +71,12 @@ describe('the search for a view when not everything fits', () => {
 });
 
 describe('the free part of the screen', () => {
+  it('is nothing for a panel that is hidden or gone, which changes its size as well', () => {
+    const rect = (left: number, top: number, bottom = 0) => ({ getBoundingClientRect: () => ({ left, top, bottom }) }), page = { querySelector: () => rect(0, 0, 52) };
+    vi.stubGlobal('innerWidth', 1280); vi.stubGlobal('innerHeight', 720); const panel = { offsetParent: rect(0, 0), offsetLeft: 852, offsetTop: 62, closest: () => page };
+    expect(freeOf(panel as unknown as HTMLElement)).toEqual(freeBox(1280, 720, 52, { left: 852, top: 62 }));
+    expect(freeOf({ ...panel, offsetParent: null } as unknown as HTMLElement)).toBeNull(); expect(freeOf({ ...panel, closest: () => null } as unknown as HTMLElement)).toBeNull(); vi.unstubAllGlobals();
+  });
   it('is left of a panel at the side, and above one at the bottom', () => {
     expect(freeBox(1280, 720, 52, { left: 852, top: 62 })).toEqual({ left: 8, top: 60, right: 844, bottom: 712 });
     expect(freeBox(390, 844, 130, { left: 0, top: 456 })).toEqual({ left: 8, top: 138, right: 382, bottom: 448 });
