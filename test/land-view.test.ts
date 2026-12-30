@@ -55,6 +55,14 @@ describe.each(SCREENS)('a chosen hexagon at $w by $h', screen => {
   });
 });
 
+describe('the search for a view when not everything fits', () => {
+  it.each(SCREENS)('stays small at $w by $h', screen => {
+    const { t, rig, free } = look(screen), would = vi.spyOn(rig, 'would');
+    t.toPlot(1, Array.from({ length: 18 }, (_, k) => k + 1), free);
+    expect(would.mock.calls.length).toBeLessThan(1500);
+  });
+});
+
 describe('the free part of the screen', () => {
   it('is left of a panel at the side, and above one at the bottom', () => {
     expect(freeBox(1280, 720, 52, { left: 852, top: 62 })).toEqual({ left: 8, top: 60, right: 844, bottom: 712 });

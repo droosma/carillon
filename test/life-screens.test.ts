@@ -10,10 +10,12 @@ import { newClash } from '../src/core/clash.ts';
 import { newGame, run } from '../src/core/game.ts';
 import { around, could, ideas, knows, lands, order, TILES, workReply } from '../src/core/ground.ts';
 import { homes, living, studyPace } from '../src/core/life.ts';
+import { placeOf } from '../src/core/map.ts';
+import { groundOf } from '../src/ui/stage.ts';
 import { rallies, wound } from '../src/core/people.ts';
 import { findingsBrief } from '../src/core/station.ts';
 import { WEEK } from '../src/core/time.ts';
-import { choosePlot, ground, labSpots, lit, PlotPanel, understanding } from '../src/ui/land.tsx';
+import { choosePlot, ground, labSpots, lit, onResize, PlotPanel, PlotTags, understanding } from '../src/ui/land.tsx';
 import { Strip, unstudied } from '../src/ui/map.tsx';
 import { habitats, Prices } from '../src/ui/research.tsx';
 import { BRANCHES, TOPICS } from '../src/content/topics.ts';
@@ -208,6 +210,29 @@ describe('a world that has gone silent', () => {
     expect(text).not.toContain(LIFE.meadow.name); expect(text).not.toContain('field lab'); expect(text).toContain('Nothing has been heard of it');
     expect(list.filter(n => (n.type as { name?: string }).name === 'WorkRow' || n.props.choice)).toEqual([]);
     expect(labSpots(s, w, 0).size).toBe(0); expect(lit(s, w, 0, home).size).toBe(0);
+  });
+  it('takes the name and the plants off the hexagon of a surveyed home', () => {
+    const { s, w, home } = alive(), tag = (): Node => ((PlotTags({ w, planet: 0, spots: new Map() }) as unknown as Node).props.children as Node[])[home];
+    const grown = () => groundOf(s, placeOf(w, 0)).plots.filter(p => p.alive);
+    const shown = () => String(tag().props.class).split(' ').includes('life');
+    expect(words(tag())).toContain(LIFE.meadow.name); expect(shown()).toBe(true); expect(grown().length).toBeGreaterThan(0);
+    w.silent = true;
+    expect(words(tag())).not.toContain(LIFE.meadow.name); expect(words(tag())).not.toContain('alive'); expect(shown()).toBe(false); expect(grown()).toEqual([]);
+  });
+});
+
+describe('the picture of a chosen hexagon', () => {
+  it('is asked for again on every choice, also of the hexagon that is chosen already', () => {
+    const { home } = alive();
+    choosePlot(home, 'garden'); const first = ui.land!.choice!; choosePlot(home, 'garden');
+    expect(ui.land!.at).toBe(home); expect(ui.land!.choice).toBeGreaterThan(first);
+  });
+  it('is made again when the panel changes its size, until the choice is gone', () => {
+    let resized = () => {}; const seen: unknown[] = [], stop = vi.fn(), moved = vi.fn(), panel = {} as Element;
+    vi.stubGlobal('ResizeObserver', class { constructor(f: () => void) { resized = f; } observe(el: unknown) { seen.push(el); } disconnect = stop; });
+    const done = onResize(panel, moved); expect(seen).toEqual([panel]);
+    resized(); resized(); expect(moved).toHaveBeenCalledTimes(2);
+    done(); expect(stop).toHaveBeenCalled(); vi.unstubAllGlobals();
   });
 });
 
