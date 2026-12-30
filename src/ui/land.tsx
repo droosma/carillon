@@ -22,6 +22,7 @@ import { wrap } from '../view/skin.ts';
 import { Left, Live } from './clock.tsx';
 import { Icon } from './icons.tsx';
 import { door, openWorld } from './map.tsx';
+import { PurposeBox } from './purpose.tsx';
 import { Button, cx, Danger, hideTip, RES_NAME, ResTag, tip } from './parts.tsx';
 import { act, game, set, toast, ui } from './session.ts';
 import { theatre } from './stage.ts';
@@ -137,7 +138,7 @@ export function LandScreen({ s }: { s: GameState }) {
         <div class="facts"><p><span>Surveyed</span><b>{p.known} of {TILES}</b></p><p><span>Places taken</span><b>{p.works.length} of {room(p)}</b></p>
           <p><span>Brings in every week</span>{Object.keys(sum).length ? <Yield of={sum} /> : <b>nothing yet</b>}</p></div>
         <p class="hint">{full(p) ?? roomRule(p)}</p>
-        {!w.station && <Lamp s={s} w={w} />}
+        {!w.station && <Lamp s={s} w={w} />}{!!w.station && <PurposeBox s={s} w={w} />}
         {here && busy && <div class="works"><Rising b={busy} />
           <p class="hint">They are building: {WORKS[busy.id].name.toLowerCase()} on {w.planets[busy.planet].name}. <Left s={busy.left} /></p></div>}
         {here && !busy && !full(p) && <p class="hint">Choose a hexagon to build on. New structures have to touch the gate, or something we built.</p>}

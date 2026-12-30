@@ -109,7 +109,7 @@ function world(s: GameState, f: Flow, tell: Tell, lines: News[]): boolean {
   return turn;
 }
 function approach(s: GameState, tell: Tell): void {
-  const lead = warning(s); if (!lead) { startRaid(s); return; } const foe = raidFoe(s); s.coming = { at: now(s) + lead, foe }; tell(`The listening post on ${listener(s)!.name} hears them: ${FOES[foe].name}, at our gate in ${span(lead)}`, 'bad', 'raid', { call: true, to: { to: 'station' } });
+  const lead = warning(s); if (!lead) { startRaid(s); return; } const foe = raidFoe(s); let at = now(s) + Math.floor(lead); while (!NIGHTS.has(at % WEEK)) at++; s.coming = { at, foe }; tell(`The listening post on ${listener(s)!.name} hears them: ${FOES[foe].name}, at our gate in ${span(at - now(s))}`, 'bad', 'raid', { call: true, to: { to: 'station' } });
 }
 /** Monday, midnight: seasons turn, new files arrive from Earth, and people get over things. */
 function newWeek(s: GameState, tell: Tell, add: (list: Change[]) => void): void {

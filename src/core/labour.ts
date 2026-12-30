@@ -14,6 +14,7 @@ import { learn, studying } from './life.ts';
 import { hearCoda } from './map.ts';
 import { sum } from './mods.ts';
 import { bedTime, clamp, strain } from './people.ts';
+import { buildingsOf } from './purpose.ts';
 import { note } from './text.ts';
 import { now, WEEK } from './time.ts';
 import type { BiomeId, GameState, News, Target, TopicId, World } from './types.ts';
@@ -86,7 +87,7 @@ export function labour(s: GameState, p: Pace, tell: Tell, idle = false): boolean
   });
   for (const w of s.worlds) {
     if (w.building > 0 && --w.building === 0) { w.station = 1; if (s.flags.first_outpost === w.i + 1) s.flags.outpost_stands ||= s.week; for (const k of w.planets) if (k.seen) k.known = Math.max(k.known, BAL.works.opening); done = true; tell(`Our outpost on ${w.name} has pressure and a light on. We can build there now`, 'good', 'station', { call: true, to: { to: 'ground', world: w.i, planet: 0, at: -1 } }); }
-    if (working(w)) w.planets.forEach((k, planet) => { for (const b of k.works) if (b.left > 0 && --b.left === 0) { done = true; tell(`The ${WORKS[b.id].name.toLowerCase()} on ${k.name} is running`, 'good', 'station', { to: { to: 'ground', world: w.i, planet, at: b.at } }); } });
+    if (working(w)) w.planets.forEach((k, planet) => { for (const b of k.works) if (b.left > 0 && --b.left === 0) { done = true; tell(`The ${WORKS[b.id].name.toLowerCase()} on ${k.name} is running`, 'good', 'station', { to: { to: 'ground', world: w.i, planet, at: b.at } }); if (!w.purpose && buildingsOf(w) === BAL.purpose.buildings) tell(`Our outpost on ${w.name} can become something. Somebody there asks for a word with you`, 'good', 'station', { call: true, to: { to: 'purpose', world: w.i } }); } });
   }
   if (trainSecond(s, tell)) done = true;
   for (const c of s.crew) {

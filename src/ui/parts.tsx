@@ -7,7 +7,7 @@ import type { Odds } from '../core/checks.ts';
 import { sound } from '../audio/sound.ts';
 import { signed } from '../core/text.ts';
 import { clock } from '../core/time.ts';
-import type { Band, Change, Crew, PowerId, Res, Skill } from '../core/types.ts';
+import type { Band, Change, Crew, PowerId, Res, Skill, World } from '../core/types.ts';
 import { Icon, hasIcon } from './icons.tsx';
 import { crewPicture, facePicture } from './pictures.ts';
 
@@ -57,8 +57,8 @@ export function Button({ children, onClick, kind = 'plain', icon, hot, no, class
 export const Key = ({ k }: { k: string }) => <kbd aria-hidden="true">{k === 'Enter' ? '\u23ce' : k === 'Space' ? 'space' : k === 'Escape' ? 'esc' : k.toUpperCase()}</kbd>;
 
 // ---- people --------------------------------------------------------------------------------------------------------
-export function Face({ of, size = 44, class: cls }: { of: Crew; size?: number; class?: string }) {
-  const src = crewPicture(of); return <span class={cx('face', cls, of.state === 'dead' && 'gone')} style={{ width: `${size}px`, height: `${Math.round(size * 1.1)}px` }}>{src ? <img src={src} alt="" draggable={false} /> : <Icon name={of.role} size={size * 0.5} />}</span>;
+export function Face({ of, size = 44, class: cls }: { of: Pick<Crew, 'id' | 'role' | 'look'> & { state?: Crew['state'] }; size?: number; class?: string }) {
+  const src = crewPicture(of); return <span class={cx('face', cls, of.state === 'dead' && 'gone')} style={{ width: `${size}px`, height: `${Math.round(size * 1.1)}px` }}>{src ? <img src={src} alt="" draggable={false} /> : <Icon name={hasIcon(of.role) ? of.role : 'crew'} size={size * 0.5} />}</span>;
 }
 /** Whoever a scene is about: a power, a small culture, an enemy, somebody with a name. */
 export function Mask({ id, size = 60, class: cls }: { id: string; size?: number; class?: string }) { const src = facePicture(id); return src ? <span class={cx('face', cls)} style={{ width: `${size}px`, height: `${Math.round(size * 1.1)}px` }}><img src={src} alt="" draggable={false} /></span> : null; }
@@ -66,7 +66,7 @@ export function Health({ of }: { of: Crew }) { return <span class="health" role=
 export function Strain({ of }: { of: Crew }) { return of.strain > 0 ? <span class={cx('strain', of.strain >= 3 && 'much')} role="img" aria-label={`Strain ${of.strain} of 5`}>{Array.from({ length: of.strain }, (_, i) => <i key={i} />)}</span> : null; }
 export const roleName = (c: Crew): string => ROLES[c.role].name;
 /** Why somebody is not here, in two or three words. */
-export function away(c: Crew): string { const w = c.left > 0 ? clock(c.left) : ''; switch (c.state) { case 'ready': return c.strain >= 3 ? 'tired' : ''; case 'resting': return w ? `back in ${w}` : 'resting'; case 'hurt': return `hurt, ${w || 'mending'}`; case 'training': return 'training'; case 'posted': return 'at a research station'; case 'away': return w ? `away, ${w}` : 'away'; case 'missing': return 'missing'; case 'held': return 'held'; case 'dead': return 'died'; } }
+export function away(c: Crew, worlds?: World[]): string { const w = c.left > 0 ? clock(c.left) : ''; switch (c.state) { case 'ready': return c.strain >= 3 ? 'tired' : ''; case 'resting': return w ? `back in ${w}` : 'resting'; case 'hurt': return `hurt, ${w || 'mending'}`; case 'training': return 'training'; case 'posted': return worlds?.[c.post!] ? `lives on ${worlds[c.post!].name}` : 'at a research station'; case 'away': return w ? `away, ${w}` : 'away'; case 'missing': return 'missing'; case 'held': return 'held'; case 'dead': return 'died'; } }
 
 // ---- numbers -------------------------------------------------------------------------------------------------------
 export function Bar({ v, of = 100, tone = '', marks = [], label }: { v: number; of?: number; tone?: string; marks?: number[]; label?: string }) {

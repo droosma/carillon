@@ -8,6 +8,7 @@ import { TACTICS } from '../content/foes.ts';
 import { FEATURES } from '../content/biomes.ts';
 import { NUMBERS, type NumberId } from '../content/numbers.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
+import { PURPOSES } from '../content/purposes.ts';
 import { ROOMS } from '../content/rooms.ts';
 import { BRANCHES, TOPICS } from '../content/topics.ts';
 import { WORKS } from '../content/works.ts';
@@ -144,6 +145,8 @@ export function groups(s: GameState): Group[] {
       { word: 'Transit gate', icon: 'way', text: 'The small gate on the other planets of a system. It only answers from inside, so a team has to stand at the great gate first.', also: 'planet' },
       { word: 'Danger', mark: <Danger tier={2} />, text: 'One to four stripes: how hard the tasks are, how badly people get hurt, and how much there is to bring back. Farther out is worse.' },
       { word: 'Outpost', icon: 'station', text: `A pressurised module beside a gate, with a light and one of us in it. Setting it up takes ${time(weeks(BAL.station.weeks))}. After that it pays every week, and we can build on the ground around it.`, also: 'way station colony' },
+      { word: 'Purpose', icon: 'p_trade', text: `An outpost with ${BAL.purpose.buildings} buildings can become one thing, and stays it: a research station, a way house, a listening post or a trading place. Each costs something. A second of a kind brings half, a third nothing.`, also: 'research station listening post trading place outpost' },
+      { word: PURPOSES.haven.name, icon: 'p_haven', text: `${PURPOSES.haven.gives}. It costs ${BAL.purpose.haven.supply} Supply a week.`, also: 'rest heal treat' },
       { word: 'Ground', icon: 'move', text: 'Eighteen hexagons round every gate. What you build there pays every week, and more on the right ground or beside the right neighbour.', also: 'build land planet terrain' },
       { word: 'Life', icon: 'scout', text: 'On most planets something lives, on one to three hexagons. Survey one and it is named. Building on it ends it, for good.', also: 'animals plants alive' },
       { word: WORKS.field_lab.name, icon: 'research', text: `Stands beside life, not on it, one on a planet, and brings findings about that kind of planet: more beside two or three places. A team that meets life brings a few home too.`, also: 'study findings science' },

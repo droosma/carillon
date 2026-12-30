@@ -22,7 +22,7 @@ const NOBODY = 240_000;
 /** Why the clock is not running, or nothing if it is. */
 export type Still = '' | 'paused' | 'reading' | 'menu' | 'planning' | 'busy' | 'early';
 export function still(): Still {
-  if (!playing() || ui.stage !== 'game') return 'busy'; const s = game(); if (ui.busy || !clockReply(s).ok) return 'busy'; if (!shown(s, 'clock')) return 'early'; if (ui.back || ui.elsewhere || explaining()) return 'reading';
+  if (!playing() || ui.stage !== 'game') return 'busy'; const s = game(); if (ui.busy || !clockReply(s).ok) return 'busy'; if (!shown(s, 'clock')) return 'early'; if (ui.back || ui.elsewhere || explaining() || ui.panel === 'purpose') return 'reading';
   if (s.owed > 0) return ''; if (ui.panel === 'menu' || ui.panel === 'help') return 'menu'; if (planning()) return 'planning'; return ui.speed ? '' : 'paused';
 }
 export function setSpeed(n: 0 | 1 | 2 | 3): void { if (ui.speed === n) return; sound.click(); set({ speed: n, idle: false }); }

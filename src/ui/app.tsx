@@ -15,6 +15,7 @@ import { Asked, Seals, Strip, SystemPanel, Tags, Top } from './map.tsx';
 import { Help, Menu } from './menu.tsx';
 import { Explain } from './numbers.tsx';
 import { Button, cx, TipLayer } from './parts.tsx';
+import { PurposeChoice } from './purpose.tsx';
 import { Questions } from './questions.tsx';
 import { Research } from './research.tsx';
 import { Field, StationScene } from './scene.tsx';
@@ -48,6 +49,6 @@ function Game() {
     {!ui.panel && !ui.land && <><Asked s={s} /><Seals s={s} /></>}
     {ui.world >= 0 && <SystemPanel s={s} />}{!ui.panel && !ui.back && <Feed s={s} />}<Paused />
     {!ui.panel && !ui.land && <Strip s={s} />}<Top s={s} />
-    {ui.panel === 'station' && <Station s={s} />}{ui.panel === 'crew' && <Crew s={s} />}{ui.panel === 'research' && <Research s={s} />}{ui.panel === 'envoys' && <Envoys s={s} />}{ui.panel === 'questions' && <Questions s={s} />}{ui.panel === 'menu' && <Menu s={s} />}{ui.panel === 'help' && <Help s={s} />}{ui.elsewhere ? <Elsewhere /> : <Back />}<Explain s={s} />
+    {ui.panel === 'station' && <Station s={s} />}{ui.panel === 'crew' && <Crew s={s} />}{ui.panel === 'research' && <Research s={s} />}{ui.panel === 'envoys' && <Envoys s={s} />}{ui.panel === 'questions' && <Questions s={s} />}{ui.panel === 'menu' && <Menu s={s} />}{ui.panel === 'help' && <Help s={s} />}{ui.panel === 'purpose' && <PurposeChoice s={s} />}{ui.elsewhere ? <Elsewhere /> : <Back />}<Explain s={s} />
   </div>;
 }

@@ -20,7 +20,7 @@ import './crew.css';
 import { Icon } from './icons.tsx';
 import { openPanel, openWorld } from './map.tsx';
 import { away, Bar, Button, cx, Dots, Face, Health, hideTip, Key, ResTag, roleName, Sheet, SKILL_NAME, Strain, Sum, tip } from './parts.tsx';
-import { act, set, ui, undo, undoName } from './session.ts';
+import { act, game, set, ui, undo, undoName } from './session.ts';
 import { callBack, courseName, learned } from './training.tsx';
 import { hallSlot, trainingTime, trainReply } from '../core/training.ts';
 
@@ -102,7 +102,7 @@ function People({ s, people, c, pick }: { s: GameState; people: Mate[]; c: Mate;
   </>;
 }
 function Row({ c, on, pick }: { c: Mate; on: boolean; pick: (id: string) => void }) {
-  const why = away(c), up = c.choose.length > 0;
+  const why = away(c, game().worlds), up = c.choose.length > 0;
   return <button type="button" class={cx('c-crow', on && 'on', c.state)} aria-pressed={on} aria-label={`${c.name}, ${roleName(c)}, level ${c.level}, ${why || 'on base'}${up ? ', has something to choose' : ''}`} onClick={() => pick(c.id)}>
     <Face of={c} size={46} /><b>{c.name}</b><span class="c-short">{c.short}</span><em class={cx(!why && 'c-ok')}>{up ? <span class="c-earned"><Icon name="level" size={14} />choose</span> : why || 'on base'}</em>
     <span class="c-row"><Icon name={c.role} size={14} /><span class="c-role">{roleName(c)}</span> <i>{c.level}</i></span><span class="c-row c-body"><Health of={c} /><Strain of={c} /></span>
@@ -112,7 +112,7 @@ function Person({ s, c, people, pick }: { s: GameState; c: Mate; people: Mate[];
   const last = inLog(s, c).at(-1), go = tryDismiss(s, c);
   const till = (word: string, then: string) => <>{word}{c.left > 0 && <>, {then} <Left s={c.left} /></>}</>;
   const stand = c.state === 'hurt' ? till('In bed', 'fit again in') : c.state === 'resting' ? till('Resting', 'back in')
-    : c.state === 'training' ? <>In the Training hall: {courseName(s, c.training!.course)}, <Left s={trainingTime(s, c)} /></> : c.state === 'posted' ? 'Lives at a research station' : c.state === 'away' ? till('Away', 'back in') : c.strain >= BAL.strain.max ? 'On base, and worn out'
+    : c.state === 'training' ? <>In the Training hall: {courseName(s, c.training!.course)}, <Left s={trainingTime(s, c)} /></> : c.state === 'posted' ? <>Lives on {s.worlds[c.post!].name}, at our research station. <Button class="small" icon="back" onClick={() => act({ do: 'call_back', world: c.post! })}>Call back</Button> <Button kind="quiet" class="small" onClick={() => openWorld(c.post!)}>Who takes over</Button></> : c.state === 'away' ? till('Away', 'back in') : c.strain >= BAL.strain.max ? 'On base, and worn out'
     : c.strain >= BAL.strain.tired ? 'On base, tired, and willing' : 'On base, ready to go';
   return <article class="c-person" aria-label={c.name}>
     <section class="c-hero"><Face of={c} size={164} class="c-portrait" />

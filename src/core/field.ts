@@ -92,7 +92,7 @@ export function goOn(s: GameState, w: Place, approach: Approach): Reply {
 export const havens = (s: GameState): World[] => { const f = s.field; return f ? s.worlds.filter(w => shareOf(s, w, 'haven') > 0 && connects(s, s.worlds[f.world], w)) : []; };
 const weary = (c: Crew): boolean => c.hp < c.maxHp || c.strain > 0;
 export function havenReply(s: GameState, w: World): Reply {
-  const f = s.field; if (f?.step !== 'gate') return no('The team is not at a gate.'); if (!havens(s).includes(w)) return no('We have no haven there that this gate reaches.'); if (f.rested) return no('They have rested already.');
+  const f = s.field; if (f?.step !== 'gate') return no('The team is not at a gate.'); if (!havens(s).includes(w)) return no('We have no way house there that this gate reaches.'); if (f.rested) return no('They have rested already.');
   const team = teamOf(s); if (!team.some(weary)) return no('Nobody needs to rest.'); if (w.i === f.world) return { ok: true };
   const price = tripCost(s, w, team.length, 'quiet', s.worlds[f.world]); return (f.haul.res.supply ?? 0) + s.res.supply < price ? no(`Needs ${price} Supply.`) : { ok: true };
 }
@@ -100,10 +100,10 @@ export function toHaven(s: GameState, w: World): Reply {
   const r = havenReply(s, w); if (!r.ok) return r; const f = s.field!, team = teamOf(s), share = shareOf(s, w, 'haven');
   if (w.i !== f.world) {
     const price = tripCost(s, w, team.length, 'quiet', s.worlds[f.world]), own = Math.min(price, f.haul.res.supply ?? 0); f.haul.res.supply = (f.haul.res.supply ?? 0) - own; s.res.supply -= price - own; s.echo = clamp(s.echo + echoOf(s, 'quiet', team.length)); s.stats.openings++;
-    Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: 0, stage: 0, finished: false, settled: true }); delete f.tried; delete f.opened; note(s, `${list(team.map(c => c.short))} went to the haven on ${w.name}.`, 'trip');
+    Object.assign(f, { stops: [...(f.stops ?? []), { world: f.world, planet: f.planet }], before: (f.before ?? 0) + f.stage, world: w.i, planet: 0, stage: 0, finished: false, settled: true }); delete f.tried; delete f.opened; note(s, `${list(team.map(c => c.short))} went to the way house on ${w.name}.`, 'trip');
   }
   for (const c of team) { heal(c, Math.ceil((c.maxHp - c.hp) * share)); strain(c, -Math.ceil(c.strain * share)); }
-  f.rested = true; f.before = (f.before ?? 0) + 1; (f.told ??= []).push({ text: `The team rested in the haven on ${w.name}`, tone: 'good', kind: 'heal' }); return { ok: true };
+  f.rested = true; f.before = (f.before ?? 0) + 1; (f.told ??= []).push({ text: `The team rested in the way house on ${w.name}`, tone: 'good', kind: 'heal' }); return { ok: true };
 }
 
 // ---- the deck ----------------------------------------------------------------------------------------------------
