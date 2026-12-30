@@ -36,9 +36,9 @@ export function freeBox(width: number, height: number, bar: number, panel: { lef
   const gap = 8, aside = panel.left > width / 3;
   return { left: gap, top: bar + gap, right: (aside ? panel.left : width) - gap, bottom: (aside ? height : panel.top) - gap };
 }
-/** Read from where things are laid out, not from where they are while they slide in. */
-function freeOf(panel: HTMLElement): Box {
-  const from = panel.offsetParent!.getBoundingClientRect(), bar = panel.closest('.game')!.querySelector('.top')!.getBoundingClientRect();
+/** Read from where things are laid out, not from where they are while they slide in. Nothing when the panel is hidden or just gone: its size changes then too. */
+export function freeOf(panel: HTMLElement): Box | null {
+  const from = panel.offsetParent?.getBoundingClientRect(), bar = panel.closest('.game')?.querySelector('.top')?.getBoundingClientRect(); if (!from || !bar) return null;
   return freeBox(innerWidth, innerHeight, bar.bottom, { left: from.left + panel.offsetLeft, top: from.top + panel.offsetTop });
 }
 export function onResize(el: Element, then: () => void): () => void { const o = new ResizeObserver(then); o.observe(el); return () => o.disconnect(); }
@@ -120,7 +120,7 @@ export function LandScreen({ s }: { s: GameState }) {
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = panel.current; if (at < 0 || !el) return;
-    return onResize(el, () => theatre.toPlot(at, [...spots.keys()], freeOf(el), `${w.i}.${l.planet}.${at}.${l.choice ?? 0}`));
+    return onResize(el, () => { const free = freeOf(el); if (free) theatre.toPlot(at, [...spots.keys()], free, `${w.i}.${l.planet}.${at}.${l.choice ?? 0}`); });
   }, [w.i, l.planet, at, l.choice, shining]);
   return <>
     <div class="tags"><PlotTags key={`${w.i}.${l.planet}`} w={w} planet={l.planet} spots={spots} /></div>

@@ -226,7 +226,7 @@ When more people lie there than those who stand can carry, nobody can go, becaus
 
 ## Where the player finds it
 
-Only with the word `battle` in the address of the page (`?battle`) until the owner has tried it. With it: "Lead it yourself", "Auto resolve" or "Tactic by tactic" (the quick fight, round by round) before a fight with wardens
+Only with the word `battle` in the address of the page (`?battle`) until the owner has tried it. Capitals, `#battle` and a comma or full stop behind it are fine too: links are copied out of sentences. With it: "Lead it yourself", "Auto resolve" or "Tactic by tactic" (the quick fight, round by round) before a fight with wardens
 on a planet, and "Try a battle" on the first screen, which starts one at once.
 
 **Try a battle:** open the game with `?battle` in the address and choose "Try a battle" on the first screen (key `b`), then "Lead it yourself" or "Auto resolve". `trialGame` in

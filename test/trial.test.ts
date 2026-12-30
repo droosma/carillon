@@ -14,8 +14,8 @@ const all = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(all) : n && typ
 const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join('') : typeof n === 'string' || typeof n === 'number' ? String(n) : n && typeof n === 'object' ? text((n as Node).props.children) : '';
 
 /** The page as it loads with this address, with a storage of its own. */
-async function page(search: string) {
-  vi.resetModules(); vi.stubGlobal('location', { search });
+async function page(search: string, hash = '') {
+  vi.resetModules(); vi.stubGlobal('location', { search, hash });
   const box = new Map<string, string>(); vi.stubGlobal('localStorage', { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => { box.set(k, v); }, removeItem: (k: string) => { box.delete(k); } });
   const { BattleScreen } = await import('../src/ui/battle.tsx'), session = await import('../src/ui/session.ts'), trial = await import('../src/ui/trial.ts'), { Title } = await import('../src/ui/title.tsx'), { FieldFight } = await import('../src/ui/fight.tsx'), { canLead } = await import('../src/core/battle/battle.ts');
   const door = () => all(Title()).find(n => text(n).includes('Try a battle') && n.props.onClick);
@@ -25,6 +25,11 @@ async function page(search: string) {
   const afterLed = () => { const screen = BattleScreen({ s: session.game() }) as Node; return all((screen.type as (p: object) => Node)(screen.props)).filter(n => n.type === 'p' || n.props.onClick); };
   return { box, session, trial, door, after, afterLed, canLead };
 }
+
+describe('the address that asks for a battle', () => {
+  it.each([['?battle', ''], ['?battle,', ''], ['?battle.', ''], ['?battle)', ''], ['?battle**', ''], ['?Battle', ''], ['?battle=1', ''], ['?from=mail&battle', ''], ['', '#battle']])('may be written %s%s', async (search, hash) => { expect((await page(search, hash)).door()).toBeDefined(); });
+  it.each([['', ''], ['?battles', ''], ['?x=battle', ''], ['', '#top']])('is not %s%s', async (search, hash) => { expect((await page(search, hash)).door()).toBeUndefined(); });
+});
 
 describe('the games that are made', () => {
   it('are thirty times valid, with a fight that can be led, and never the same field twice in a row', async () => {
