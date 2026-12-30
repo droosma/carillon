@@ -68,10 +68,10 @@ export function purposeReply(s: GameState, w: World, id: PurposeId, crew?: strin
   const out = outpostReply(w); if (!out.ok) return out; if (w.purpose) return no(`That outpost is a ${PURPOSES[w.purpose.id].name.toLowerCase()} already.`);
   const n = buildingsOf(w); if (n < P.buildings) return no(`Needs ${P.buildings} buildings in this system. ${n} stand.`);
   if (id === 'research') { const free = freeReply(crew ? byId(s, crew) : s.crew.find(c => freeReply(c).ok)); if (!free.ok) return free; }
-  const had = kept(s, id), share = shareAt(had.length), one = had.length === 1;
+  const had = kept(s, id), share = shareAt(had.length);
   if (share === 1) return { ok: true };
-  const back = share && had.some(k => !giving(s, id).includes(k)) ? ` ${one ? 'It is' : 'One is'} out of action for now; once it works again, this one brings half.` : '';
-  return { ok: true, note: share ? (back ? `We have one already.${back}` : 'We have one already. A second brings half.') : 'We have two already. A third adds nothing.' };
+  const back = share && had.some(k => !giving(s, id).includes(k)) ? ` It is out of action for now; once it works again, this one brings half.` : '';
+  return { ok: true, note: share ? (back ? `We have one already.${back}` : 'We have one already. A second brings half.') : giving(s, id).length < P.shares.length ? 'We have two already. A third brings something only while one of them is out of action.' : 'We have two already. A third adds nothing.' };
 }
 /** An outpost that could become something and has not yet. */
 export const undecided = (w: World): boolean => !w.purpose && working(w) && buildingsOf(w) >= P.buildings;

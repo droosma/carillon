@@ -28,12 +28,12 @@ const pull = (p: Place): number => (p.rescue ? 9 : 0) + (p.site ? 7 : 0) + (p.kn
 export function chooseStop(s: GameState, world: number, planet = -1): void {
   const list = [...onward(s), ...nearby(s)].filter(p => p.i === world), p = list.find(k => k.planet === planet) ?? [...list].sort((a, b) => pull(b) - pull(a))[0]; if (p && ui.leap) set({ leap: { ...ui.leap, world: p.i, planet: p.planet } });
 }
-/** The way so far: Earth, and every gate since. */
 /** Our way houses that this gate reaches: rest there, be treated, and go on from there. */
 export function Houses({ s, f }: { s: GameState; f: Expedition }) {
   const list = havens(s), team = teamOf(s); if (!list.length) return null;
-  return <div class="houses">{list.map(w => { const r = havenReply(s, w), here = w.i === f.world, price = tripCost(s, w, team.length, 'quiet', s.worlds[f.world]); return <Button key={w.i} wide icon="p_haven" no={r.ok ? undefined : r.why} onClick={() => act({ do: 'to_haven', world: w.i })}>{here ? `Rest in our way house here` : <>Go to the way house on {w.name}: {price} Supply</>}</Button>; })}</div>;
+  return <div class="houses">{list.map(w => { const r = havenReply(s, w), here = w.i === f.world, price = tripCost(s, w, team.length, 'quiet', s.worlds[f.world]); return <Button key={w.i} wide icon="p_haven" no={r.ok ? undefined : r.why} onClick={() => act({ do: 'to_haven', world: w.i })}>{here ? `Rest in our way house here` : `Go to the way house on ${w.name}: ${price} Supply, Echo ${signed(echoOf(s, 'quiet', team.length))}`}</Button>; })}</div>;
 }
+/** The way so far: Earth, and every gate since. */
 function Way({ s, f }: { s: GameState; f: Expedition }) { return f.stops?.length ? <p class="way" aria-label="The way so far">{['Earth', ...f.stops.map(k => s.worlds[k.world].planets[k.planet].name), standing(s).name].map((n, i) => <span key={i}>{i > 0 && <Icon name="next" size={13} />}{n}</span>)}</p> : null; }
 
 /** What the screen says about the way home, from the gate of this system. */

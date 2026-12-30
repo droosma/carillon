@@ -76,7 +76,7 @@ describe('the four cards', () => {
   it.each([1, 2])('promise what the rules give for number %i of a way house', n => {
     const { s, worlds } = built(2); for (const w of worlds.slice(0, n - 1)) pick(s, w, 'haven');
     const w = worlds[n - 1], text = words(card(s, w, 'haven')), was = incomeOf(s, 'supply');
-    expect(text).toContain(n === 1 ? 'heals every wound and takes all strain' : 'takes half the wounds and strain'); expect(text).toContain(`${BAL.purpose.haven.supply} Supply a week`); expect(purposeTerms(s, w, 'haven').rest).toBe(BAL.purpose.shares[n - 1]);
+    expect(text).toContain(n === 1 ? 'heals every wound and takes all strain' : 'takes half the wounds and strain'); expect(text).toContain(`${BAL.purpose.haven.supply} Supply a week`); expect(text).toContain('costs Supply and adds Echo'); expect(purposeTerms(s, w, 'haven').rest).toBe(BAL.purpose.shares[n - 1]);
     pick(s, w, 'haven'); expect(was - incomeOf(s, 'supply')).toBeCloseTo(BAL.purpose.haven.supply);
   });
   it.each([[1, 'We hear of an attack 7 days ahead', 7], [2, 'We hear of an attack 4 days earlier than with one', 11]] as const)('promise what the rules give for number %i of a listening post', (n, promise, days) => {
@@ -93,6 +93,10 @@ describe('the four cards', () => {
   it('say that a third brings nothing', () => {
     const { s, worlds: [a, b, c] } = built(3); pick(s, a, 'haven'); pick(s, b, 'haven'); const text = words(card(s, c, 'haven'));
     expect(text).toContain('Nothing more: we have two already.'); expect(text).toContain('A third adds nothing.');
+  });
+  it('say that a third brings something only while one of two is out of action', () => {
+    const { s, worlds: [a, b, c] } = built(3); pick(s, a, 'haven'); pick(s, b, 'haven'); a.station = 0; a.building = 5;
+    expect(words(card(s, c, 'haven'))).toContain('A third brings something only while one of them is out of action.');
   });
   it('say why one cannot be chosen', () => {
     const { s, worlds: [w] } = built(1); for (const c of s.crew) c.state = 'resting';

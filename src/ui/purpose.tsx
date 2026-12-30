@@ -5,7 +5,6 @@ import { PURPOSES } from '../content/purposes.ts';
 import { WORKS } from '../content/works.ts';
 import { working } from '../core/ground.ts';
 import { connects } from '../core/map.ts';
-import { byId } from '../core/people.ts';
 import { buildingsOf, purposeIds, purposeReply, purposeTerms, resident, shareOf, type Terms } from '../core/purpose.ts';
 import { span, weeks, WEEK } from '../core/time.ts';
 import type { Crew, GameState, PurposeId, World } from '../core/types.ts';
@@ -40,7 +39,7 @@ export function givesLines(s: GameState, id: PurposeId, t: Terms): string[] {
 /** What it costs, here. */
 export function costLines(id: PurposeId, t: Terms, who?: Crew): string[] {
   if (id === 'research') return [`${who ? who.short : 'One of the crew'} lives there, goes on no missions and guards no gate`];
-  if (id === 'haven') return [`${t.supply} Supply a week`, 'Going there costs Supply, as any gate does'];
+  if (id === 'haven') return [`${t.supply} Supply a week`, 'Going there costs Supply and adds Echo, as a quiet mission does'];
   if (id === 'listening') return [`+${t.echo} Echo a week`];
   return [`${POWERS[t.against!].name} likes us less: \u2212${P.trade.dislike}`];
 }
@@ -104,4 +103,3 @@ export function PurposeBox({ s, w }: { s: GameState; w: World }) {
 
 /** Way houses whose gates the gate of this system reaches. */
 export const wayHouses = (s: GameState, from: World): World[] => s.worlds.filter(w => shareOf(s, w, 'haven') > 0 && connects(s, from, w));
-export const livesOn = (s: GameState, id: string): string => { const c = byId(s, id); return c?.state === 'posted' ? s.worlds[c.post!].name : ''; };
