@@ -8,7 +8,7 @@ targets:
 dependencies:
   apm:
     # Keep this equal to the revision that `factory version` prints: the skills name commands of that version.
-    - Xebia/xms-factory#74ab00a968418b52689f58357e45af70852a9f5c
+    - Xebia/xms-factory#0e485967ab7978fa575e39d24d8d490202bdabc0
   mcp: []
 includes: auto
 scripts: {}
