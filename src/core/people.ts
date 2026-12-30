@@ -57,9 +57,10 @@ export function wound(s: GameState, c: Crew, hits: number, extra: Source[] = [])
   c.hp = Math.max(0, c.hp - taken);
   if (!c.hp && rally(s, c)) return [bad(`${c.short} goes down, and gets up again (${c.hp} of ${c.maxHp})`, 'wound')]; return [bad(c.hp > 0 ? `${c.short} is wounded (${c.hp} of ${c.maxHp})` : `${c.short} is down`, c.hp > 0 ? 'wound' : 'down')];
 }
+export const rallies = (s: GameState, c: Crew): boolean => !!s.field?.team.includes(c.id) && !s.raid && !s.field.rallied?.includes(c.id) && !!sum(s, 'rally');
 function rally(s: GameState, c: Crew): boolean {
-  const f = s.field; if (!f?.team.includes(c.id) || s.raid || f.rallied?.includes(c.id)) return false; const up = sum(s, 'rally'); if (!up) return false;
-  (f.rallied ??= []).push(c.id); c.hp = Math.min(c.maxHp, up); return true;
+  const f = s.field; if (!f || !rallies(s, c)) return false;
+  (f.rallied ??= []).push(c.id); c.hp = Math.min(c.maxHp, sum(s, 'rally')); return true;
 }
 export function surgery(s: GameState, c: Crew, n: number): void {
   if (!n) return; heal(c, n); const f = s.field; if (!f?.team.includes(c.id) || s.raid || f.aided || c.hp >= c.maxHp) return; const more = sum(s, 'surgery'); if (more) { heal(c, more); f.aided = true; }

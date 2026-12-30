@@ -27,6 +27,9 @@ export interface Plot {
   land: LandId;
   seen: boolean;
   /** Model of the building, or of what was there first. */ core: string;
+  alive?: boolean;
+  faces?: number;
+  idle?: boolean;
 }
 export interface Ground {
   home: boolean;
@@ -58,6 +61,10 @@ interface Piece {
   art: Diorama;
   /** Its tile among the drawn instances. */ tile: { mesh: THREE.InstancedMesh; i: number } | null;
 }
+const GROWS: Partial<Record<BiomeId, [model: string, size: number]>> = {
+  meadow: ['meadow_kelp', 0.62], lantern: ['lantern_fern', 2.8], rime: ['rime_frost', 1.3], salt: ['salt_rose', 2.8], storm: ['storm_tree', 0.45], works: ['works_hair', 3.2], reef: ['reef_fan', 0.6], hulk: ['hulk_lichen', 2.4],
+};
+const BED: [x: number, z: number, size: number][] = [[0, -0.14, 1], [-0.24, 0.04, 0.85], [0.23, -0.02, 0.9], [-0.08, 0.2, 0.7], [0.14, 0.18, 0.75], [-0.19, -0.2, 0.65], [0.2, -0.22, 0.6], [0.02, 0.03, 0.9], [-0.36, -0.1, 0.6], [0.34, 0.14, 0.6], [0.05, 0.36, 0.55], [-0.04, -0.36, 0.55]];
 /** Distance between two hexagons: just enough to see where one ends. */
 const STEP = 0.885;
 /** How far the line of light of a call blade is dimmed where the light has not climbed to yet. */
@@ -105,6 +112,9 @@ export class Landing {
   private readonly ghost = new THREE.Group();
   private readonly wheel = outdoors(surfaceMaterial({ states: true }));
   private readonly blade = outdoors(surfaceMaterial({ states: true }));
+  private shining = new Set<number>();
+  private marked: [hover: number, held: number] = [-1, -1];
+  private biome: BiomeId = 'meadow';
   private climbed = 0;
   /** From where to where the line of light runs up the blade, in the space of its model. */
   private line: [foot: number, tip: number] = [0, 0];
@@ -192,6 +202,7 @@ export class Landing {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
     }
+    this.biome = g.biome;
     const grown = g.home ? homeTile() : compose({ biome: g.biome, seed: g.look, marks: g.marks }),
       field = g.field && arena(grown, g.field, g.look, g.home ? 'meadow' : g.biome),
       art = field ? { ...grown, props: field.props, gate: field.gate, blade: field.blade, lights: field.lights } : grown,
@@ -217,7 +228,7 @@ export class Landing {
         at,
         back: at.clone().invert(),
         tile: null,
-        art: i === 0 ? art : compose({ biome: g.biome, seed: plot.look, bare: this.dress(plot) }),
+        art: i === 0 ? art : this.settled(plot, compose({ biome: g.biome, seed: plot.look, bare: this.dress(plot) })),
       };
     });
     this.above.clear();
@@ -307,6 +318,26 @@ export class Landing {
     if (p.land === 'open') return { room: 0.34, keep: 0.5 };
     return { base, room: p.land === 'rough' ? 0.4 : 0.38, keep: 0.6 };
   }
+  private settled(p: Plot, art: Diorama): Diorama {
+    if (p.faces !== undefined) for (const q of art.props) if (q.model === p.core) q.ry = p.faces;
+    const grows = p.alive && GROWS[this.biome];
+    if (!grows) return art;
+    const [family, size] = grows,
+      model = has(`${family}_1`) ? `${family}_1` : family,
+      high = art.props.some(q => q.model.startsWith('land_high'));
+    for (const [i, [x, z, s]] of BED.entries()) {
+      const top = high && Math.hypot(x, z) < 0.2 ? 0.33 : 0,
+        t = art.tile,
+        c = Math.cos(t.ry),
+        n = Math.sin(t.ry);
+      art.props.push({ model, x, y: groundAt(t.model, x * c - z * n, x * n + z * c) + top, z, ry: i * 2.4 + p.look, s: size * s });
+    }
+    return art;
+  }
+  shine(list: number[]): void {
+    this.shining = new Set(list);
+    this.mark(...this.marked);
+  }
   /** The rest of the planet: its round back, and the same trees and stones as far as one can see. */
   private planet(g: Ground): void {
     const biome = g.home ? 'meadow' : g.biome,
@@ -395,6 +426,7 @@ export class Landing {
     const s = this.site;
     if (!s) return;
     this.stale = true;
+    this.marked = [-1, -1];
     for (const c of this.root.children) {
       const m = c as THREE.InstancedMesh;
       if (m.geometry.userData.levelled) m.geometry.dispose();
@@ -471,6 +503,7 @@ export class Landing {
       m.frustumCulled = false;
       this.root.add(m);
     }
+    this.mark(...this.marked);
     this.line = this.lineOf(s.art.blade?.model ?? '');
     this.climb();
   }
@@ -516,6 +549,7 @@ export class Landing {
     return p ? new THREE.Vector3(0, up, 0).applyMatrix4(p.at) : new THREE.Vector3();
   }
   mark(hover: number, held: number): void {
+    this.marked = [hover, held];
     for (const [mesh, i, y] of [
       [this.rim, hover, 0.05],
       [this.pick0, held, 0.055],
@@ -527,7 +561,7 @@ export class Landing {
     this.pieces.forEach((p, i) => {
       if (!p.tile) return;
       const a = p.tile.mesh.geometry.getAttribute('aState') as THREE.InstancedBufferAttribute,
-        v = i === held ? 0.9 : i === hover ? 0.55 : 0;
+        v = i === held ? 0.9 : i === hover ? 0.55 : this.shining.has(i) ? 0.4 : 0;
       if (a.getZ(p.tile.i) !== v) {
         a.setZ(p.tile.i, v);
         a.needsUpdate = true;

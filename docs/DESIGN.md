@@ -307,7 +307,12 @@ waved away for good. When it stands she says where to begin, and the first time 
 on a derelict forge or a derelict ship: only what grows on the wreck lives there. The homes come from the planet's seed, as the ground does, but as a layer of
 their own, and are never the gate, the landmark or broken ground.
 
-**No screen offers any of this yet.** The findings pay for [Life sciences](#life-sciences).
+The findings pay for [Life sciences](#life-sciences).
+
+**What shows it.** A surveyed home has the name of what lives there on it and the word *alive*, with its animals (`src/view/life-herd.ts`) and plants (`GROWS` in
+`src/view/landing.ts`) gathered on it. Choosing it says how far we understand it and offers a spot for a lab; while a lab is being placed, the hexagons where it
+would touch life are lit, with the number. The planner says when something lives on a planet that nobody has studied, Research has a sign for each of the ten
+kinds, and the first team that finds life gets one line from Haverkamp, which waits until it has been on screen. The lab turns its glass to what it studies, and its lamp is lit while somebody works.
 
 A **field lab** (one a planet, anything flat) stands next to a home, not on it. It brings findings of that kind of planet: 6 a week beside one home, 10 beside
 two, 12 beside three. The lab built first on a kind of planet counts in full and each further one half, so a further lab never adds more than half of what
@@ -315,16 +320,14 @@ it would bring on a kind that nobody studies yet. Findings run from 0 to 100 for
 
 A team on a planet with life brings 3 findings home for each encounter, 5 with a medic. What it carries shrinks with the rest of the haul when it is driven off.
 
-While the field lab is `unoffered` (`src/content/works.ts`, the one place that decides it), building on a home ends nothing, because no screen tells about it.
-
-Once it is offered, building on a home is allowed and ends that life for good; taking the building down does not bring it back. `workReply` says so beforehand in
-its `note`: the screen that offers this has to ask twice. `ideas` does not look at homes yet. A saved game in which something already stands on a home gets that
+Building on a home is allowed and ends that life for good; taking the building down does not bring it back. `workReply` says so beforehand in
+its `note`, and the screen asks twice. `ideas` stays off a home while there is another place, and puts a field lab first where there is life and no lab. A saved game in which something already stands on a home gets that
 home moved, when it is opened, to the nearest hexagon that could be a home and has nothing on it (`moved` on the planet). Only when there is none is it lost.
 
 ### Life sciences
 
-A fifth branch of research (`src/content/topics.ts`). Each project asks for Research and for findings. It is offered together with the field lab, and until
-then it is on no screen (`topicIds` and `findingsShort` in `src/core/station.ts`). A project that has had Research stays open.
+A fifth branch of research (`src/content/topics.ts`). Each project asks for Research and for findings. A project that findings keep
+closed says which ones are missing (`findingsShort` in `src/core/station.ts`). A project that has had Research stays open.
 
 | project | Research | findings on | a friend who shares it | gives |
 |---|---|---|---|---|
@@ -338,7 +341,7 @@ then it is on no screen (`topicIds` and `findingsShort` in `src/core/station.ts`
 
 A friend is a power that is friendly or has a defence treaty with us. Research here costs a little less than in the other branches (`BAL.life.study`), because
 it has cost outposts and labs already: the findings are the brake, not the price. Whoever goes for life with everything may finish all seven. That is a way to play, and it takes a risk: the way out comes later.
-`node tools/sim.ts 400 steady standard labs` offers the field lab to the bots and counts what they finish; with `labs first` they put life before everything else. In 400 campaigns each, "silenced" was 2% for the
+`node tools/sim.ts 400 steady standard` counts what the bots finish; with `first` they put life before everything else. In 400 campaigns each, "silenced" was 2% for the
 careful order and 11% for life first. Prices as in the other branches gave 12% to 22%, a third dearer 24% to 36%.
 
 The modifiers of these projects: `findings` and `recovery` are percent, `surgery` and `salve` are wounds closed, `rally` is the health somebody gets up with.

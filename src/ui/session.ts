@@ -31,7 +31,7 @@ export interface Ui {
   /** The number of the top bar whose explanation was asked for. */ explain: NumberId | '';
   battle: { chosen: string; doing: '' | 'shoot' | 'charge' | 'talk' | 'patch' | 'lift'; at: string; why?: boolean };
   hurried: boolean;
-  /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number; /** What is looked at for that hexagon, and whether all of it is listed. */ pick?: WorkId; all?: boolean } | null;
+  /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number; /** What is looked at for that hexagon, and whether all of it is listed. */ pick?: WorkId; all?: boolean; sure?: string } | null;
   /** Worlds that lit up on the last trip, to be shown when the team is home, and the gate it came home from. */ found: number[]; from: number;
   /** How fast the clock runs: 0 stands still, 1 is a second for a second. */ speed: 0 | 1 | 2 | 3;
   /** What happened lately, newest last. */ feed: FeedItem[];
@@ -78,7 +78,7 @@ function deedName(s: GameState, a: BattleAct): string {
 export function act(c: Command): Done {
   const s = game(), deed = c.do === 'battle' && c.act.a in KEPT ? c.act as Extract<BattleAct, { who: string }> : null, before = UNDOABLE.has(c.do) || deed ? JSON.stringify(s) : '', rng = s.rng, name = deed ? deedName(s, deed) : ''; let r: Done;
   try { for (const f of askers) f(c); r = run(s, c); } catch (e) { console.error(e); toast('Something went wrong, and nothing was changed. The last save is safe.', 'bad', 6000); if (before) state = JSON.parse(before) as GameState; redraw(); return { ok: false, why: String(e) }; }
-  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (c.do === 'meet' || c.do === 'seen_ground') { for (const f of listeners) f(c, r); keep(); redraw(); return r; } if (UNDOABLE.has(c.do)) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; if (deed && s.rng === rng && s.field?.clash?.battle && !s.field.clash.over) battlePast.push({ before, name, who: deed.who }); else battlePast.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
+  if (!r.ok) { refused(); toast(r.why, 'bad'); return r; } if (c.do === 'lead') ui.battle = { chosen: '', doing: '', at: '' }; if (c.do === 'meet' || c.do === 'seen_ground' || c.do === 'life_told') { for (const f of listeners) f(c, r); keep(); redraw(); return r; } if (UNDOABLE.has(c.do)) { past.push({ text: before, name: NAMES[c.do] ?? 'that', at: now(s) }); if (past.length > 30) past.shift(); } else past.length = 0; if (deed && s.rng === rng && s.field?.clash?.battle && !s.field.clash.over) battlePast.push({ before, name, who: deed.who }); else battlePast.length = 0; for (const f of listeners) f(c, r); keep(); redraw(); return r;
 }
 /** Anything without dice can be taken back for this long, in seconds of the clock. */
 const REGRET = 40;

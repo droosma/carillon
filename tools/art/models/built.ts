@@ -124,6 +124,17 @@ const garden = (): Shape => {
     cable([[0.29, 0.03, -0.09], [0.24, 0.024, -0.07], [0.21, 0.03, -0.05]]), move(turn(crate(0.056, 0.042, 0.042), 0, 24, 0), 0.19, 0.01, 0.235));
 };
 
+const fieldLab = (): Shape => {
+  const Y = 0.105, shell = cut(move(box(0.25, 0.058, 0.1, 0.038), 0, Y, 0), move(box(0.205, 0.038, 0.06, 0.012), 0, Y, 0.07), 0.004);
+  const front = union(dye(move(box(0.202, 0.036, 0.004, 0.003), 0, Y, 0.082), 'glassy', '#9fd4d8', { glow: 0.12 }), dark(union(...[-0.206, -0.103, 0, 0.103, 0.206].map(x => move(box(0.007, 0.042, 0.008, 0.002), x, Y, 0.1)), ...[-1, 1].map(k => move(box(0.212, 0.0065, 0.008, 0.002), 0, Y + 0.041 * k, 0.1)))),
+    ...[-0.15, -0.045, 0.06, 0.155].map((x, i) => orange(move(box(0.024, 0.012, 0.012, 0.004), x, Y - 0.026, 0.084), i % 2 ? '#4d7d8c' : ORANGE)));
+  const scope = (x: number, tip: number): Shape => union(dark(limb([x, Y + 0.052, -0.02], [x, Y + 0.085, -0.015], 0.0065)), white(limb([x, Y + 0.085, -0.045], [x, Y + 0.085 + tip, 0.085], 0.015, 0.02)), dye(move(sphere(0.016), x, Y + 0.085 + tip, 0.094), 'glassy', '#2f5560'));
+  return union(skirt(0.38, 0.27, 11), shell, front, dark(union(...[-0.255, 0.255].map(x => move(box(0.008, 0.062, 0.104, 0.03), x, Y, 0)))), orange(move(box(0.252, 0.006, 0.103, 0.002), 0, Y - 0.05, 0)),
+    ...[-1, 1].flatMap(k => [leg([0.19 * k, Y - 0.04, 0.06], [0.235 * k, 0.008, 0.125]), leg([0.19 * k, Y - 0.04, -0.06], [0.235 * k, 0.008, -0.125])]),
+    move(hatch(0.027, 0.072), 0, Y - 0.04, -0.103), dark(beam([0, Y - 0.046, -0.11], [0, 0.012, -0.2], 0.035, 0.0055), '#6b747b'), scope(-0.11, 0.012), scope(0.075, -0.006),
+    dark(limb([0.2, Y + 0.05, -0.03], [0.205, Y + 0.135, -0.03], 0.0062)), white(move(sphere(0.019), 0.205, Y + 0.14, -0.03)), move(turn(crate(0.046, 0.036, 0.04), 0, 18, 0), 0.305, 0.008, -0.04));
+};
+
 // ---- supply depot ----------------------------------------------------------------------------------------
 const loader = (): Shape => union(orange(union(move(box(0.034, 0.014, 0.024, 0.006), -0.008, 0.032, 0), move(box(0.013, 0.016, 0.023, 0.006), -0.03, 0.052, 0))), dark(union(...[-0.03, 0.02].flatMap(x => [-1, 1].map(s => move(rollZ(0.0165, 0.008, 0.004), x, 0.0165, s * 0.027)))), DEEP),
   dark(union(...[-1, 1].flatMap(s => [limb([-0.016, 0.04, 0.019 * s], [-0.008, 0.088, 0.019 * s], 0.0056), beam([0.03, 0.012, 0.014 * s], [0.03, 0.096, 0.014 * s], 0.0056), beam([0.03, 0.026, 0.014 * s], [0.082, 0.026, 0.014 * s], 0.0056, 0.0045)]), move(box(0.016, 0.0055, 0.024, 0.003), -0.009, 0.09, 0))), move(crate(0.046, 0.042, 0.05, PALE), 0.062, 0.031, 0), glow(move(box(0.006, 0.0055, 0.019, 0.002), 0.005, 0.09, 0), COOL));
@@ -367,6 +378,7 @@ export const models: (Model | Person)[] = [
   model('work_garden', garden, { res: 0.006, tris: 3500, aoReach: 0.05, bounds: [[-0.43, -0.036, -0.38], [0.43, 0.24, 0.38]], after: (s, p, n, m) => { if (isA(m, 'leaf')) { soften(s, 0.005, p, n); m.glow = 0.09; } else if (isA(m, 'glassy')) m.glow = 0.04 + 0.08 * ease(0.1, 0.5, noise(p[0] * 9 + p[1] * 14, 3, p[2] * 9)); } }),
   model('work_barn', depot, { tris: 3400, aoReach: 0.06, bounds: [[-0.42, -0.036, -0.35], [0.42, 0.31, 0.36]] }),
   model('work_mast', mast, { tris: 3400, aoReach: 0.05, bounds: [[-0.38, -0.036, -0.32], [0.38, 0.64, 0.32]] }),
+  model('work_field_lab', fieldLab, { tris: 3000, aoReach: 0.05, bounds: [[-0.4, -0.036, -0.3], [0.4, 0.3, 0.3]] }),
   model('work_dig', dig, { tris: 3400, aoReach: 0.06, bounds: [[-0.42, -0.036, -0.42], [0.42, 0.29, 0.42]], after: alloy }),
   model('work_pit', mine, { tris: 3400, aoReach: 0.06, bounds: [[-0.42, -0.036, -0.42], [0.42, 0.42, 0.42]], after: alloy }),
   model('work_table', embassy, { tris: 3000, aoReach: 0.05, bounds: [[-0.45, -0.036, -0.27], [0.45, 0.3, 0.27]], worn: { chips: 0.15, dust: 0.3, grain: 0.5 } }),

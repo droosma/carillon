@@ -1,7 +1,4 @@
 // Lets time go by in a test, and sweeps away whatever would stop the clock.
-import { afterEach, beforeEach } from 'vitest';
-import { WORKS } from '../src/content/works.ts';
-import type { WorkDef } from '../src/core/defs.ts';
 import { newGame, run } from '../src/core/game.ts';
 import { around, lands, TILES } from '../src/core/ground.ts';
 import { homes } from '../src/core/life.ts';
@@ -34,5 +31,3 @@ export function lab(w: World, n: number): number {
   }
   throw new Error(`no ground with ${n} homes beside one spot`);
 }
-
-export const offer = (): void => { const flag = WORKS.field_lab as WorkDef; beforeEach(() => { delete flag.unoffered; }); afterEach(() => { flag.unoffered = true; }); };

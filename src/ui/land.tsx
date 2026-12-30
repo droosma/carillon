@@ -3,17 +3,19 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import * as THREE from 'three';
 import { BAL } from '../content/balance.ts';
 import { BIOMES, FEATURES } from '../content/biomes.ts';
+import { LIFE } from '../content/life.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
 import { LANDS, WORKS } from '../content/works.ts';
-import type { WorkDef } from '../core/defs.ts';
+import type { LifeDef, WorkDef } from '../core/defs.ts';
 import { targets } from '../core/field.ts';
-import { could, gains, ideas, job, knows, lands, order, TILES, total, working, workReply, type Choice, type Gain } from '../core/ground.ts';
+import { around, could, gains, ideas, job, knows, lands, order, TILES, total, working, workReply, type Choice, type Gain } from '../core/ground.ts';
 import { CELLS } from '../core/hex.ts';
 import { nextWindow } from '../core/income.ts';
+import { beside, findings, living, studyPace } from '../core/life.ts';
 import { placeOf } from '../core/map.ts';
 import { stationCost, stationReply } from '../core/station.ts';
 import { clock, span, weeks } from '../core/time.ts';
-import type { Crew, GameState, LandId, Planet, Res, World } from '../core/types.ts';
+import type { BiomeId, Crew, GameState, LandId, Planet, Res, WorkId, World } from '../core/types.ts';
 import { plotAt } from '../view/landing.ts';
 import { wrap } from '../view/skin.ts';
 import { Left, Live } from './clock.tsx';
@@ -26,7 +28,30 @@ import { theatre } from './stage.ts';
 export function openLand(world: number, planet: number, at = -1): void { const w = game().worlds[world]; hideTip(); if (w.know < 3 && !w.planets[planet].seen) return toast('Nobody has stood there yet. The first team will map the landing site.'); set({ land: { world, planet, at }, world: -1, plan: null, panel: null }); }
 door.down = (world, planet) => openLand(world, planet);
 export function leaveLand(): void { const l = ui.land; set({ land: null }); if (l) openWorld(l.world, l.planet); }
-export function choosePlot(at: number): void { const l = ui.land; if (!l) return; hideTip(); theatre.land.preview(-1, ''); set({ land: { ...l, at: at === l.at ? -1 : at } }); theatre.toPlot(at === l.at ? -1 : at); }
+export function choosePlot(at: number, pick?: WorkId): void { const l = ui.land; if (!l) return; hideTip(); theatre.land.preview(-1, ''); const to = at === l.at && !pick ? -1 : at; set({ land: { ...l, at: to, pick: pick ?? l.pick, sure: undefined } }); theatre.toPlot(to); }
+export const labSpots = (s: GameState, w: World, planet: number): Map<number, number> => new Map(Array.from({ length: TILES }, (_, t) => t).filter(t => workReply(s, w, planet, t, 'field_lab', true).ok).map(t => [t, beside(w, planet, t)]));
+/** How much of the life next to a hexagon is surveyed, and whether the rules count more: the number never says more than the homes on the screen. */
+function touch(w: World, planet: number, at: number): { seen: number; more: boolean } {
+  const next = around(at), all = living(w, planet).filter(t => next.includes(t)), seen = all.filter(t => knows(w.planets[planet], t)).length;
+  return { seen, more: all.length > seen };
+}
+const places = (n: number): string => (n === 1 ? 'one place' : `${n} places`);
+const inPlaces = (w: World, planet: number, at: number): string => { const { seen, more } = touch(w, planet, at); return !seen ? 'on ground not surveyed yet' : `in ${places(seen)}${more ? ', and more on ground not surveyed yet' : ''}`; };
+const tagged = (w: World, planet: number, at: number): string => { const { seen, more } = touch(w, planet, at); return !seen ? 'touches unsurveyed life' : `touches ${seen}${more ? ' and more' : ''}`; };
+function choices(s: GameState, w: World, planet: number, at: number): { list: Choice[]; chosen: Choice | undefined } {
+  const p = w.planets[planet], list = at >= 0 && knows(p, at) && !p.works.some(k => k.at === at) ? could(s, w, planet, at) : [];
+  return { list, chosen: list.find(c => c.id === ui.land?.pick) ?? list[0] };
+}
+export const lit = (s: GameState, w: World, planet: number, at: number): Map<number, number> =>
+  at >= 0 && ((knows(w.planets[planet], at) && living(w, planet).includes(at)) || choices(s, w, planet, at).chosen?.id === 'field_lab') ? labSpots(s, w, planet) : new Map();
+export function understanding(s: GameState, b: BiomeId): string {
+  const { points, step } = findings(s, b), [seen, understood, known] = BAL.life.steps;
+  if (step === 3) return 'Known. There is nothing left to find out.';
+  if (step === 2) return `Understood: ${points} of ${known} findings to know it.`;
+  if (step === 1) return `Seen: ${points} of ${understood} findings to understand it.`;
+  return points ? `Glimpsed: ${points} of ${seen} findings to have seen it.` : 'We know nothing about it yet.';
+}
+const pace = (s: GameState, b: BiomeId): string => { const v = Math.round(studyPace(s, b) * 10) / 10; return v ? `Being studied: ${v} findings a week.` : ''; };
 
 const half = (v: number): string => (v === 0.5 ? '\u00bd' : v % 1 ? `${Math.floor(v)}\u00bd` : `${v}`);
 export const Yield = ({ of }: { of: Partial<Record<Res, number>> }) => <span class="yield">{(Object.entries(of) as [Res, number][]).filter(([, v]) => v > 0).map(([r, v]) => <ResTag key={r} res={r} n={`+${half(v)}`} />)}</span>;
@@ -42,21 +67,24 @@ const Rising = ({ b }: { b: Pick<Work, 'id' | 'left'> }) => {
 
 /** Where the sign of each hexagon hangs. The same on every planet, so it does not matter whether the picture is there already. */
 const HANGS = CELLS.slice(0, TILES).map(([q, r]) => new THREE.Vector3(0, 0.02, 0).applyMatrix4(wrap(...plotAt(q, r))).add(new THREE.Vector3(0, 0, 0.42)));
+const OVER = CELLS.slice(0, TILES).map(([q, r]) => new THREE.Vector3(0, 0.3, 0).applyMatrix4(wrap(...plotAt(q, r))));
 /** Small signs over the hexagons: what stands there and what it brings, or what the ground would be good for. */
-function PlotTags({ w, planet }: { w: World; planet: number }) {
-  const box = useRef<HTMLDivElement>(null), p = w.planets[planet], land = lands(w, planet);
+function PlotTags({ w, planet, spots }: { w: World; planet: number; spots: Map<number, number> }) {
+  const box = useRef<HTMLDivElement>(null), p = w.planets[planet], land = lands(w, planet), alive = living(w, planet);
   useLayoutEffect(() => {
-    HANGS.forEach((at, i) => theatre.labels.set(2000 + i, { el: box.current!.children[i] as HTMLElement, at, far: 99 }));
+    HANGS.forEach((at, i) => theatre.labels.set(2000 + i, { el: box.current!.children[i] as HTMLElement, at: knows(p, i) && alive.includes(i) ? OVER[i] : at, far: 99 }));
     return () => HANGS.forEach((_, i) => theatre.labels.delete(2000 + i));
-  }, []);
+  }, [alive.join(), p.known]);
   const sign = (l: LandId, i: number) => {
     if (!knows(p, i)) return null; if (i === 0) return <b>The gate</b>; const b = p.works.find(k => k.at === i);
     if (b) return <><b>{WORKS[b.id].name}</b>{w.silent ? null : b.left <= 0 ? <Yield of={total(gains(w, planet, i, b.id))} />
       : <span class="calc"><Rising b={b} /><em><b><Left s={until(w, b)} /></b></em></span>}</>;
+    if (alive.includes(i)) return <><b>{LIFE[p.biome].name}</b><em>alive</em></>;
+    if (spots.has(i)) return <><b>Lab here</b><em>{tagged(w, planet, i)}</em></>;
     const old = l !== 'mark' ? '' : planet === 0 && w.minor ? MINORS[w.minor].name : w.feature ? FEATURES[w.feature].name : '';
     return old ? <b>{old}</b> : l === 'open' || l === 'rough' ? null : <em>{LANDS[l].name}</em>;
   };
-  return <div ref={box} class="plots">{land.map((l, i) => <div key={i} class={cx('tag plot', ui.land?.at === i && 'on', l)}>{sign(l, i)}</div>)}</div>;
+  return <div ref={box} class="plots">{land.map((l, i) => <div key={i} class={cx('tag plot', ui.land?.at === i && 'on', knows(p, i) && alive.includes(i) && 'life', spots.has(i) && !alive.includes(i) && 'lit', l)}>{sign(l, i)}</div>)}</div>;
 }
 /** Everything the best idea for a system rests on. The clock is not part of it, so it does not have to be found again every second. */
 const ground = (s: GameState, w: World): string => {
@@ -69,8 +97,10 @@ export function LandScreen({ s }: { s: GameState }) {
   const best = useMemo(() => ideas(s, w).find(i => i.planet === l.planet), [w, l.planet, ground(s, w)]);
   if (here) for (const b of p.works) if (b.left <= 0) for (const g of gains(w, l.planet, b.at, b.id)) sum[g.res] = (sum[g.res] ?? 0) + g.v;
   useEffect(() => () => hideTip(), [at, w.silent]);
+  const spots = lit(s, w, l.planet, at), shining = [...spots.keys()].join();
+  useEffect(() => { theatre.land.shine([...spots.keys()]); return () => theatre.land.shine([]); }, [w.i, l.planet, shining]);
   return <>
-    <div class="tags"><PlotTags key={`${w.i}.${l.planet}`} w={w} planet={l.planet} /></div>
+    <div class="tags"><PlotTags key={`${w.i}.${l.planet}`} w={w} planet={l.planet} spots={spots} /></div>
     <section class="system landpanel" aria-label={p.name}>
       <header>
         <div><h2>{p.name}</h2><p>{BIOMES[p.biome].name}{w.planets.length > 1 ? `, round ${w.name}` : ''} <Danger tier={w.tier} /></p></div>
@@ -87,7 +117,7 @@ export function LandScreen({ s }: { s: GameState }) {
         {here && busy && <div class="works"><Rising b={busy} />
           <p class="hint">They are building: {WORKS[busy.id].name.toLowerCase()} on {w.planets[busy.planet].name}. <Left s={busy.left} /></p></div>}
         {here && !busy && <p class="hint">Choose a hexagon to build on. New structures have to touch the gate, or something we built.</p>}
-        {best && <Button wide icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at)}>
+        {best && <Button wide icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at, best.id)}>
           Recommended: {WORKS[best.id].name.toLowerCase()}</Button>}
       </>}
       <Steps p={p} at={at} />
@@ -130,14 +160,17 @@ const FIRST = 3;
 /** One hexagon: what it is, what stands on it or could, and below that the next step. */
 export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet: number; at: number }) {
   const p = w.planets[planet], l = lands(w, planet)[at], known = knows(p, at), b = p.works.find(k => k.at === at), name = l === 'mark' ? (planet === 0 && w.minor ? MINORS[w.minor].name : w.feature ? FEATURES[w.feature].name : LANDS.mark.name) : LANDS[l].name;
-  const here = working(w), list = known && !b ? could(s, w, planet, at) : [], all = !!ui.land?.all, shownList = all ? list : list.slice(0, FIRST), chosen = shownList.find(c => c.id === ui.land?.pick) ?? shownList[0], outline = chosen ? `work_${chosen.id}` : '';
+  const here = working(w), { list, chosen } = choices(s, w, planet, at), all = !!ui.land?.all, first = list.slice(0, FIRST), shownList = all ? list : !chosen || first.includes(chosen) ? first : [...first.slice(0, -1), chosen], outline = chosen ? `work_${chosen.id}` : '';
+  const alive = known && living(w, planet).includes(at), ended = known && !!p.spoiled?.includes(at), gone = ended && <p class="hint late">Something lived here. We built on it, and it is gone for good.</p>;
   const look = () => theatre.land.preview(outline ? at : -1, outline);
   useEffect(() => { const soon = setTimeout(look); return () => { clearTimeout(soon); theatre.land.preview(-1, ''); }; }, [w.i, planet, at, outline]);
   const outpost = w.station !== 1 || w.silent ? <Outpost s={s} w={w} /> : null;
   if (!known) return <div class="plotbox"><h3>Not surveyed</h3><p class="story">Cloud, and whatever is under it. {order(p).indexOf(at) < p.known + 3 ? 'The next team will map it.' : 'It is a long way from the gate.'}</p></div>;
   if (b) {
     const found = gains(w, planet, at, b.id), d = WORKS[b.id] as WorkDef;
-    return <div class="plotbox"><h3>{d.name}</h3><p class="story">{d.text}</p>
+    return <div class="plotbox"><h3>{d.name}</h3><p class="story">{d.text}</p>{gone}
+      {d.studies && !w.silent && <div class="sum"><p class={beside(w, planet, at) ? 'good' : 'bad'}><span>{beside(w, planet, at) ? `Life next to it, ${inPlaces(w, planet, at)}: ${LIFE[p.biome].name.toLowerCase()}` : 'Nothing lives next to it any more'}</span></p></div>}
+      {d.studies && !w.silent && <p class="hint">{understanding(s, p.biome)} {pace(s, p.biome)}</p>}
       {b.left > 0 && !w.silent && <div class="works"><Rising b={b} />
         <p class="hint">{here ? <>Finished in <Left s={b.left} />.</> : 'Work stands still until the outpost is running again.'}</p></div>}
       {b.left <= 0 && !w.silent && <div class="sum"><Why list={found} />{d.says && <p class="good"><span>{d.says}</span></p>}
@@ -146,18 +179,30 @@ export function PlotPanel({ s, w, planet, at }: { s: GameState; w: World; planet
       {!w.silent && <Button kind="quiet" icon="close" onClick={() => act({ do: 'clear_work', world: w.i, planet, at })}>Dismantle</Button>}</div>;
   }
   const ok = chosen && workReply(s, w, planet, at, chosen.id), why = ok && !ok.ok ? chosen.locked ?? ok.why : '', best = here && !chosen ? ideas(s, w).find(i => i.planet === planet) : undefined, busy = here && !chosen ? job(w) : null;
+  const note = !why && ok && ok.ok ? ok.note : undefined, key = `${at}:${chosen?.id}`, sure = ui.land?.sure === key;
   const put = () => {
-    if (why || !act({ do: 'work', world: w.i, planet, at, work: chosen!.id }).ok) return;
+    if (why) return; if (note && !sure) { set({ land: { ...ui.land!, sure: key } }); return; }
+    if (!act({ do: 'work', world: w.i, planet, at, work: chosen!.id }).ok) return;
     theatre.land.preview(-1, ''); set({ land: { world: w.i, planet, at: -1 } }); theatre.toPlot(-1);
   };
-  return <div class="plotbox"><h3>{name}</h3><p class="story">{l === 'mark' && w.feature && planet === w.featureOn ? FEATURES[w.feature].text : LANDS[l].text}</p>
+  return <div class="plotbox"><h3>{alive ? LIFE[p.biome].name : name}</h3><p class="story">{alive ? LIFE[p.biome].text : l === 'mark' && w.feature && planet === w.featureOn ? FEATURES[w.feature].text : LANDS[l].text}</p>{gone}
+    {alive && lifeBox(s, w, planet, at)}
+    {!alive && chosen?.id === 'field_lab' && <p class="hint alive">A lab here touches life {inPlaces(w, planet, at)}.</p>}
     {chosen ? <div class="works">{shownList.map(c => <WorkRow key={c.id} w={w} planet={planet} at={at} choice={c} on={c === chosen} look={look} />)}
       {list.length > FIRST && !all && <Button kind="quiet" class="small" onClick={() => set({ land: { ...ui.land!, all: true } })}>{list.length - FIRST} more</Button>}</div>
       : !w.silent && <p class="hint">{l === 'gate' || l === 'mark' || l === 'rough' ? 'Nothing can be built here.' : 'Nothing we can build would stand here.'}</p>}
-    <div class="step">{outpost ?? (chosen ? <><Button wide class="next" icon="craft" hot="Enter" no={why || undefined} onClick={put}>Build</Button>{why && <p class="hint late">{why}</p>}</>
+    <div class="step">{outpost ?? (chosen ? <><Button wide class="next" icon="craft" hot="Enter" no={why || undefined} onClick={put}>{note ? <span class="twice"><b>{sure ? 'Press again to build' : 'Build'}</b><small>{note}</small></span> : 'Build'}</Button>{why && <p class="hint late">{why}</p>}</>
       : busy ? <><Button wide class="next" icon="craft" no="One thing at a time.">They are building: {WORKS[busy.id].name.toLowerCase()} on {w.planets[busy.planet].name}. <Left s={busy.left} /></Button><Rising b={busy} /></>
-      : best && <Button wide class="next" icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at)}>Recommended: {WORKS[best.id].name.toLowerCase()}</Button>)}</div>
+      : best && <Button wide class="next" icon={Object.keys(best.adds)[0] ?? 'station'} onClick={() => choosePlot(best.at, best.id)}>Recommended: {WORKS[best.id].name.toLowerCase()}</Button>)}</div>
   </div>;
+}
+function lifeBox(s: GameState, w: World, planet: number, at: number) {
+  const p = w.planets[planet], life = LIFE[p.biome] as LifeDef, { step } = findings(s, p.biome), lab = p.works.find(k => (WORKS[k.id] as WorkDef).studies);
+  const near = [...labSpots(s, w, planet)].filter(([t]) => around(at).includes(t)).map(([t, n]) => ({ t, n: n + (around(t).some(o => o === 0 || p.works.some(k => k.at === o)) ? 10 : 0) })).sort((a, b) => b.n - a.n)[0];
+  const unseen = around(at).some(t => !knows(p, t));
+  return <div class="lifebox">{step >= 2 && <p class="story">{life.marvel}</p>}
+    <p class="hint">{understanding(s, p.biome)} {pace(s, p.biome)}</p>
+    {step < 3 && <><p class="hint alive">{lab ? (around(at).includes(lab.at) ? 'Our field lab stands beside it.' : 'Our field lab on this planet stands elsewhere. One is enough for a planet.') : near ? 'A field lab has to stand beside it, not on it. The lit hexagons would do.' : unseen ? 'A field lab has to stand beside it, not on it. The ground beside it has to be surveyed first: the next team maps more of it, and so does an outpost, week by week.' : 'A field lab has to stand beside it, not on it. No hexagon here can take one.'}</p>{!lab && near && <Button wide icon="scout" onClick={() => choosePlot(near.t, 'field_lab')}>Put a field lab beside it</Button>}</>}</div>;
 }
 function WorkRow({ w, planet, at, choice, on, look }: { w: World; planet: number; at: number; choice: Choice; on: boolean; look: () => void }) {
   const id = choice.id, d = WORKS[id] as WorkDef, own = gains(w, planet, at, id, true);
@@ -165,7 +210,7 @@ function WorkRow({ w, planet, at, choice, on, look }: { w: World; planet: number
   const about = tip(() => <div class="sum"><b>{d.name}</b><small>{d.text}</small><Why list={own} />
     {plus.map((k, i) => <p key={i}><span>For {k.text}</span><i>+{half(k.v)} {RES_NAME[k.res]}</i></p>)}
     {d.says && <p class="good"><span>{d.says}</span></p>}{choice.locked && <p class="why">{choice.locked}</p>}</div>);
-  return <button type="button" class={cx('work', on && 'on', choice.locked && 'locked')} aria-pressed={on} {...about} onClick={() => { hideTip(); set({ land: { ...ui.land!, pick: id } }); }}
+  return <button type="button" class={cx('work', on && 'on', choice.locked && 'locked')} aria-pressed={on} {...about} onClick={() => { hideTip(); set({ land: { ...ui.land!, pick: id, sure: undefined } }); }}
     onMouseEnter={() => theatre.land.preview(at, `work_${id}`)} onMouseLeave={look}>
     <b>{d.name}</b><small>{brings(choice)}{choice.locked ? `. ${choice.locked}` : ''}</small>
     <span class="price"><ResTag res="supply" n={choice.cost} />

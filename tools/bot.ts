@@ -7,7 +7,7 @@ import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival
 import { front, newGame, perkChoices, run, type Command } from '../src/core/game.ts';
 import { signals } from '../src/core/address.ts';
 import { ideas, job, order, TILES, workReply } from '../src/core/ground.ts';
-import { beside, findings, living, offered, studyPace } from '../src/core/life.ts';
+import { beside, findings, living, studyPace } from '../src/core/life.ts';
 import { here, rosterCap, willing } from '../src/core/people.ts';
 import { trainees, trainPlaces, trainReply } from '../src/core/training.ts';
 import { ROLES } from '../src/content/crew.ts';
@@ -126,8 +126,8 @@ function manage(s: GameState, style: Style, r: () => number, act: (c: Command) =
   if (shown(s, 'research') && !s.study.current) { const open = topicIds.filter(t => topicOpen(s, t)); if (open.length) act({ do: 'study', topic: style === 'random' ? open[pickFrom(open.length, r)] : ((habits.lifeFirst ? [...LIFE, ...TOPIC] : TOPIC).find(t => open.includes(t as never)) as never) }); }
   if (s.wall < 60 && repairPrice(s).price + 6 < s.res.supply) act({ do: 'repair' });
   if (!save && shown(s, 'station') && s.res.supply > (style === 'eager' ? 12 : 20)) for (const id of style === 'random' ? [roomIds[pickFrom(roomIds.length, r)]] : (s.flags.not_good ?? 0) >= BAL.training.propose ? ['drill', ...PLAN] : PLAN) { const slots = Array.from({ length: 18 }, (_, i) => i).filter(i => buildReply(s, i, id as never).ok); if (!slots.length) continue; slots.sort((a, b) => fit(s, b, id as never).length - fit(s, a, id as never).length); if (act({ do: 'build', slot: slots[0], room: id as never })) break; }
-  if (!save && offered()) labs(s, style, r, act);
-  if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => style === 'random' || !offered() || !living(w, i.planet).includes(i.at)).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
+  if (!save) labs(s, style, r, act);
+  if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => i.id !== 'field_lab' && (style === 'random' || !living(w, i.planet).includes(i.at))).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
   if (teach) school(s, style, r, act);
   for (const k of craftable(s)) if (s.res.supply > 30) { act({ do: 'craft', kit: k }); break; }
   if (here(s).length < Math.min(rosterCap(s), 12)) for (const c of [...s.candidates]) if (s.res.influence >= recruitCost(s) + 1) act({ do: 'recruit', crew: c.id });

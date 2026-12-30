@@ -74,8 +74,8 @@ export function harmAt(peril: number, harm: Harm): Harmed {
   return BAL.harm[harm === 'normal' ? p : steps[to]];
 }
 /** The same in words, with a name in it. */
-export function harmText(h: Harmed, lead: Crew): string {
-  if (h.down || (h.lead && lead.hp <= h.lead)) return `${lead.short} goes down`;
+export function harmText(h: Harmed, lead: Crew, getsUp = false): string {
+  if (h.down || (h.lead && lead.hp <= h.lead)) return getsUp ? `${lead.short} falls, and gets up again` : `${lead.short} goes down`;
   if (!h.lead) return `${lead.short} is shaken`;
   return `${lead.short} takes ${h.lead === 1 ? 'a wound' : `${h.lead} wounds`}${h.other ? ', somebody else one' : ''}`;
 }

@@ -150,7 +150,8 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
   /** Until somebody has been put to training, it goes to the Training hall whenever it can, if there is one that works. */
   const { trainPlaces } = await import('/src/core/training.ts'); let tries = 0;
   const school = () => !count['put to training'] && !!game() && trainPlaces(game()) > 0 && tries < 40;
-  if (!fight) await begin(seed); await wait(600); let used = 0, last = performance.now(), before = '', same = 0, moved = 0, movedAt = 0;
+  const labs = () => (game()?.worlds ?? []).flatMap(w => w.planets.flatMap(p => p.works)).filter(k => k.id === 'field_lab').length;
+  if (!fight) await begin(seed); await wait(600); const had = labs(); let used = 0, last = performance.now(), before = '', same = 0, moved = 0, movedAt = 0;
   while (used < seconds * 1000 && !(until && (game()?.week ?? 0) >= until)) {
     // Either the clock moves or the screen does. When neither has for a while, whatever was tried, there is no way on from here.
     const s = game(), u = c.ui, t = performance.now(), now = s?.field?.clash?.battle, field = now ? JSON.stringify([now.turn, now.who.map(p => [p.actions, p.at, p.out])]) : '';
@@ -178,6 +179,7 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
     }
     pick('scene button', '.scene .btn.gold'); pick('season', '.seasoncard .btn'); pick('last pages', '.ending .btn.gold'); pick('last pages', '.ending .btn');
     pick('while we were gone', '.back .btn.gold'); pick('launch', '.system .launch .btn.gold', 0.8); pick('calculate', '.computer .btn.gold', 0.5);
+    pick('a lab', '.lifebox .btn'); pick('build', '.landpanel .btn.next', 0.5);
     pick('build here', '.work', 0.9); pick('plot', '.landpanel .btn.wide', 0.4); pick('card', '.asked .card', 0.15);
     if (u.panel) { pick('close', '.sheet header .btn', 0.35); pick('in a sheet', '.sheet .body button', 0.8); pick('close', '.sheet header .btn'); }
     if (u.land) pick('up', '.landpanel header .btn');
@@ -197,7 +199,7 @@ const done = await page.evaluate(async ({ seconds, seed, start, until, album, ba
   }
   if (fight) return { steps, battles: fight.ended.length, ended: fight.ended, pressed: fight.pressed };
   const s = game(), left = s?.worlds.filter(w => w.kind === 'world' && !w.silent).length;
-  return { count, steps, week: s?.week, second: s?.second, ending: s?.ending, left };
+  return { count, steps, week: s?.week, second: s?.second, ending: s?.ending, left, labs: { atStart: had, atEnd: labs() } };
 }, { seconds, seed, start, until, album, battle }).catch(e => ({ stuck: [String(e.stack ?? e).slice(0, 700)] }));
 if (pictures.length) {
   const w = 640, h = 372, across = 3, label = text => Buffer.from(`<svg width="${w}" height="${h}"><rect y="${h - 24}" width="${w}" height="24" fill="#000a"/><text x="8" y="${h - 7}" font-family="sans-serif" font-size="15" fill="#fff">${text}</text></svg>`);

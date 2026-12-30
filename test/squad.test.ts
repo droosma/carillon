@@ -413,3 +413,10 @@ describe('a hit on the suit', () => {
     expect(done()).toBe(true);
   });
 });
+
+describe('somebody who goes down and gets up again', () => {
+  it('lies for a moment, and stands again', async () => {
+    const s = squad([ours('a', FIVE[0])]), a = piece(s, 'a'), done = kept(s.stumble('a'));
+    expect(a.down).toBe(true); await run(s, 1.5); expect(done()).toBe(true); expect(a.down).toBe(false);
+  });
+});
