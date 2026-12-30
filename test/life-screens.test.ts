@@ -8,7 +8,7 @@ import { theirShot } from '../src/core/battle/shots.ts';
 import { harmText } from '../src/core/checks.ts';
 import { newClash } from '../src/core/clash.ts';
 import { newGame, run } from '../src/core/game.ts';
-import { around, could, ideas, knows, lands, order, TILES, workReply } from '../src/core/ground.ts';
+import { around, could, full, ideas, knows, lands, order, places, TILES, workReply } from '../src/core/ground.ts';
 import { homes, living, studyPace } from '../src/core/life.ts';
 import { placeOf } from '../src/core/map.ts';
 import { groundOf } from '../src/ui/stage.ts';
@@ -45,6 +45,8 @@ const panel = (s: GameState, w: World, at: number): Node[] => { ui.land = { ...u
 const next = (list: Node[]): Node => list.find(n => String(n.props.class ?? '').split(' ').includes('next'))!;
 const press = (n: Node): void => (n.props.onClick as () => void)();
 
+const fill = (w: World): void => { for (let i = 0; i < places(w.planets[0]); i++) w.planets[0].works.push({ at: TILES + i, id: 'garden', left: 0 }); };
+
 beforeEach(() => { ui.land = null; });
 
 describe('a hexagon where something lives', () => {
@@ -60,6 +62,10 @@ describe('a hexagon where something lives', () => {
     const { s, w, home } = alive(), p = w.planets[0]; s.res.supply = 0;
     press(panel(s, w, home).find(n => words(n) === 'Put a field lab beside it')!);
     expect(around(ui.land!.at).some(t => t === 0 || p.works.some(k => k.at === t))).toBe(true);
+  });
+  it('gives the reason in place of the lab button on a full planet', () => {
+    const { s, w, home } = alive(); fill(w); const text = words(panel(s, w, home));
+    expect(text).not.toContain('Put a field lab beside it'); expect(text).toContain(full(w.planets[0])!); expect(text).toContain('All 5 places here are taken.');
   });
   it('offers no lab when there is nothing left to find out', () => {
     const { s, w, home } = alive(); s.life.meadow = 100; const text = words(panel(s, w, home));
@@ -171,6 +177,9 @@ describe('where a kind of life could be studied', () => {
   });
   it('asks for an outpost where there is none', () => {
     const { s, w } = alive(); w.station = 0; expect(sign(s, w)).toBe(`${w.planets[0].name} would need an outpost first.`);
+  });
+  it('says that all places are taken on a full planet', () => {
+    const { s, w } = alive(); fill(w); expect(sign(s, w)).toBe(`All places on ${w.planets[0].name} are taken.`);
   });
   it('is not a planet where no hexagon can take a lab', () => {
     const { s, w } = alive(); w.planets[0].known = 1; expect(sign(s, w)).toBe(`No hexagon on ${w.planets[0].name} can take a lab yet.`);

@@ -64,7 +64,10 @@ export const places = (p: Planet): number => BAL.works.places + BAL.works.morePl
 export function full(p: Planet): string | undefined {
   const n = places(p), built = p.works.length; if (built < n) return undefined;
   const next = BAL.works.morePlaces.find(k => p.known < k), more = next ? `Survey ${next} hexagons for one more place` : '';
-  if (built > n) return `${built} buildings run here, and there are ${n} places. All of them go on working, but nothing more can be built until fewer than ${n} stand.`;
+  if (built > n) {
+    const wider = BAL.works.morePlaces.find(k => places({ ...p, known: k }) > built), ran = `${built} buildings run here, and there are ${n} places. All of them go on working`;
+    return wider ? `${ran}. Survey ${wider} hexagons to make room for another, or dismantle until fewer than ${n} stand.` : `${ran}, but nothing more can be built until fewer than ${n} stand.`;
+  }
   return `All ${n} places here are taken. ${more ? `${more}, or dismantle something.` : 'Dismantle something to build something else.'}`;
 }
 export const workCost = (w: World, planet: number, at: number, id: WorkId): number => WORKS[id].cost + BAL.works.more * w.planets[planet].works.length + (stepsOut(at) > 1 ? BAL.works.far : 0);

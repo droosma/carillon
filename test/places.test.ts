@@ -19,6 +19,11 @@ describe('the places of a planet', () => {
     expect(build(s, w, 0, at, 'garden')).toEqual({ ok: false, why: 'All 3 places here are taken. Survey 12 hexagons for one more place, or dismantle something.' });
     p.known = TILES; expect(build(s, w, 0, at, 'garden').ok).toBe(true); expect(full(p)).toBeUndefined();
   });
+  it('say that surveying makes room, on a planet with more buildings than places', () => {
+    const { w } = settled(), p = w.planets[0]; p.works = []; for (let i = 0; i < 4; i++) p.works.push({ at: TILES + i, id: 'garden', left: 0 });
+    p.known = 7; expect(full(p)).toBe('4 buildings run here, and there are 3 places. All of them go on working. Survey 19 hexagons to make room for another, or dismantle until fewer than 3 stand.');
+    p.known = TILES; expect(places(p)).toBeGreaterThan(p.works.length); expect(full(p)).toBeUndefined();
+  });
   it('are not proposed on a full planet', () => {
     const { s, w } = settled(); domes(w, 5);
     expect(ideas(s, w).filter(i => i.planet === 0)).toEqual([]);

@@ -6,7 +6,7 @@ import { tacticViews } from '../src/core/clash.ts';
 import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, thereOf, onward, nearby, onReply, waysOut } from '../src/core/field.ts';
 import { front, newGame, perkChoices, run, type Command } from '../src/core/game.ts';
 import { signals } from '../src/core/address.ts';
-import { gains, ideas, job, order, places, TILES, total, value as yieldWorth, workIds, workReply } from '../src/core/ground.ts';
+import { could, gains, ideas, job, order, places, TILES, total, value as yieldWorth, workIds, workReply } from '../src/core/ground.ts';
 import { beside, findings, living, studyPace } from '../src/core/life.ts';
 import { here, rosterCap, willing } from '../src/core/people.ts';
 import { trainees, trainPlaces, trainReply } from '../src/core/training.ts';
@@ -144,9 +144,10 @@ function labs(s: GameState, style: Style, r: () => number, act: (c: Command) => 
   }
 }
 /** A sensible person leaves the last place of a planet free while its life is not studied anywhere. */
-function keptForLab(s: GameState, w: World, planet: number): boolean {
+export function keptForLab(s: GameState, w: World, planet: number): boolean {
   const p = w.planets[planet];
-  return places(p) - p.works.length <= 1 && !p.works.some(k => k.id === 'field_lab') && living(w, planet).length > 0 && findings(s, p.biome).points < BAL.life.most && !studyPace(s, p.biome);
+  return places(p) - p.works.length <= 1 && !p.works.some(k => k.id === 'field_lab') && living(w, planet).length > 0 && findings(s, p.biome).points < BAL.life.most && !studyPace(s, p.biome)
+    && order(p).slice(1, p.known).some(at => could(s, w, planet, at).some(c => c.id === 'field_lab'));
 }
 /** Late in the game a person picks a way out and saves up for it. */
 const saving = (s: GameState): boolean => s.week >= 31 && endingsShown(s) && routes(s).some(k => k.id !== 'high_water' && k.goals.filter(g => !/laid by/.test(g.text)).every(g => g.have >= g.need * 0.8));
