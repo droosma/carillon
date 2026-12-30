@@ -179,7 +179,7 @@ describe('where a kind of life could be studied', () => {
 
 describe('a project that findings keep shut', () => {
   it('names what is missing', () => {
-    const { s } = outposts(); expect(findingsBrief(s, 'cold_sleep')).toBe('lacks 2 understood'); expect(findingsBrief(s, 'field_surgery')).toBe('lacks 1 known, 3 understood');
+    const { s } = outposts(); expect(findingsBrief(s, 'cold_sleep')).toBe('lacks 2 kinds'); expect(findingsBrief(s, 'field_surgery')).toBe('lacks 3 kinds'); expect(findingsBrief(s, 'field_biology')).toBe('lacks 1 kind');
     s.life = { meadow: 60, rime: 60 }; expect(findingsBrief(s, 'cold_sleep')).toBe('');
   });
 });

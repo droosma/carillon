@@ -11,7 +11,7 @@ import { cost, roomMods, sum, working } from './mods.ts';
 import { byId, clamp, here, join, rosterCap } from './people.ts';
 import { befriend, say, stance } from './powers.ts';
 import { topicCost } from './labour.ts';
-import { note } from './text.ts';
+import { note, plural } from './text.ts';
 import { now, span, WEEK, weeks } from './time.ts';
 import type { Crew, GameState, KitId, MinorId, PowerId, RelicId, Reply, Res, RoomId, TopicId, World } from './types.ts';
 
@@ -42,7 +42,8 @@ export const repairPrice = (s: GameState): { points: number; price: number } => 
 export const tooSoon = (s: GameState, id: TopicId): boolean => (TOPICS[id] as TopicDef).tier === 4 && s.season < 3;
 const STEPS = ['', 'seen', 'understood', 'known'];
 const missing = (s: GameState, id: TopicId): { step: 1 | 2 | 3; kinds: number; have: number }[] => ((TOPICS[id] as TopicDef).life ?? []).map(n => ({ ...n, have: biomeIds.filter(b => findings(s, b).step >= n.step).length })).filter(n => n.have < n.kinds);
-export const findingsBrief = (s: GameState, id: TopicId): string => (findingsShort(s, id) ? `lacks ${missing(s, id).map(n => `${n.kinds - n.have} ${STEPS[n.step]}`).join(', ')}` : '');
+/** Short enough for the small box of a project. How well we have to know them stands in `findingsShort`. */
+export const findingsBrief = (s: GameState, id: TopicId): string => (findingsShort(s, id) ? `lacks ${plural(Math.max(...missing(s, id).map(n => n.kinds - n.have)), 'kind')}` : '');
 export function findingsShort(s: GameState, id: TopicId): string {
   const d = TOPICS[id] as TopicDef; if (!d.life) return '';
   if (s.study.points[id] || (d.friend && s.powers[d.friend].met && ['friendly', 'allied'].includes(stance(s, d.friend)))) return '';
