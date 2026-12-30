@@ -77,3 +77,4 @@ export const CHOICES = {
 export type ChoiceId = keyof typeof CHOICES;
 /** A decision together with one of its own answers. */
 export type ChoicePair = { [K in ChoiceId]: [K, (typeof CHOICES)[K][number]] }[ChoiceId];
+export type PurposeId = 'research' | 'haven' | 'listening' | 'trade';

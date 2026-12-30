@@ -12,7 +12,7 @@ import { KITS } from '../content/gear.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
 import { odds } from './checks.ts';
 import type { CrewDef } from './defs.ts';
-import { bestPlanet, closeEpisode, comeHome, fieldChoose, fieldClose, fieldFight, fieldNext, goOn, launch, openGate, pressOn, stageOf, suggest, suggestKits } from './field.ts';
+import { bestPlanet, closeEpisode, comeHome, toHaven, fieldChoose, fieldClose, fieldFight, fieldNext, goOn, launch, openGate, pressOn, stageOf, suggest, suggestKits } from './field.ts';
 import { apply } from './fx.ts';
 import { placeOf, addCoda, hearCoda, makeMap } from './map.ts';
 import { byId, clamp, gainXp, named, perkChoices, takePerk } from './people.ts';
@@ -23,13 +23,14 @@ import { build, buildStation, clearRoom, craft, dismiss, moveRoom, recruit, reli
 import { beginFinale } from './story.ts';
 import { away, closeRaid, lastResort, muster, pass, raidFight, startRaid } from './week.ts';
 import { recall, train } from './training.ts';
+import { callBack, choosePurpose, settleIn } from './purpose.ts';
 import { now, span, WEEK, weeks } from './time.ts';
 import { newClash } from './clash.ts';
 import { settle } from './life.ts';
 import { startScene } from './scene.ts';
-import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, RelicId, Reply, RoomId, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
+import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, PurposeId, RelicId, Reply, RoomId, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
 
-export const VERSION = 14;
+export const VERSION = 15;
 /** Bring a game that was saved by an earlier version up to date. False when it is too old for that. */
 export function upgrade(s: GameState): boolean {
   if (s.version === 4) { addCoda(s); if (s.study.done.includes('long_ring')) hearCoda(s); s.version = 5; }
@@ -43,6 +44,7 @@ export function upgrade(s: GameState): boolean {
   // numbers that were in the bar before they were explained are not explained all at once
   if (s.version === 12) { for (const id of numberIds) if (numberShown(s, id)) meet(s, id); s.version = 13; }
   if (s.version === 13) { s.life = {}; s.version = 14; }
+  if (s.version === 14) s.version = 15;
   s.alone ??= BAL.clock.alone.first; if (s.version !== VERSION) return false; settle(s); return true;
 }
 /** Until version 5 the game moved a week at a time, and everything was counted in weeks. */
@@ -117,11 +119,12 @@ export type Command =
   /** Put somebody to training in the Training hall, or call them back. */ | { do: 'train'; who: string; course: Course } | { do: 'recall'; who: string }
   /** Build something on a planet, or take it down. */ | { do: 'work'; world: number; planet: number; at: number; work: WorkId } | { do: 'clear_work'; world: number; planet: number; at: number }
   /** The address computer: put a signal in line or take it out, move it to the front, or change its share of our Research. */ | { do: 'compute'; world: number } | { do: 'compute_first'; world: number } | { do: 'compute_share'; share: number }
+  | { do: 'purpose'; world: number; purpose: PurposeId; crew?: string } | { do: 'settle_in'; world: number; crew: string } | { do: 'call_back'; world: number } | { do: 'to_haven'; world: number }
   | { do: 'treaty'; power: PowerId; treaty: TreatyId } | { do: 'break_treaty'; power: PowerId; treaty: TreatyId } | { do: 'gift'; power: PowerId } | { do: 'envoy'; power: PowerId; crew: string }
   | { do: 'muster'; team: string[] } | { do: 'raid_fight'; tactic: TacticId; lead?: string } | { do: 'last_resort' } | { do: 'finale'; route: 'quiet_title' | 'rounds' | 'foreclosure' | 'high_water' }
   /** The clock: so many seconds go by. `away`: they went by while nobody was at the controls. */ | { do: 'pass'; seconds: number } | { do: 'away'; seconds: number };
 /** Commands that roll no dice. The screen may offer to undo these for a while. */
-export const UNDOABLE = new Set<Command['do']>(['build', 'move_room', 'clear_room', 'repair', 'study', 'relic', 'craft', 'recruit', 'dismiss', 'perk', 'way_station', 'work', 'clear_work', 'compute', 'compute_first', 'compute_share', 'treaty', 'break_treaty', 'gift', 'train', 'recall']);
+export const UNDOABLE = new Set<Command['do']>(['build', 'move_room', 'clear_room', 'repair', 'study', 'relic', 'craft', 'recruit', 'dismiss', 'perk', 'way_station', 'work', 'clear_work', 'compute', 'compute_first', 'compute_share', 'treaty', 'break_treaty', 'gift', 'train', 'recall', 'purpose', 'settle_in', 'call_back']);
 export function run(s: GameState, c: Command): Reply & { lines?: (Change | News)[]; passed?: number; events?: BattleEvent[] } {
   if (s.ending) return no('It is over.');
   switch (c.do) {
@@ -132,6 +135,7 @@ export function run(s: GameState, c: Command): Reply & { lines?: (Change | News)
     case 'build': return build(s, c.slot, c.room); case 'move_room': return moveRoom(s, c.from, c.to); case 'clear_room': return clearRoom(s, c.slot); case 'repair': return repair(s); case 'work': return raise(s, s.worlds[c.world], c.planet, c.at, c.work); case 'clear_work': return clearWork(s, s.worlds[c.world], c.planet, c.at); case 'compute': return compute(s, s.worlds[c.world]); // the work itself takes time
     case 'compute_first': return computeFirst(s, s.worlds[c.world]); case 'compute_share': return computeShare(s, c.share); case 'study': return study(s, c.topic); case 'relic': return relic(s, c.relic, c.what); case 'craft': return craft(s, c.kit);
     case 'recruit': return recruit(s, c.crew); case 'dismiss': return dismiss(s, c.crew); case 'perk': { const p = byId(s, c.crew); return p && takePerk(s, p, c.perk) ? { ok: true } : no('That is not an option for them.'); } case 'train': return train(s, c.who, c.course); case 'recall': return recall(s, c.who); case 'way_station': { const p = byId(s, c.crew); return p ? buildStation(s, s.worlds[c.world], p) : no('Somebody has to stay there and hold it.'); }
+    case 'purpose': return choosePurpose(s, s.worlds[c.world], c.purpose, c.crew); case 'settle_in': return settleIn(s, s.worlds[c.world], c.crew); case 'call_back': return callBack(s, s.worlds[c.world]); case 'to_haven': return toHaven(s, s.worlds[c.world]);
     case 'treaty': { const r = treatyReply(s, c.power, c.treaty); return r.ok ? { ok: true, lines: apply(s, sign(s, c.power, c.treaty), { team: [] }) } : r; } case 'break_treaty': breakTreaty(s, c.power, c.treaty); return { ok: true }; case 'gift': { const r = giftReply(s, c.power); if (r.ok) gift(s, c.power); return r; } case 'envoy': return envoy(s, c.power, c.crew);
     case 'muster': return muster(s, c.team); case 'raid_fight': { const r = raidFight(s, c.tactic, c.lead); if (r.ok) s.flags.fought = 1; return r; } case 'last_resort': return lastResort(s); case 'finale': return beginFinale(s, c.route); case 'pass': return pass(s, c.seconds); case 'away': return away(s, c.seconds);
   }

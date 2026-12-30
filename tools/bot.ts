@@ -1,22 +1,25 @@
 // A player that never gets tired. Used by the balance run and by the tests: it only uses the public commands.
 import { BAL } from '../src/content/balance.ts';
+import { gap } from '../src/core/hex.ts';
 import { advise, reachable, shown } from '../src/core/adviser.ts';
 import { sensibleTactic } from '../src/core/battle/auto.ts';
 import { tacticViews } from '../src/core/clash.ts';
-import { launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, thereOf, onward, nearby, onReply, waysOut } from '../src/core/field.ts';
+import { havens, havenReply, launchReply, preview, standing, stageOf, suggest, suggestKits, survival, targets, teamChance, thereOf, onward, nearby, onReply, waysOut } from '../src/core/field.ts';
 import { front, newGame, perkChoices, run, type Command } from '../src/core/game.ts';
 import { signals } from '../src/core/address.ts';
-import { could, gains, ideas, job, order, places, TILES, total, value as yieldWorth, workIds, workReply } from '../src/core/ground.ts';
+import { could, working, gains, ideas, job, order, places, TILES, total, value as yieldWorth, workIds, workReply } from '../src/core/ground.ts';
 import { beside, findings, living, studyPace } from '../src/core/life.ts';
 import { here, rosterCap, willing } from '../src/core/people.ts';
 import { trainees, trainPlaces, trainReply } from '../src/core/training.ts';
 import { ROLES } from '../src/content/crew.ts';
 import { giftReply, opinion, powerIds, treatyReply } from '../src/core/powers.ts';
+import { buildingsOf, purposeIds, purposeReply, resident } from '../src/core/purpose.ts';
+import { now, WEEK } from '../src/core/time.ts';
 import { optionViews, type OptionView } from '../src/core/scene.ts';
 import { buildReply, craftable, fit, relicReply, repairPrice, roomIds, stationReply, topicOpen, topicIds, recruitCost, firstOutpost } from '../src/core/station.ts';
 import { endingsShown, routes } from '../src/core/story.ts';
 import { bestDefenders, holdOdds, raidOdds, raidTeam } from '../src/core/week.ts';
-import { SKILLS, type Clash, type Course, type Crew, type Difficulty, type GameState, type Place, type RoleId, type TacticId, type TreatyId, type World, type WorkId } from '../src/core/types.ts';
+import { SKILLS, type Clash, type Course, type Crew, type Difficulty, type PurposeId, type GameState, type Place, type RoleId, type TacticId, type TreatyId, type World, type WorkId } from '../src/core/types.ts';
 
 /** steady: plans like a careful person. eager: loud and greedy. random: picks anything that is allowed. */
 export type Style = 'steady' | 'eager' | 'random';
@@ -59,7 +62,7 @@ function field(s: GameState, style: Style, r: () => number, act: (c: Command) =>
   const f = s.field!; if (f.step === 'over') { act({ do: 'field_close' }); return; } const team = thereOf(s);
   if (f.step === 'shut') { act(wayOut(s, style, r)); return; }
   if (f.step === 'between') { act({ do: style === 'random' ? (r() < 0.5 ? 'press_on' : 'come_home') : wise(s, style) ? 'press_on' : 'come_home' }); return; }
-  if (f.step === 'gate') { const to = farther(s, style, r); if (!to || !act(to)) act({ do: 'come_home' }); return; }
+  if (f.step === 'gate') { const rest = style === 'random' ? null : retreat(s); if (rest && act(rest)) return; const to = farther(s, style, r); if (!to || !act(to)) act({ do: 'come_home' }); return; }
   if (f.step === 'clash') { if (f.clash!.over) act({ do: 'field_next' }); else act({ do: 'field_fight', tactic: fightWith(s, f.clash!, stageOf(s), style, r) }); return; }
   if (f.run!.last) { act({ do: 'field_next' }); return; } const o = best(s, optionViews(s, f.run!, stageOf(s)), style, r); if (!o) throw new Error(`no open option in ${f.run!.scene}/${f.run!.node} with ${team.map(c => c.role)}`); act({ do: 'field_choose', option: o.id });
 }
@@ -76,6 +79,11 @@ export function farther(s: GameState, style: Style, r: () => number): Command | 
   const here = standing(s), guess = (p: Place): Place => ({ ...here, i: p.i, planet: p.planet, ring: p.ring, tier: Math.min(4, here.tier + 1) as Place['tier'], owner: '', minor: '', feature: '', site: '', rescue: false, seen: false, know: 2 });
   const approach = style === 'eager' ? 'standard' : 'quiet', pick = (choices: { to: Place; p: Place }[]) => choices.sort((a, b) => rough(s, b.p) - rough(s, a.p)).slice(0, 6).filter(o => onReply(s, o.to, approach).ok).map(o => ({ ...o, odds: teamChance(s, o.p, team, approach, f.kits) })).filter(o => o.odds >= (style === 'eager' ? 52 : 60)).sort((a, b) => value(s, b.p, b.odds) - value(s, a.p, a.odds))[0];
   const good = (hurt ? undefined : pick(blind.map(to => ({ to, p: guess(to) })))) ?? pick(list.map(to => ({ to, p: to }))); return good ? { do: 'go_on', world: good.to.i, planet: good.to.planet, approach } : null;
+}
+function retreat(s: GameState): Command | null {
+  const f = s.field!, team = thereOf(s); if (!team.some(c => c.hp < c.maxHp || c.strain >= 3)) return null;
+  const w = havens(s).filter(k => havenReply(s, k).ok).sort((a, b) => Number(b.i === f.world) - Number(a.i === f.world) || gap(s.worlds[f.world], a) - gap(s.worlds[f.world], b))[0];
+  return w && (w.i === f.world || team.some(c => c.hp < c.maxHp)) ? { do: 'to_haven', world: w.i } : null;
 }
 /** Look at what is round the corner, and at who is still standing. */
 function wise(s: GameState, style: Style): boolean {
@@ -112,7 +120,20 @@ export function bestPlan(s: GameState, w: World, planet: number, width = 40): Pl
 }
 const PLAN = ['console', 'lab', 'workshop', 'quarters', 'felt', 'infirmary', 'watch', 'pumps', 'archive', 'bulkheads', 'guesthouse', 'drill', 'loft', 'strongroom', 'battery', 'sluice', 'foundry'];
 /** Told to with `first` in `tools/sim.ts`: all of Life sciences before anything else, to see what that costs. */
-export const habits = { lifeFirst: false };
+export const habits: { lifeFirst: boolean; purpose?: 'choose' | 'none' | PurposeId } = { lifeFirst: false };
+const PURPOSES_OF_A_KIND: Record<PurposeId, number> = { research: 2, haven: 1, listening: 2, trade: 2 };
+function purposes(s: GameState, act: (c: Command) => boolean): void {
+  const want = habits.purpose; if (!want || want === 'none') return;
+  const spare = (): string | undefined => (willing(s).length > 5 ? [...willing(s)].sort((a, b) => a.level - b.level)[0].id : undefined);
+  const many = (id: PurposeId): number => s.worlds.filter(w => w.purpose?.id === id && working(w)).length;
+  const fit = (w: World, id: PurposeId): number => (id === 'research' ? w.planets.reduce((n, p) => n + p.works.filter(k => k.id === 'mast' || k.id === 'field_lab').length, 0) : 2);
+  for (const w of s.worlds) if (working(w)) {
+    if (w.purpose) { const who = w.purpose.id === 'research' && !resident(s, w) ? spare() : undefined; if (who) act({ do: 'settle_in', world: w.i, crew: who }); continue; }
+    if (buildingsOf(w) < BAL.purpose.buildings) continue;
+    const id = (want === 'choose' ? purposeIds : [want]).filter(p => many(p) < PURPOSES_OF_A_KIND[p] && purposeReply(s, w, p).ok && (p !== 'research' || !!spare())).sort((a, b) => many(a) - many(b) || fit(w, b) - fit(w, a))[0];
+    if (id) act({ do: 'purpose', world: w.i, purpose: id, ...(id === 'research' ? { crew: spare() } : {}) });
+  }
+}
 const LIFE = ['field_biology', 'tissue_repair', 'cold_sleep', 'calm_compounds', 'field_surgery', 'living_grafts', 'second_wind'];
 const TOPIC = ['way_stations', 'overtones', 'field_biology', 'second_console', 'felt_lining', 'field_dressing', 'tissue_repair', 'fourth_seat', 'drainage', 'plain_language', 'good_manners', 'long_ring', 'ropework', 'light_packs', 'open_minutes', 'asylum', 'breakwater', 'quilted_coats', 'muffled_strokes', 'mutual_aid', 'precedent', 'standing', 'rest_notation', 'great_chord', 'cold_sleep', 'calm_compounds', 'living_grafts', 'field_surgery', 'second_wind', 'long_walks', 'old_hands', 'bell_founding', 'counter_ringing', 'breach', 'sluice_works'];
 /** Planets we could go to and have not finished with: nobody calculates more addresses than they can use. */
@@ -157,7 +178,9 @@ function manage(s: GameState, style: Style, r: () => number, act: (c: Command) =
   for (const x of s.relics) if (x.state === 'new') act({ do: 'relic', relic: x.id, what: relicReply(s, x.id, 'keep').ok ? 'keep' : relicReply(s, x.id, 'return').ok ? 'return' : 'study' });
   if (style === 'random') { if (r() < 0.06) { const l = signals(s); if (l.length) act({ do: 'compute', world: l[pickFrom(l.length, r)].i }); } } else if (targetsLeft(s) < 7) while (s.computer.list.length < 2) { const w = signals(s).find(k => !s.computer.list.includes(k.i)); if (!w || !act({ do: 'compute', world: w.i })) break; }
   if (shown(s, 'research') && !s.study.current) { const open = topicIds.filter(t => topicOpen(s, t)); if (open.length) act({ do: 'study', topic: style === 'random' ? open[pickFrom(open.length, r)] : ((habits.lifeFirst ? [...LIFE, ...TOPIC] : TOPIC).find(t => open.includes(t as never)) as never) }); }
-  if (s.wall < 60 && repairPrice(s).price + 6 < s.res.supply) act({ do: 'repair' });
+  if (style !== 'random') purposes(s, act);
+  if (s.coming && style !== 'random' && holdOdds(s) < 75 && treatyReply(s, 'escheat', 'stay').ok) act({ do: 'treaty', power: 'escheat', treaty: 'stay' });
+  if (s.wall < (s.coming ? 80 : 60) && repairPrice(s).price + 6 < s.res.supply) act({ do: 'repair' });
   if (!save && shown(s, 'station') && s.res.supply > (style === 'eager' ? 12 : 20)) for (const id of style === 'random' ? [roomIds[pickFrom(roomIds.length, r)]] : (s.flags.not_good ?? 0) >= BAL.training.propose ? ['drill', ...PLAN] : PLAN) { const slots = Array.from({ length: 18 }, (_, i) => i).filter(i => buildReply(s, i, id as never).ok); if (!slots.length) continue; slots.sort((a, b) => fit(s, b, id as never).length - fit(s, a, id as never).length); if (act({ do: 'build', slot: slots[0], room: id as never })) break; }
   if (!save) labs(s, style, r, act);
   if (!save) for (const w of s.worlds) if (w.station === 1 && !w.silent) { const list = ideas(s, w).filter(i => i.id !== 'field_lab' && (style === 'random' || (!living(w, i.planet).includes(i.at) && !keptForLab(s, w, i.planet)))).filter(i => i.cost + (style === 'eager' ? 4 : 10) <= s.res.supply), i = style === 'random' ? list[pickFrom(list.length, r)] : list[0]; if (i) act({ do: 'work', world: w.i, planet: i.planet, at: i.at, work: i.id }); }
@@ -176,6 +199,7 @@ function outing(s: GameState, style: Style, r: () => number): Command | null {
   if (style !== 'random' && s.study.done.includes('way_stations') && free.length > 4 && s.res.supply > 24) { const w = s.worlds.find(k => stationReply(s, k).ok && (!targets(s, k).length || k.feature === 'great_bell')); if (w) { const c = [...free].sort((a, b) => a.level - b.level)[0]; return { do: 'way_station', world: w.i, crew: c.id }; } }
   const near = [...list].sort((a, b) => rough(s, b) - rough(s, a)).slice(0, 8);
   const w = style === 'random' ? list[pickFrom(list.length, r)] : near.map(k => { const odds = teamChance(s, k, suggest(s, k)); return { k, v: value(s, k, odds + (style === 'eager' ? 8 : 0)) * 2 + (k.know === 2 ? 3 : 0) + (k.site ? 20 : 0) + (k.rescue ? 40 : 0) + (k.feature === 'great_bell' ? 4 : 0) + (k.minor ? 5 : 0) }; }).sort((a, b) => b.v - a.v)[0].k;
-  const team = style === 'random' ? free.slice(0, 1 + pickFrom(Math.min(3, free.length), r)) : suggest(s, w), approach = style === 'random' ? (['quiet', 'standard', 'bold'] as const)[pickFrom(3, r)] : style === 'eager' ? 'bold' : s.echo > 40 ? 'quiet' : 'standard'; const ok = (['bold', 'standard', 'quiet'] as const).slice(approach === 'bold' ? 0 : approach === 'standard' ? 1 : 2).find(a => launchReply(s, w, team, [], a).ok); if (!ok) return null;
+  const team = style === 'random' ? free.slice(0, 1 + pickFrom(Math.min(3, free.length), r)) : suggest(s, w), approach = style === 'random' ? (['quiet', 'standard', 'bold'] as const)[pickFrom(3, r)] : style === 'eager' ? 'bold' : s.echo > 40 ? 'quiet' : 'standard'; if (style !== 'random' && s.coming && s.coming.at - now(s) < WEEK && holdOdds(s, team.map(c => c.id)) < 60) return null;
+  const ok = (['bold', 'standard', 'quiet'] as const).slice(approach === 'bold' ? 0 : approach === 'standard' ? 1 : 2).find(a => launchReply(s, w, team, [], a).ok); if (!ok) return null;
   return { do: 'launch', world: w.i, planet: w.planet, team: team.map(c => c.id), approach: ok, kits: suggestKits(s, w, team, ok) };
 }

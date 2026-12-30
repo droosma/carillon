@@ -4,6 +4,7 @@ import { DEEDS, MINORS, POWERS, TREATIES } from '../content/powers.ts';
 import { gap } from './hex.ts';
 import { claim } from './map.ts';
 import { cost, sum, shared } from './mods.ts';
+import { dislikes } from './purpose.ts';
 import { chance, pick, weighted } from './rng.ts';
 import { note } from './text.ts';
 import { now, span, weeks } from './time.ts';
@@ -16,7 +17,8 @@ export interface Line { text: string; v: number }
 /** Everything behind a power's opinion, biggest first. */
 export function ledger(s: GameState, id: PowerId): Line[] {
   const p = s.powers[id], def = POWERS[id] as PowerDef, out: Line[] = [{ text: 'First impressions', v: def.start }, ...p.opinions.map(o => ({ text: o.text, v: o.v }))], loud = Math.round((def.noise * s.echo) / 100); if (loud) out.push({ text: loud < 0 ? 'They can hear our gate' : 'They like hearing our gate', v: loud });
-  for (const t of p.treaties) if (TREATIES[t].needs > 0) out.push({ text: `${TREATIES[t].name}`, v: BAL.powers.treatyWarmth }); return out.filter(l => l.v).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  for (const t of p.treaties) if (TREATIES[t].needs > 0) out.push({ text: `${TREATIES[t].name}`, v: BAL.powers.treatyWarmth }); const trade = dislikes(s, id); if (trade) out.push({ text: 'Your trading place', v: -trade });
+  return out.filter(l => l.v).sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
 }
 export const opinion = (s: GameState, id: PowerId): number => lim(ledger(s, id).reduce((n, l) => n + l.v, 0));
 export type Stance = 'hostile' | 'wary' | 'neutral' | 'friendly' | 'allied';

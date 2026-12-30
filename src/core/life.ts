@@ -7,6 +7,7 @@ import type { LifeDef } from './defs.ts';
 import { CELLS, gap } from './hex.ts';
 import { around, lands, lcg, TILES, working } from './ground.ts';
 import { sum } from './mods.ts';
+import { labsBonus } from './purpose.ts';
 import { WEEK } from './time.ts';
 import type { BiomeId, GameState, World } from './types.ts';
 
@@ -46,7 +47,7 @@ export const nextLab = (s: GameState): number => 1 + Math.max(0, ...s.worlds.fla
  *  adds more than half of what it would bring on a kind of planet that nobody studies yet. */
 export function studyPace(s: GameState, b: BiomeId): number {
   const labs: { order: number; pace: number }[] = [];
-  for (const w of s.worlds) if (working(w)) w.planets.forEach((p, planet) => { if (p.biome === b) for (const k of p.works) if (k.id === 'field_lab' && k.left <= 0) labs.push({ order: k.order ?? 0, pace: L.lab.slice(0, beside(w, planet, k.at)).reduce((n, v) => n + v, 0) }); });
+  for (const w of s.worlds) if (working(w)) w.planets.forEach((p, planet) => { if (p.biome === b) for (const k of p.works) if (k.id === 'field_lab' && k.left <= 0) labs.push({ order: k.order ?? 0, pace: L.lab.slice(0, beside(w, planet, k.at)).reduce((n, v) => n + v, 0) * (1 + labsBonus(s, w)) }); });
   return labs.filter(l => l.pace > 0).sort((x, y) => x.order - y.order).reduce((n, l, i) => n + (i ? l.pace * L.second : l.pace), 0) * quickness(s);
 }
 export const quickness = (s: GameState): number => 1 + sum(s, 'findings') / 100;

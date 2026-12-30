@@ -2,7 +2,7 @@
 // The state is plain data: it can be saved as JSON at any moment and loaded again.
 // Ids are checked by the compiler, so content cannot mention something that does not exist.
 
-import type { WorkId, BiomeId, ChoiceId, ChoicePair, CrewId, FeatureId, FoeId, KitId, LastingId, MinorId, PerkId, PowerId, RelicId, RoleId, RoomId, TacticId, TopicId, TraitId, TreatyId } from './ids.ts';
+import type { WorkId, BiomeId, ChoiceId, ChoicePair, CrewId, FeatureId, FoeId, KitId, LastingId, MinorId, PerkId, PowerId, PurposeId, RelicId, RoleId, RoomId, TacticId, TopicId, TraitId, TreatyId } from './ids.ts';
 
 export type * from './ids.ts';
 export type EndingId = 'quiet_title' | 'rounds' | 'foreclosure' | 'new_reeve' | 'high_water' | 'drowned' | 'closed' | 'silenced';
@@ -281,6 +281,7 @@ export interface World {
   /** What the way station itself brings in every week. The land round it is counted apart. */ yield: Partial<Record<Res, number>>;
   /** Which planet it is on. */ feature: FeatureId | ''; featureOn: number;
   silent: boolean;
+  purpose?: { id: PurposeId; order: number; against?: PowerId; goods?: number };
   /** Outside our galaxy: no powers, no Silence, and only the long call reaches it. */ coda?: true;
   /** An episode waiting here, and on which planet. */
   site: string; siteOn: number;
@@ -294,7 +295,7 @@ export interface Place {
   look: number; know: 0 | 1 | 2 | 3; seen: boolean; left: number; silent: boolean; site: string; rescue: boolean;
   /** Outside our galaxy. */ coda?: true;
 }
-export type CrewState = 'ready' | 'resting' | 'hurt' | 'training' | 'away' | 'missing' | 'held' | 'dead';
+export type CrewState = 'ready' | 'resting' | 'hurt' | 'training' | 'posted' | 'away' | 'missing' | 'held' | 'dead';
 export interface CrewLook { skin: string; hair: string; coat: string; trim: string; head: number; style: number; extra: string }
 export interface Crew {
   id: string; name: string; short: string; role: RoleId;
@@ -310,6 +311,7 @@ export interface Crew {
   /** The role whose action they have learned as a second trade. */ trade?: RoleId;
   /** How far they got in courses they were called back from, 0 to 1. */ learnt?: Partial<Record<string, number>>;
   trips: number;
+  post?: number;
   /** Lives at Antiphon, not at Carillon Base. */ far?: true;
   /** The one person they look out for, once two people have been through enough together. */
   friend: string;
@@ -433,6 +435,7 @@ export interface Expedition {
   /** What this place gave us has been written down. */ settled?: boolean;
   run: SceneRun | null; clash: Clash | null;
   seen: string[]; spent: string[];
+  rested?: true;
   routed: boolean;
   /** People who stay behind for so many seconds when the others go home. */ stay?: Record<string, number>;
   report: TripReport | null;
@@ -486,7 +489,7 @@ export interface GameState {
   done: string[]; seen: Record<string, number>;
   queue: Pending[]; cards: Card[]; nextCard: number;
   field: Expedition | null; raid: Raid | null;
-  /** Seconds before anybody attacks us again. */ raidRest: number; hush: number; hushRate: number;
+  /** Seconds before anybody attacks us again. */ raidRest: number; coming?: { at: number; foe: FoeId }; hush: number; hushRate: number;
   /** Failures since the last success. Each makes the next check easier. */
   lessons: number;
   /** How often each encounter has been drawn, earlier campaigns included. */

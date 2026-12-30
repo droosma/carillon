@@ -313,6 +313,33 @@ there and why (`advise` in `adviser.ts`, rule 27). She does not while there is n
 waved away for good. When it stands she says where to begin, and the first time that the map is free the surface opens with that hexagon lit up
 (`firstGround`, and `showGround` in `src/ui/beat.ts`).
 
+### What an outpost becomes
+
+`src/core/purpose.ts`, the numbers in `BAL.purpose`, the names in `src/content/purposes.ts`. When three finished buildings stand in a system, on all its
+planets together, the outpost may become one thing, once. It stays that, also when buildings are taken down. **No screen offers it yet**: one flag,
+`purposeFlag` in `src/content/purposes.ts`, decides that, and `purposeReply` refuses while it is set.
+
+| | what it gives | what it costs |
+|---|---|---|
+| Research station | field labs and sensor arrays there bring half as much again | one of the crew lives there: no missions, no defence of the base |
+| Haven | a team at a gate can rest and be treated there, and go on | 2 Supply a week |
+| Listening post | says a week ahead who comes for our gate | 1 Echo a week |
+| Trading place | 1 Influence a week, and every six weeks a kit or a relic that we cannot make (5 Supply when we have them all) | one power likes it less, 12 points; which one is said before |
+
+- **A second of the same kind gives half, a third nothing.** The order of choosing counts, among those that work. Each one costs in full. For the haven,
+  half means half of the wounds and of the Strain. For the listening post, the two together warn a week and a half ahead.
+- **The commands** are `purpose`, `settle_in` (somebody else lives at the research station), `call_back` and `to_haven`. `purposeTerms` says what a purpose
+  would give and cost at this outpost, before the choice.
+- **Who lives there** is in the state `posted`. Called back, or relieved, they are a week on the way. A research station where nobody lives gives nothing.
+- **Lost.** While the world is silent, or wardens have stripped the outpost, it gives and costs nothing, and whoever lived there comes home.
+- **A haven** is reached from any gate of its galaxy (in the system itself it costs nothing; from another gate, the Supply and Echo of a Quiet mission, and
+  no Strain). A team that comes back from a mission stops at the gate when a haven could help it, also when it has nowhere else to go. Once at each stop,
+  and it takes the time of one situation. Somebody who is down still goes home.
+- **A listening post** turns an attack into a warning (`coming` in the state): the odds are rolled as before, and the attack comes a week later. Tribute that
+  is paid in time turns them back.
+- **The bots** choose with `purpose` in `tools/sim.ts`, or one kind alone with `research`, `haven`, `listening` or `trade` (at most two of a kind, one
+  haven). `none` chooses nothing and prints the same extra lines.
+
 ## Life
 
 `src/core/life.ts`, `src/content/life.ts`. Every kind of planet has one plant or animal. Two or three of the nineteen hexagons of a planet are its home, one
@@ -389,7 +416,7 @@ when the team is home, and quiet stretches can be skipped. With everything the c
 - `src/content`: tables and texts. Ids are typed: a scene that mentions something that does not exist will not compile.
 - `src/view`: the pictures, in Three.js. Knows nothing about the rules. `src/ui`: the screens, in Preact. `src/ui/stage.ts` ties the two.
   `src/ui/beat.ts` makes the clock run, `clock.tsx` is everything on the screen about time.
-- Saves have a version. `upgrade` in `game.ts` gives games of version 4 the Coda, and turns the weeks of version 5 into seconds. Anything older is refused.
+- Saves have a version. `upgrade` in `game.ts` gives games of version 4 the Coda, and turns the weeks of version 5 into seconds. Anything older is refused. Version 15 brought what an outpost becomes, and added nothing to an old game.
 - `tools/art`: every model is sculpted in code and baked into small packs. `tools/bot.ts` plays whole campaigns with the public commands.
 
 | | |

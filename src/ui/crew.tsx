@@ -28,7 +28,7 @@ type Tab = 'people' | 'compare' | 'asking' | 'lost';
 const SKILLS = Object.keys(SKILL_NAME) as Skill[], ROLE_IDS = Object.keys(ROLES) as RoleId[], TIERS = [2, 3, 4] as const, TOP = BAL.levels.length + 1;
 const FOR: Record<Skill, string> = { force: 'Fights, doors, and holding things up.', scout: 'Finding the way, climbing, and staying unseen.', craft: 'Machines, locks, and power that has to stay on.', lore: 'Dead languages, the gates, and medicine.', accord: 'Talking, the law, and being believed.' };
 const NUMBER = ['Nobody', 'One', 'Two', 'Three', 'Four', 'Five', 'Six'], few = (n: number): string => (NUMBER[n] ?? `${n}`).toLowerCase();
-const ORDER = { ready: 0, resting: 1, hurt: 2, training: 2, away: 3, held: 4, missing: 5, dead: 6 };
+const ORDER = { ready: 0, resting: 1, hurt: 2, training: 2, posted: 3, away: 3, held: 4, missing: 5, dead: 6 };
 const say = (text: string, c: Mate): string => fill(text, { c });
 const isLost = (c: Mate): boolean => c.state === 'dead' || c.state === 'missing' || c.state === 'held';
 
@@ -112,7 +112,7 @@ function Person({ s, c, people, pick }: { s: GameState; c: Mate; people: Mate[];
   const last = inLog(s, c).at(-1), go = tryDismiss(s, c);
   const till = (word: string, then: string) => <>{word}{c.left > 0 && <>, {then} <Left s={c.left} /></>}</>;
   const stand = c.state === 'hurt' ? till('In bed', 'fit again in') : c.state === 'resting' ? till('Resting', 'back in')
-    : c.state === 'training' ? <>In the Training hall: {courseName(s, c.training!.course)}, <Left s={trainingTime(s, c)} /></> : c.state === 'away' ? till('Away', 'back in') : c.strain >= BAL.strain.max ? 'On base, and worn out'
+    : c.state === 'training' ? <>In the Training hall: {courseName(s, c.training!.course)}, <Left s={trainingTime(s, c)} /></> : c.state === 'posted' ? 'Lives at a research station' : c.state === 'away' ? till('Away', 'back in') : c.strain >= BAL.strain.max ? 'On base, and worn out'
     : c.strain >= BAL.strain.tired ? 'On base, tired, and willing' : 'On base, ready to go';
   return <article class="c-person" aria-label={c.name}>
     <section class="c-hero"><Face of={c} size={164} class="c-portrait" />
