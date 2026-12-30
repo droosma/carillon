@@ -336,7 +336,7 @@ planets together, the outpost may become one thing, once. It stays that, also wh
   no Strain). A team that comes back from a mission stops at the gate when a haven could help it, also when it has nowhere else to go. Once at each stop,
   and it takes the time of one situation. Somebody who is down still goes home.
 - **A listening post** turns an attack into a warning (`coming` in the state): the odds are rolled as before, and the attack comes a week later. Tribute that
-  is paid in time turns them back.
+  is paid in time turns them back. Another fight at our gate during the warning does not call the announced attack off: it still comes.
 - **The bots** choose with `purpose` in `tools/sim.ts`, or one kind alone with `research`, `haven`, `listening` or `trade` (at most two of a kind, one
   haven). `none` chooses nothing and prints the same extra lines.
 

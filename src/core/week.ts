@@ -31,7 +31,7 @@ export const defenderCap = (s: GameState): number => teamCap(s) + 1;
 export const bestDefenders = (s: GameState): Crew[] => [...defenders(s)].sort((a, b) => b.skill.force * 2 + b.skill.scout + b.hp - (a.skill.force * 2 + a.skill.scout + a.hp)).slice(0, defenderCap(s));
 function raidFoe(s: GameState): FoeId { const tier = s.season, list = (Object.keys(FOES) as FoeId[]).filter(f => (FOES[f] as FoeDef).tags.includes('law') && (FOES[f] as FoeDef).tier[0] <= tier + 1 && (FOES[f] as FoeDef).tier[1] >= tier); return weighted(s, list.length ? list : (Object.keys(FOES) as FoeId[]), () => 1)!; }
 export function startRaid(s: GameState, foe?: FoeId, more: { strength?: number; resolve?: number; scene?: boolean } = {}): void {
-  const id = foe ?? raidFoe(s); s.raid = { foe: id, strength: more.strength ?? 0, resolve: (more.resolve ?? 0) - sum(s, 'raid_resolve'), defenders: bestDefenders(s).map(c => c.id), step: 'muster', won: false, clash: null, lines: [], flooded: false, scene: !!more.scene }; s.queue.unshift({ type: 'raid' }); delete s.coming; s.stats.raids++; s.raidRest = weeks(BAL.raid.rest);
+  const id = foe ?? raidFoe(s); s.raid = { foe: id, strength: more.strength ?? 0, resolve: (more.resolve ?? 0) - sum(s, 'raid_resolve'), defenders: bestDefenders(s).map(c => c.id), step: 'muster', won: false, clash: null, lines: [], flooded: false, scene: !!more.scene }; s.queue.unshift({ type: 'raid' }); s.stats.raids++; s.raidRest = weeks(BAL.raid.rest);
 }
 export const raidTeam = (s: GameState): Crew[] => (s.raid?.defenders ?? []).map(id => byId(s, id)).filter((c): c is Crew => !!c);
 /** Would the people at home hold the door if it happened now? */
@@ -104,7 +104,7 @@ function world(s: GameState, f: Flow, tell: Tell, lines: News[]): boolean {
   powerIds.forEach((id, n) => { if (t === POWER(n)) { powerDay(s, id, tell); turn = true; } }); if (t === QUARREL) { quarrel(s, tell); turn = true; }
   if (t === PATROL) stripped(s, tell); for (const w of s.worlds) if (w.station === 1 && t === (w.i * 17) % WEEK) lookRound(w);
   if (NIGHTS.has(t) && !s.queue.length && !s.coming) { const p = raidOdds(s) / 100; if (p > 0 && chance(s, 100 * (1 - (1 - p) ** (1 / 7)))) approach(s, tell); }
-  if (s.coming && s.coming.at <= now(s) && !s.queue.length) { if (s.powers.escheat.treaties.includes('stay')) { delete s.coming; tell('The wardens have had their tribute, and turn back', 'good', 'raid'); } else startRaid(s, s.coming.foe); }
+  if (s.coming && s.coming.at <= now(s) && !s.queue.length) { if (s.powers.escheat.treaties.includes('stay')) { delete s.coming; tell('The wardens have had their tribute, and turn back', 'good', 'raid'); } else { const { foe } = s.coming; delete s.coming; startRaid(s, foe); } }
   if (s.mandate <= 0) s.queue.push({ type: 'ending', id: 'closed' }); else if (s.wall <= 0) s.queue.push({ type: 'ending', id: 'drowned' });
   return turn;
 }

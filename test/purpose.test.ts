@@ -6,7 +6,7 @@ import { BAL } from '../src/content/balance.ts';
 import { EPISODES } from '../src/content/index.ts';
 import { KITS, RELICS } from '../src/content/gear.ts';
 import { purposeFlag } from '../src/content/purposes.ts';
-import { havenReply } from '../src/core/field.ts';
+import { havenReply, nearby, onReply, onward } from '../src/core/field.ts';
 import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
 import { echoDrift, incomeLines, incomeOf } from '../src/core/income.ts';
 import { coming } from '../src/core/labour.ts';
@@ -15,7 +15,7 @@ import { survey } from '../src/core/map.ts';
 import { opinion } from '../src/core/powers.ts';
 import { buildingsOf, purposeReply, purposeTerms, resident } from '../src/core/purpose.ts';
 import { sceneOf } from '../src/core/scene.ts';
-import { silence, raidOdds, defenders } from '../src/core/week.ts';
+import { silence, raidOdds, defenders, startRaid } from '../src/core/week.ts';
 import { now, WEEK } from '../src/core/time.ts';
 import { lab, outposts, skip } from './helpers.ts';
 import type { GameState, PurposeId, World } from '../src/core/types.ts';
@@ -61,6 +61,10 @@ describe('a research station', () => {
     choose(s, a, 'research'); expect(incomeOf(s, 'insight') - insight).toBe(terms.insight); expect(studyPace(s, 'meadow') - labs).toBe(terms.findings);
     choose(s, b, 'research'); expect(line(s, 'insight', 'Research stations')).toBe(terms.insight * 1.5); choose(s, c, 'research'); expect(line(s, 'insight', 'Research stations')).toBe(terms.insight * 1.5);
   });
+  it('says before the choice what a further lab on the same kind of planet really adds', () => {
+    const { s, worlds: [a, b] } = built(2); a.planets[0].works[0].order = 1; b.planets[0].works[0].order = 2; const had = studyPace(s, 'meadow'), terms = purposeTerms(s, b, 'research');
+    expect(terms.findings).toBe(2.5); choose(s, b, 'research'); expect(studyPace(s, 'meadow') - had).toBe(terms.findings); expect(purposeTerms(s, b, 'research').findings).toBe(terms.findings);
+  });
   it('costs one of the crew, who goes nowhere until called back', () => {
     const { s, worlds: [w] } = built(1), who = free(s); choose(s, w, 'research'); const c = s.crew.find(k => k.id === who)!;
     expect(resident(s, w)).toBe(c); expect(c.state).toBe('posted'); expect(defenders(s)).not.toContain(c); expect(run(s, { do: 'dismiss', crew: who }).ok).toBe(false);
@@ -85,6 +89,9 @@ describe('a listening post', () => {
   });
   it('sees the attack come when it said', () => {
     const { s } = loud(1); warned(s); const { at, foe } = s.coming!; skip(s, at - now(s) - 1); expect(s.raid).toBeNull(); s.echo = 100; run(s, { do: 'pass', seconds: 1 }); expect(s.raid!.foe).toBe(foe); expect(s.coming).toBeUndefined();
+  });
+  it('still sees it come after another fight at our gate', () => {
+    const { s } = loud(1); warned(s); const said = { ...s.coming! }; startRaid(s, said.foe, { scene: true }); expect(s.coming).toEqual(said); s.raid = null; s.queue = []; skip(s, said.at - now(s) - 1); s.echo = 100; run(s, { do: 'pass', seconds: 1 }); expect(s.raid!.foe).toBe(said.foe); expect(s.coming).toBeUndefined();
   });
   it('sees them turn back when tribute is paid in time', () => {
     const { s } = loud(1); warned(s); s.powers.escheat.treaties.push('stay'); expect(raidOdds(s)).toBe(0); skip(s, 2 * WEEK); expect(s.coming).toBeUndefined(); expect(s.raid).toBeNull();
@@ -124,12 +131,12 @@ describe('an outpost that is lost', () => {
 });
 
 /** A team of three at the gate after a mission, in a game with havens. */
-function atGate(havens: number): { s: GameState; worlds: World[]; there: World } {
+function atGate(havens: number, away: (s: GameState, there: World) => void = () => {}): { s: GameState; worlds: World[]; there: World } {
   const s = newGame(5, 'standard', true), there = s.worlds[s.flags.first_world]; s.stats.trips = 3; s.res.supply = 200; survey(s, there, 0, 3); there.planets[0].left = 2;
   const worlds = [there, ...s.worlds.filter(w => w.kind === 'world' && !w.coda && w !== there)].slice(0, 3);
   for (const w of worlds.slice(0, havens)) { w.station = 1; w.know = 3; w.planets[0].works = [1, 2, 3].map(at => ({ at, id: 'garden' as const, left: 0 })); choose(s, w, 'haven'); }
-  expect(run(s, { do: 'launch', world: there.i, planet: 0, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] })).toEqual({ ok: true });
-  for (let i = 0; i < 60 && s.field!.step !== 'gate'; i++) { const f = s.field!; for (const c of s.crew) if (f.team.includes(c.id)) { c.hp = c.maxHp; c.strain = 1; } if (f.step === 'between') run(s, { do: 'come_home' }); else if (f.step === 'clash') { f.clash!.over = 'won'; run(s, { do: 'field_next' }); } else if (f.run!.last) run(s, { do: 'field_next' }); else { const options = sceneOf(f.run!.scene).nodes?.[f.run!.node]?.options ?? sceneOf(f.run!.scene).options!; options.some(o => run(s, { do: 'field_choose', option: o.id }).ok); } }
+  expect(run(s, { do: 'launch', world: there.i, planet: 0, team: s.crew.slice(0, 3).map(c => c.id), approach: 'quiet', kits: [] })).toEqual({ ok: true }); away(s, there);
+  for (let i = 0; i < 60 && !['gate', 'over'].includes(s.field!.step); i++) { const f = s.field!; for (const c of s.crew) if (f.team.includes(c.id)) { c.hp = c.maxHp; c.strain = 1; } if (f.step === 'between') run(s, { do: 'come_home' }); else if (f.step === 'clash') { f.clash!.over = 'won'; run(s, { do: 'field_next' }); } else if (f.run!.last) run(s, { do: 'field_next' }); else { const options = sceneOf(f.run!.scene).nodes?.[f.run!.node]?.options ?? sceneOf(f.run!.scene).options!; options.some(o => run(s, { do: 'field_choose', option: o.id }).ok); } }
   return { s, worlds, there };
 }
 const team = (s: GameState) => s.crew.filter(c => s.field!.team.includes(c.id));
@@ -150,6 +157,10 @@ describe('a haven', () => {
   it('that is the second does half, and the third nothing', () => {
     const { s, worlds: [, b, c] } = atGate(3), [a] = team(s); a.strain = 4;
     expect(havenReply(s, c)).toMatchObject({ ok: false }); expect(run(s, { do: 'to_haven', world: b.i })).toEqual({ ok: true }); expect(a.strain).toBe(2);
+  });
+  it.each([[1, 'gate'], [0, 'over']])('of which there are %i stops a team that has nowhere else to go at step %s', (havens, step) => {
+    const { s } = atGate(havens, (s, there) => { s.done.push(...EPISODES.filter(e => e.place === 'way_home').map(e => e.id)); for (const w of s.worlds) if (w !== there) w.silent = true; there.planets.forEach((p, i) => { if (i) p.left = 0; }); there.planets[0].left = 1; });
+    expect(onward(s).filter(p => onReply(s, p, 'quiet').ok)).toEqual([]); expect(nearby(s)).toEqual([]); expect(s.field!.step).toBe(step);
   });
   it('has nothing for a team that is whole', () => { const { s, there } = atGate(1); for (const c of team(s)) c.strain = 0; expect(havenReply(s, there)).toEqual({ ok: false, why: 'Nobody needs to rest.' }); });
 });

@@ -5,7 +5,7 @@ import { PURPOSES, purposeFlag } from '../content/purposes.ts';
 import { gain, giveRelic } from './fx.ts';
 import { gains, working } from './ground.ts';
 import { gap } from './hex.ts';
-import { beside, quickness } from './life.ts';
+import { studyPace } from './life.ts';
 import { byId } from './people.ts';
 import { pick } from './rng.ts';
 import { note } from './text.ts';
@@ -24,8 +24,8 @@ export function shareOf(s: GameState, w: World, id: PurposeId): number {
 }
 
 const arrays = (w: World): number => w.planets.reduce((n, p, k) => n + p.works.filter(b => b.id === 'mast' && b.left <= 0).reduce((sum, b) => sum + gains(w, k, b.at, b.id).reduce((v, g) => v + (g.res === 'insight' ? g.v : 0), 0), 0), 0);
-const labs = (w: World): number => w.planets.reduce((n, p, k) => n + p.works.filter(b => b.id === 'field_lab' && b.left <= 0).reduce((sum, b) => sum + BAL.life.lab.slice(0, beside(w, k, b.at)).reduce((v, x) => v + x, 0), 0), 0);
 export const labsBonus = (s: GameState, w: World): number => P.research * shareOf(s, w, 'research');
+const findingsFrom = (s: GameState, w: World, bonus: number): number => [...new Set(w.planets.map(p => p.biome))].reduce((n, b) => n + studyPace(s, b, o => (o === w ? bonus : labsBonus(s, o))) - studyPace(s, b, o => (o === w ? 0 : labsBonus(s, o))), 0);
 export const warning = (s: GameState): number => weeks(P.listening.weeks * giving(s, 'listening').reduce((n, w) => n + shareOf(s, w, 'listening'), 0));
 export const listener = (s: GameState): World | undefined => giving(s, 'listening')[0];
 export const purposeEcho = (s: GameState): number => active(s, 'listening').length * P.listening.echo;
@@ -47,7 +47,7 @@ export interface Terms { share: number; insight: number; findings: number; rest:
 export function purposeTerms(s: GameState, w: World, id: PurposeId): Terms {
   const had = giving(s, id), rank = w.purpose?.id === id && had.includes(w) ? had.indexOf(w) : had.length, share = shareAt(rank);
   const terms: Terms = { share, insight: 0, findings: 0, rest: 0, warning: 0, influence: 0, goodsEvery: 0, supply: 0, echo: 0, lives: false };
-  if (id === 'research') return { ...terms, insight: arrays(w) * P.research * share, findings: labs(w) * quickness(s) * P.research * share, lives: true };
+  if (id === 'research') return { ...terms, insight: arrays(w) * P.research * share, findings: findingsFrom(s, w, P.research * share), lives: true };
   if (id === 'haven') return { ...terms, rest: share, supply: P.haven.supply };
   if (id === 'listening') return { ...terms, warning: weeks(P.listening.weeks * share), echo: P.listening.echo };
   return { ...terms, influence: P.trade.influence * share, goodsEvery: share ? weeks(P.trade.every / share) : 0, against: w.purpose?.against ?? againstFor(s, w) };
