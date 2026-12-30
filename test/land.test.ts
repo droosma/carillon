@@ -40,7 +40,7 @@ describe('a hexagon without an outpost', () => {
   it('shows what could stand there, at most three, and one button that starts the outpost', () => {
     const { s, w } = surveyed(), at = hex(w, 'open'), list = panel(s, w, at);
     expect(rows(list).length).toBeGreaterThan(0); expect(rows(list).length).toBeLessThanOrEqual(3); expect(words(list)).toMatch(/\+\d½? (Research|Supply) a week/);
-    const b = step(list); expect(words(b)).toContain(`Build an outpost first: 12 Supply, ${span(weeks(BAL.station.weeks))}`); expect(b.props.no).toBeUndefined(); expect(words(list)).toMatch(/goes, and is away for/);
+    const b = step(list); expect(words(b)).toContain(`Build an outpost first: ${BAL.station.first} Supply, ${span(weeks(BAL.station.weeks))}`); expect(b.props.no).toBeUndefined(); expect(words(list)).toMatch(/goes, and is away for/);
     press(b); expect(w.building).toBeGreaterThan(0);
     const after = step(panel(s, w, at)); expect(words(after)).toContain('The outpost is being built'); expect(after.props.no).toBeTruthy(); expect(nodes(after.props.children).some(n => n.props.s === w.building)).toBe(true);
   });
@@ -52,7 +52,7 @@ describe('a hexagon without an outpost', () => {
     const why = (change: (s: GameState, w: World) => void): string => { const { s, w } = surveyed(); change(s, w); const list = panel(s, w, hex(w, 'open')); expect(step(list).props.no).toBeTruthy(); return words(list); };
     expect(why(s => { s.openings = 0; s.charge = 0.5; })).toContain('The next gate window is there in');
     const { s } = surveyed(); s.openings = 0; expect(Number.isFinite(nextWindow(s))).toBe(true); expect(why(t => { t.openings = 0; })).toContain(clock(nextWindow(s)));
-    expect(why(t => { t.res.supply = 0; })).toContain('Needs 12 Supply, and we have 0.');
+    expect(why(t => { t.res.supply = 0; })).toContain(`Needs ${BAL.station.first} Supply, and we have 0.`);
     expect(why(t => { for (const c of t.crew) { c.state = 'away'; c.left = 90; } })).toContain(`Nobody is free. The first one is back in ${clock(90)}.`);
     expect(why((_, w) => { w.know = 2; })).toContain('A team has to go there first.');
     expect(why((t) => { t.study.done = []; })).toContain('Research');

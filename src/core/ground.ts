@@ -84,6 +84,11 @@ export function could(s: GameState, w: World, planet: number, at: number): Choic
   return workIds.filter(id => workReply(clever, w, planet, at, id, true).ok).map(id => { const t = (WORKS[id] as WorkDef).topic, more = adds(w, planet, at, id), cost = workCost(w, planet, at, id); return { id, adds: more, cost, locked: t && !s.study.done.includes(t) ? `Needs ${TOPICS[t].name}.` : undefined, worth: value(id, more) / cost }; })
     .sort((a, b) => Number(!!a.locked) - Number(!!b.locked) || b.worth - a.worth).map(({ worth: _, ...c }) => c);
 }
+/** The best that could stand next to the gate of a system, before there is an outpost: what we know how to build, on ground we have surveyed. */
+export function prospect(s: GameState, w: World): Choice | undefined {
+  return w.planets.flatMap((p, planet) => (p.seen ? around(0).filter(at => knows(p, at)).flatMap(at => could(s, w, planet, at).filter(c => !c.locked)) : []))
+    .filter(c => value(c.id, c.adds) > 0 && Object.values(c.adds).some(v => v > 0)).sort((a, b) => value(b.id, b.adds) / b.cost - value(a.id, a.adds) / a.cost)[0];
+}
 export interface Idea { planet: number; at: number; id: WorkId; adds: Partial<Record<Res, number>>; cost: number; worth: number }
 /** Everything that could be built in a system, best value first. Money is not asked about. */
 export function ideas(s: GameState, w: World): Idea[] {

@@ -245,7 +245,7 @@ function goHome(s: GameState, routed: boolean): Reply {
 }
 /** What a mission takes at home: the clock stands still while the player thinks, and catches up when they are back. */
 export const tripTime = (a: Approach): number => BAL.approach[a].stages * BAL.clock.situation;
-export function fieldClose(s: GameState): Reply { if (s.field?.step !== 'over') return no('The team is still out there.'); s.owed += Math.max(1, s.field.stage + (s.field.before ?? 0)) * BAL.clock.situation; s.field = null; const e = EPISODES.find(k => k.id === 'low_water'); if (e && s.stats.trips === 1 && !s.done.includes(e.id) && !s.queue.length) s.queue.push({ type: 'scene', run: startScene(s, e.id, {}) }); return { ok: true }; }
+export function fieldClose(s: GameState): Reply { if (s.field?.step !== 'over') return no('The team is still out there.'); s.owed += Math.max(1, s.field.stage + (s.field.before ?? 0)) * BAL.clock.situation; s.flags.walked = s.field.world + 1; s.field = null; const e = EPISODES.find(k => k.id === 'low_water'); if (e && s.stats.trips === 1 && !s.done.includes(e.id) && !s.queue.length) s.queue.push({ type: 'scene', run: startScene(s, e.id, {}) }); return { ok: true }; }
 
 // ---- planning ------------------------------------------------------------------------------------------------
 export interface Ask { skill: Skill; /** 0-3 dots: how often this place asks for it. */ dots: number; share: number; chance: number; /** Who would lead it. */ lead: string }
