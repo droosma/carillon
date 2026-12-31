@@ -6,7 +6,7 @@ import { DEEDS, POWERS } from '../content/powers.ts';
 import { ROLES } from '../content/crew.ts';
 import { harmAt, harmOf, harmText, leads, priceOf, rollBand, skillOf, type CheckContext, type Odds } from './checks.ts';
 import { holds, type CondContext } from './cond.ts';
-import { apply, gear, payOf, RES_NAME, stakeOf, surveyable, tollOf, type FxContext } from './fx.ts';
+import { apply, gear, ifContext, payOf, RES_NAME, stakeOf, surveyable, tollOf, type FxContext } from './fx.ts';
 import { able, byId, gainXp, GRIET, here, settleDown, strain, rallies, wound } from './people.ts';
 import { carried } from './mods.ts';
 import { powerIds } from './powers.ts';
@@ -68,8 +68,9 @@ export function optionViews(s: GameState, run: SceneRun, st: Stage): OptionView[
   const x = condition(s, st), out: OptionView[] = [], fx: FxContext = { team: st.team ?? [], world: at(s, run), haul: st.haul, stake: stakeOf(s, { world: st.world, haul: st.haul }) };
   for (const o of nodeOf(run).options) {
     if (o.show && !holds(s, o.show, x)) continue; const cost = Object.entries(o.cost ?? {}) as [Res, number][], short = cost.find(([k, n]) => s.res[k] < n), people = o.check ? crewFor(s, run, st, o.check) : [], open = !short && holds(s, o.need, x) && (!o.check || people.length > 0);
-    const who = o.check && people.length ? candidates(s, run, st, people, o.check) : [], bad = o.on?.failure, good = o.on ? o.on.success : o.then, harm = o.check ? harmAt(perilOf(s, st), harmOf(o.check)) : null, more = bad ? stakes(s, flat(s, bad.fx, x), fx) : '';
-    out.push({ id: o.id, label: fill(o.label, castOf(s, run, who[0]?.lead), at(s, run)), open, why: open ? '' : short ? `Needs ${short[1]} ${RES_NAME[short[0]]}` : o.why ?? 'Not possible now', cost, odds: who[0] ?? null, who, skill: o.check?.skill ?? null, tags: o.check?.tags ?? [], crests: crests(s, flat(s, good?.fx, x)), reward: stakes(s, flat(s, good?.fx, x), fx), stakes: more, fails: lead => [harm && harmOf(o.check!) !== 'none' ? harmText(harm, lead, rallies(s, lead)) : '', more].filter(Boolean).join(', ') });
+    const ifs = ifContext({ team: st.team ?? (o.check ? party(s, st, o.check.skill) : present(s, st)), world: at(s, run), approach: st.approach });
+    const who = o.check && people.length ? candidates(s, run, st, people, o.check) : [], bad = o.on?.failure, good = o.on ? o.on.success : o.then, harm = o.check ? harmAt(perilOf(s, st), harmOf(o.check)) : null, more = bad ? stakes(s, flat(s, bad.fx, ifs), fx) : '';
+    out.push({ id: o.id, label: fill(o.label, castOf(s, run, who[0]?.lead), at(s, run)), open, why: open ? '' : short ? `Needs ${short[1]} ${RES_NAME[short[0]]}` : o.why ?? 'Not possible now', cost, odds: who[0] ?? null, who, skill: o.check?.skill ?? null, tags: o.check?.tags ?? [], crests: crests(s, flat(s, good?.fx, ifs)), reward: stakes(s, flat(s, good?.fx, ifs), fx), stakes: more, fails: lead => [harm && harmOf(o.check!) !== 'none' ? harmText(harm, lead, rallies(s, lead)) : '', more].filter(Boolean).join(', ') });
   }
   // one closed door at most: enough to make the player want a different team next time, not a wall of grey
   const closed = out.filter(o => !o.open && !o.cost.length); for (const c of closed.slice(1)) out.splice(out.indexOf(c), 1); return out;

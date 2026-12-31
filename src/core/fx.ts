@@ -7,7 +7,7 @@ import { LASTING } from '../content/story.ts';
 import { TOPICS } from '../content/topics.ts';
 import { learnNear, locate, sense } from './map.ts';
 import { own, shared, sum, type Source } from './mods.ts';
-import { holds } from './cond.ts';
+import { holds, type CondContext } from './cond.ts';
 import { bondKey } from './checks.ts';
 import { byId, clamp, die, gainXp, heal, here, join, named, pairUp, recruitFromEarth, settleDown, strain, wound } from './people.ts';
 import { addDeed, befriend, meet, say, opinion } from './powers.ts';
@@ -29,6 +29,8 @@ export interface FxContext {
   // set by effects, read by whoever is running the scene
   clash?: { foe: FoeId; win?: string; lose?: string; strength?: number; resolve?: number; pay?: number }; home?: boolean; ending?: EndingId;
 }
+/** What an 'if' among the effects looks at. The button of a choice and what follows must see the same. */
+export const ifContext = ({ team, world, approach }: Pick<FxContext, 'team' | 'world' | 'approach'>): CondContext => ({ team, world, approach });
 export const RES_NAME: Record<Res, string> = { supply: 'Supply', bellmetal: 'Alloy', influence: 'Influence', insight: 'Research' };
 const ch = (text: string, tone: Change['tone'], kind: string): Change => ({ text, tone, kind });
 /** Everything the team carries, and what its members do for each other. */
@@ -61,7 +63,7 @@ function one(s: GameState, f: Fx, x: FxContext): Change[] {
     case 'missing': return whom(x, f[1], s).map(c => { goMissing(s, c, x.world); return ch(`${c.short} is missing`, 'bad', 'missing'); });
     case 'rescue': return rescue(s, x);
     case 'bond': { const a = x.lead ?? x.team[0]; for (const c of whom(x, 'all', s)) if (a && c !== a) { const k = bondKey(a.id, c.id); s.bonds[k] = (s.bonds[k] ?? 0) + f[1]; } return pairUp(s, whom(x, 'all', s)); }
-    case 'if': return apply(s, holds(s, f[1], { team: x.team, world: x.world, approach: x.approach }) ? f[2] : f[3], x);
+    case 'if': return apply(s, holds(s, f[1], ifContext(x)) ? f[2] : f[3], x);
     case 'kill': return whom(x, f[1], s).flatMap(c => [ch(`${c.short} is dead`, 'bad', 'death'), ...die(s, c, place)]);
     case 'trait': return whom(x, f[1], s).map(c => { if (!c.traits.includes(f[2])) c.traits.push(f[2]); return ch(`${c.short} is changed by this`, 'plain', 'crew'); });
     case 'recruit': { const c = f[1] === 'random' ? recruitFromEarth(s) : named(f[1]); if (byId(s, c.id)) return []; join(s, c); return [ch(`${c.name} joins Carillon`, 'good', 'crew')]; }
