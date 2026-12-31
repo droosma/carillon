@@ -6,7 +6,7 @@ import { DEEDS, POWERS } from '../content/powers.ts';
 import { ROLES } from '../content/crew.ts';
 import { harmAt, harmOf, harmText, leads, priceOf, rollBand, skillOf, type CheckContext, type Odds } from './checks.ts';
 import { holds, type CondContext } from './cond.ts';
-import { apply, gear, payOf, RES_NAME, stakeOf, tollOf, type FxContext } from './fx.ts';
+import { apply, gear, payOf, RES_NAME, stakeOf, surveyable, tollOf, type FxContext } from './fx.ts';
 import { able, byId, gainXp, GRIET, here, settleDown, strain, rallies, wound } from './people.ts';
 import { carried } from './mods.ts';
 import { powerIds } from './powers.ts';
@@ -86,7 +86,7 @@ export function stakes(s: GameState, fx: Fx[] | undefined, x: FxContext): string
   const w: string[] = []; for (const f of fx ?? []) switch (f[0]) {
     case 'pay': w.push(`+${payOf(s, x, f[1], f[2])} ${RES_NAME[f[1]]}`); break; case 'toll': w.push(`\u2212${tollOf(s, x, f[1])} Supply`); break; case 'gain': w.push(`+${f[2]} ${RES_NAME[f[1]]}`); break; case 'lose': w.push(`\u2212${f[2]} ${RES_NAME[f[1]]}`); break; case 'wound': w.push(f[1] === 'all' ? 'everyone wounded' : f[2] > 1 ? `${f[2]} wounds` : 'a wound'); break; case 'strain': if (f[2] > 0) w.push('strain'); break;
     case 'echo': w.push(`Echo ${f[1] > 0 ? '+' : '\u2212'}${Math.abs(f[1])}`); break; case 'mandate': w.push(`Mandate ${f[1] > 0 ? '+' : '\u2212'}${Math.abs(f[1])}`); break; case 'wall': w.push(`Integrity ${f[1] > 0 ? '+' : '\u2212'}${Math.abs(f[1])}`); break;
-    case 'relic': w.push('a relic'); break; case 'survey': w.push(f[1] === 1 ? 'a hexagon surveyed' : `${f[1]} hexagons surveyed`); break; case 'kit': w.push('new kit'); break; case 'chords': w.push(f[1] > 1 ? `${f[1]} addresses` : 'an address'); break; case 'locate': w.push('an address'); break; case 'recruit': w.push('someone joins'); break; case 'study': w.push(`${f[2]} Research`); break; case 'missing': w.push('someone goes missing'); break; case 'kill': w.push('a death'); break; case 'clash': w.push('a fight'); break; case 'friend': w.push(f[2] > 0 ? 'friendship' : 'bad blood'); break; case 'home': w.push('the mission ends'); break; case 'hold': w.push('someone is held'); break; case 'free': w.push('they come back'); break; case 'openings': w.push(f[1] > 0 ? 'another gate window' : 'a gate window lost'); break; default: break;
+    case 'relic': w.push('a relic'); break; case 'survey': { const n = surveyable(s, x, f[1]); w.push(!n ? `+${f[1]} Research` : n === 1 ? 'a hexagon surveyed' : `${n} hexagons surveyed`); break; } case 'kit': w.push('new kit'); break; case 'chords': w.push(f[1] > 1 ? `${f[1]} addresses` : 'an address'); break; case 'locate': w.push('an address'); break; case 'recruit': w.push('someone joins'); break; case 'study': w.push(`${f[2]} Research`); break; case 'missing': w.push('someone goes missing'); break; case 'kill': w.push('a death'); break; case 'clash': w.push('a fight'); break; case 'friend': w.push(f[2] > 0 ? 'friendship' : 'bad blood'); break; case 'home': w.push('the mission ends'); break; case 'hold': w.push('someone is held'); break; case 'free': w.push('they come back'); break; case 'openings': w.push(f[1] > 0 ? 'another gate window' : 'a gate window lost'); break; default: break;
   } return [...new Set(w)].join(', ');
 }
 

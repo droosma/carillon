@@ -29,7 +29,7 @@ import { now, span, WEEK, weeks } from './time.ts';
 import { newClash } from './clash.ts';
 import { settle } from './life.ts';
 import { startScene } from './scene.ts';
-import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, PurposeId, RelicId, Reply, RoomId, SceneRun, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
+import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, PurposeId, RelicId, Reply, RoomId, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
 
 export const VERSION = 16;
 /** Bring a game that was saved by an earlier version up to date. False when it is too old for that. */
@@ -82,7 +82,7 @@ const no = (why: string): Reply => ({ ok: false, why });
 
 // ---- scenes that take over the screen --------------------------------------------------------------------------
 export const front = (s: GameState) => s.queue[0] ?? null;
-export function openCard(s: GameState, id: number): Reply { const c = s.cards.find(k => k.id === id); if (!c) return no('That moment has passed.'); if (callOf(c.scene) && withdraw(s).length && !s.cards.includes(c)) return no('The call has broken off.'); if (s.queue.length) return no('One crisis at a time.'); s.queue.push({ type: 'scene', run: startScene(s, c.scene, stageFor(s, { scene: c.scene, world: c.world, planet: c.planet } as SceneRun), c.world, '', 0, c.planet), card: c.id }); return { ok: true }; }
+export function openCard(s: GameState, id: number): Reply { const c = s.cards.find(k => k.id === id); if (!c) return no('That moment has passed.'); if (callOf(c.scene) && withdraw(s).length && !s.cards.includes(c)) return no('The call has broken off.'); if (s.queue.length) return no('One crisis at a time.'); s.queue.push({ type: 'scene', run: startScene(s, c.scene, stageFor(s, { scene: c.scene, world: c.world, planet: c.planet }), c.world, '', 0, c.planet), card: c.id }); return { ok: true }; }
 /** Back to the tray, if nothing has been said yet. */
 export function closeCard(s: GameState): Reply { const q = front(s); if (q?.type !== 'scene' || q.card === undefined || q.run.last || (sceneOf(q.run.scene).nodes && q.run.node !== 'start')) return no('It needs an answer now.'); s.queue.shift(); return { ok: true }; }
 export function answer(s: GameState, option: string, lead?: string): Reply {

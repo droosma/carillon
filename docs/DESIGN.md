@@ -350,8 +350,9 @@ there, and the player answers in two choices. A call is a message like the other
 
 - **About once in five weeks**, over all outposts together, and never twice running from the same one. It comes late on a Sunday, after the last night on
   which anybody can attack. It does not come while a scene waits, while another call waits, while an attack is announced, or in a week that had an attack.
-- **Twelve calls**: two for each purpose, four for any working outpost. A research station calls about itself only when somebody lives there. No call comes a
-  second time before all that fit have come.
+- **Twelve calls**: two for each purpose, four for any working outpost. A research station calls about itself only when somebody lives there. The outpost that
+  called last cannot call. From the calls that fit the other outposts, the game takes one that came the fewest times. Thus a call can come again while a call
+  that fits only the last caller has not come yet.
 - **What stands there** opens a choice (`['built', ...]`), and so does whoever lives there (`['resident']`, with a role if need be, or the culture of that system).
 - **It waits a week.** Then the outpost settles it (`ignored`) and says what it did (`did`). A call from an outpost that goes quiet, or that no longer fits, breaks off.
 - **Only a button that begins with "Dangerous:" can wound or kill.** Everything else costs nerves, Supply or Echo at the most. A test holds this.

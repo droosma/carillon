@@ -1,6 +1,6 @@
 // Carries out effects from the content and reports each one in plain words.
 import { BAL } from '../content/balance.ts';
-import { explore } from './ground.ts';
+import { explore, TILES } from './ground.ts';
 import { KITS, RELICS } from '../content/gear.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
 import { LASTING } from '../content/story.ts';
@@ -41,6 +41,8 @@ export function whom(x: FxContext, who: Who, s: GameState): Crew[] {
   if (who === 'held') return s.crew.filter(c => c.state === 'held'); if (who === 'veteran') return [...up].sort((a, b) => b.trips - a.trips || a.id.localeCompare(b.id)).slice(0, 1);
   const m = up.find(c => c.role === who || c.id === who); if (m) return [m]; const named2 = byId(s, who); return named2 && named2.state !== 'dead' && named2.state !== 'missing' ? [named2] : [];
 }
+/** How many of `n` hexagons are left to survey where this happens. */
+export const surveyable = (s: GameState, x: Pick<FxContext, 'world'>, n: number): number => Math.min(n, (x.world ? s.worlds[x.world.i].planets : []).reduce((t, p) => t + (p.seen ? TILES - Math.max(1, p.known) : 0), 0));
 export function apply(s: GameState, list: readonly Fx[] | undefined, x: FxContext): Change[] {
   const out: Change[] = []; for (const f of list ?? []) out.push(...one(s, f, x)); return out;
 }

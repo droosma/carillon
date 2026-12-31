@@ -14,7 +14,7 @@ import type { Call, Card, Change, GameState, SceneRun, World } from './types.ts'
 
 export const callOf = (id: string): Call | undefined => CALLS.find(c => c.id === id);
 export const fits = (s: GameState, c: Call, w: World): boolean => working(w) && (!c.purpose || w.purpose?.id === c.purpose) && holds(s, c.when, { world: placeOf(w, 0) });
-export const stageFor = (s: GameState, run: SceneRun): Stage => (callOf(run.scene) ? { world: placeOf(s.worlds[run.world], run.planet) } : {});
+export const stageFor = (s: GameState, run: Pick<SceneRun, 'scene' | 'world' | 'planet'>): Stage => (callOf(run.scene) ? { world: placeOf(s.worlds[run.world], run.planet) } : {});
 const gap = (s: GameState): number => BAL.calls.soonest + (d100(s) % BAL.calls.spread);
 
 export function ring(s: GameState): Card | null {

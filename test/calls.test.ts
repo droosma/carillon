@@ -7,6 +7,7 @@ import { harmOf, priceOf } from '../src/core/checks.ts';
 import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
 import { optionViews, sceneText } from '../src/core/scene.ts';
 import { silence, startRaid } from '../src/core/week.ts';
+import { TILES } from '../src/core/ground.ts';
 import { now, WEEK } from '../src/core/time.ts';
 import { outposts, skip } from './helpers.ts';
 import type { Call, Fx, GameState, Option, PurposeId, World, WorkId } from '../src/core/types.ts';
@@ -86,6 +87,25 @@ describe('the twelve calls', () => {
     const { s, worlds: [w] } = outpost({ built: false }); run(s, { do: 'open_card', card: lay(s, 'call_dust', w) }); run(s, { do: 'answer', option: 'doors' }); run(s, { do: 'proceed' }); front(s).node = 'after';
     const known = w.planets[0].known; expect(run(s, { do: 'answer', option: 'walk' })).toEqual({ ok: true }); expect(w.planets[0].known).toBe(known + 3); expect(front(s).last!.changes.map(k => k.text)).toContain('3 hexagons surveyed');
   });
+  it.each([
+    { left: 0, stakes: '+3 Research', change: '+3 Research', research: 3 },
+    { left: 1, stakes: 'a hexagon surveyed', change: 'A hexagon surveyed', research: 0 },
+  ])('says what a survey brings with $left left to survey', ({ left, stakes, change, research }) => {
+    const { s, worlds: [w] } = outpost({ built: false }); for (const p of w.planets) if (p.seen) p.known = TILES; w.planets[0].known = TILES - left;
+    run(s, { do: 'open_card', card: lay(s, 'call_dust', w) }); run(s, { do: 'answer', option: 'doors' }); run(s, { do: 'proceed' }); front(s).node = 'after';
+    expect(views(s).find(o => o.id === 'walk')!.reward).toBe(stakes);
+    const insight = s.res.insight; expect(run(s, { do: 'answer', option: 'walk' })).toEqual({ ok: true }); expect(s.res.insight - insight).toBe(research); expect(front(s).last!.changes.map(k => k.text)).toContain(change); expect(w.planets[0].known).toBe(TILES);
+  });
+  it('opens the Listener choice only when a Listener lives there', () => {
+    for (const built of [true, false]) {
+      const { s, worlds: [w] } = outpost({ purpose: 'research', built }); run(s, { do: 'open_card', card: lay(s, 'call_gap', w) }); front(s).node = 'over';
+      expect(views(s).find(o => o.id === 'call')!.open).toBe(built);
+    }
+  });
+  it('puts the strain on whoever lives there', () => {
+    const { s, worlds: [w] } = outpost({ purpose: 'research', built: false }), host = s.crew.find(c => c.post === w.i)!; run(s, { do: 'open_card', card: lay(s, 'call_gap', w) });
+    const before = host.strain; expect(run(s, { do: 'answer', option: 'watch' })).toEqual({ ok: true }); expect(host.strain).toBeGreaterThan(before); expect(front(s).last!.changes.map(k => k.text)).toContain(`${host.short} is shaken`);
+  });
 });
 
 function listen(s: GameState, weeks: number): { week: number; world: number; scene: string }[] {
@@ -111,7 +131,7 @@ describe('when an outpost calls', () => {
     const due = (): GameState => { const { s } = three(); s.calls.next = s.week; return s; };
     expect(ring(due())).not.toBeNull();
     const waiting = due(); waiting.queue.push({ type: 'season', n: 2 }); expect(ring(waiting)).toBeNull();
-    const attacked = due(); startRaid(attacked); attacked.raid = null; attacked.queue = []; expect(ring(attacked)).toBeNull(); attacked.week++; expect(ring(attacked)).not.toBeNull(); expect(ring(attacked)).toBeNull();
+    const attacked = due(); startRaid(attacked); attacked.raid = null; attacked.queue = []; expect(ring(attacked)).toBeNull(); attacked.week++; expect(ring(attacked)).not.toBeNull(); attacked.calls.next = attacked.week; expect(ring(attacked)).toBeNull();
     const coming = due(); coming.coming = { at: now(coming) + 200, foe: 'bailiffs' }; expect(ring(coming)).toBeNull();
   });
   it('waits for a second outpost when there is only one and it has called', () => {
