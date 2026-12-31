@@ -8,7 +8,7 @@ import type { BattleAct, BattleEvent } from '../core/battle/battle.ts';
 import { underWay } from '../core/labour.ts';
 import { byId } from '../core/people.ts';
 import { now } from '../core/time.ts';
-import type { Approach, Change, Difficulty, GameState, KitId, News, Reply, WorkId } from '../core/types.ts';
+import type { Approach, Change, Difficulty, GameState, KitId, News, PurposeId, Reply, WorkId } from '../core/types.ts';
 
 /** Whether an address asks for battles. A link out of a sentence takes the comma or the full stop behind it along, and that has to work too. */
 export const asksForBattle = (address: string): boolean => /[?&#]battle(?![a-z])/i.test(address);
@@ -16,7 +16,7 @@ export const asksForBattle = (address: string): boolean => /[?&#]battle(?![a-z])
 export const trial: boolean = typeof location !== 'undefined' && [location.search, location.hash].some(asksForBattle);
 
 // ---- what is on screen -------------------------------------------------------------------------------------------
-export type Panel = 'station' | 'crew' | 'research' | 'envoys' | 'questions' | 'menu' | 'help';
+export type Panel = 'station' | 'crew' | 'research' | 'envoys' | 'questions' | 'menu' | 'help' | 'purpose';
 export interface Plan { world: number; /** Which of its planets. */ planet: number; team: string[]; approach: Approach; kits: KitId[]; /** The player has changed something: from then on the clock waits for them. */ own?: boolean }
 /** Does the clock wait for a plan? Only for one the player is working on. */
 export const planning = (): boolean => settings.wait && ui.world >= 0 && !!ui.plan?.own;
@@ -34,6 +34,7 @@ export interface Ui {
   battle: { chosen: string; doing: '' | 'shoot' | 'charge' | 'talk' | 'patch' | 'lift'; at: string; why?: boolean };
   hurried: boolean;
   /** Looking at the ground of a planet: which one, and which hexagon is chosen. */ land: { world: number; planet: number; at: number; /** What is looked at for that hexagon, and whether all of it is listed. */ pick?: WorkId; all?: boolean; sure?: string; choice?: number } | null;
+  /** The choice of what an outpost becomes: where, which card waits for a second press, and who would live there. */ purpose: { world: number; sure: PurposeId | ''; lives: string };
   /** Worlds that lit up on the last trip, to be shown when the team is home, and the gate it came home from. */ found: number[]; from: number;
   /** How fast the clock runs: 0 stands still, 1 is a second for a second. */ speed: 0 | 1 | 2 | 3;
   /** What happened lately, newest last. */ feed: FeedItem[];
@@ -44,7 +45,7 @@ export interface Ui {
   /** The same game has gone on in another tab. This one stands still until somebody decides. */ elsewhere: boolean;
 }
 export interface FeedItem extends News { id: number }
-export const ui: Ui = { stage: 'loading', panel: null, world: -1, plan: null, slot: null, train: null, person: '', power: '', topic: '', guard: [], leads: {}, busy: false, toasts: [], quiet: {}, fresh: {}, hover: -1, error: '', explain: '', battle: { chosen: '', doing: '', at: '' }, hurried: false, found: [], from: 0, land: null, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false };
+export const ui: Ui = { stage: 'loading', panel: null, world: -1, plan: null, slot: null, train: null, person: '', power: '', topic: '', guard: [], leads: {}, busy: false, toasts: [], quiet: {}, fresh: {}, hover: -1, error: '', explain: '', battle: { chosen: '', doing: '', at: '' }, hurried: false, purpose: { world: 0, sure: '', lives: '' }, found: [], from: 0, land: null, speed: 1, feed: [], back: null, idle: false, call: null, leap: null, elsewhere: false };
 
 const subs = new Set<() => void>(); let turn = 0, asked = false;
 /** Draw everything again, once, soon. */
@@ -59,7 +60,7 @@ export function toast(text: string, tone: Change['tone'] = 'plain', ms = 3600): 
 let state: GameState | null = null; const past: { text: string; name: string; at: number }[] = [];
 export const game = (): GameState => { if (!state) throw new Error('No game is running'); return state; };
 export const playing = (): boolean => !!state;
-const NAMES: Partial<Record<Command['do'], string>> = { build: 'building', move_room: 'moving a room', clear_room: 'clearing a room', repair: 'the repairs', study: 'the choice of project', relic: 'the decision about a relic', craft: 'making kit', recruit: 'hiring', dismiss: 'sending somebody home', perk: 'a promotion', way_station: 'the outpost', work: 'construction', clear_work: 'dismantling', compute: 'the address computer', compute_first: 'the address computer', compute_share: 'the share of Research', treaty: 'a treaty', break_treaty: 'breaking a treaty', gift: 'a gift' };
+const NAMES: Partial<Record<Command['do'], string>> = { build: 'building', move_room: 'moving a room', clear_room: 'clearing a room', repair: 'the repairs', study: 'the choice of project', relic: 'the decision about a relic', craft: 'making kit', recruit: 'hiring', dismiss: 'sending somebody home', perk: 'a promotion', way_station: 'the outpost', purpose: 'what the outpost became', settle_in: 'the move', call_back: 'calling them back', work: 'construction', clear_work: 'dismantling', compute: 'the address computer', compute_first: 'the address computer', compute_share: 'the share of Research', treaty: 'a treaty', break_treaty: 'breaking a treaty', gift: 'a gift' };
 type Done = Reply & { lines?: Change[]; events?: BattleEvent[] };
 const listeners: ((c: Command, r: Done) => void)[] = [];
 const askers: ((c: Command) => void)[] = [];

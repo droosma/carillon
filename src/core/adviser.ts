@@ -13,6 +13,7 @@ import { connects } from './map.ts';
 import { WORKS } from '../content/works.ts';
 import { here, willing } from './people.ts';
 import { ledger, opinion, powerIds } from './powers.ts';
+import { undecided } from './purpose.ts';
 import { buildReply, firstOutpost, fit, repairPrice, repairWait, roomCost, roomIds, stationCost, stationReply, topicIds, topicOpen } from './station.ts';
 import { endingsShown, episode, lastLit, routes } from './story.ts';
 import { holdOdds, incomeOf, nextWindow, raidOdds, windowsFor } from './week.ts';
@@ -70,7 +71,7 @@ export function firstGround(s: GameState): (Idea & { world: number }) | null {
   const i = ideas(s, w).find(k => !(WORKS[k.id] as WorkDef).studies); return i ? { ...i, world: w.i } : null;
 }
 /** Lines that can be waved away for a while, and lines that say there is nothing to do. */
-export const HUSHABLE = new Set([2, 3, 6, 8, 9, 11, 13, 14, 15, 18, 22, 23, 25, 26, 27, 28, 29]), NOTHING = new Set([19, 20, 21]);
+export const HUSHABLE = new Set([2, 3, 6, 8, 9, 11, 13, 14, 15, 18, 22, 23, 25, 26, 27, 28, 29, 30]), NOTHING = new Set([19, 20, 21]);
 
 export function advise(s: GameState, quiet: Record<number, number> = {}): Advice {
   const may = (rule: number, weeks: number) => quiet[rule] === undefined || s.week - quiet[rule] > weeks || quiet[rule] === s.week, say = (rule: number, text: string, target: Target): Advice => ({ rule, text, target });
@@ -86,6 +87,7 @@ export function advise(s: GameState, quiet: Record<number, number> = {}): Advice
   if (s.stats.trips >= 3 && firstOutpost(s) && free.length && may(27, 99)) { const w = walked(s); if (w) { const best = prospect(s, w); return say(27, `We have walked on ${w.name}, and our first outpost there costs only ${stationCost(s)} Supply. What we build round it pays every week${best ? `: ${WORKS[best.id].name.toLowerCase()}, ${gainText(best.adds)}` : ''}.`, { to: 'way_station', world: w.i }); } }
   const ground = firstGround(s); if (ground && s.week <= s.flags.outpost_stands + 1 && may(28, 99)) return say(28, `Our outpost on ${s.worlds[ground.world].name} stands, and I would begin on the lit ground: ${WORKS[ground.id].name.toLowerCase()}, for ${ground.cost} Supply.`, { to: 'ground', world: ground.world, planet: ground.planet, at: ground.at, work: ground.id });
   const alive = lifeFound(s); if (alive && may(29, 99)) return say(29, `Your team saw something alive on ${s.worlds[alive.world].planets[alive.planet].name}, Director: a field lab beside it, at an outpost there, would study it and teach us better medicine.`, alive.target);
+  const open = !s.worlds.some(w => w.purpose) && s.worlds.find(undecided); if (open && may(30, 99)) return say(30, `Our outpost on ${open.name} has grown enough to become one thing, Director, and to stay it. Look at all four before you choose.`, { to: 'purpose', world: open.i });
   const next = [BAL.raid.from, 45, 70].find(m => s.echo < m && s.echo + echoOf(s, 'standard') >= m && s.echo + echoOf(s, 'quiet') < m); if (next && can && shown(s, 'approach') && may(8, 2)) return say(8, `Echo is ${s.echo}. One more standard mission takes it past ${next}, and they will hear us. A quiet one would not.`, fresh ? { to: 'world', world: fresh.i } : { to: 'clock' });
   const money = s.res.supply + incomeOf(s, 'supply'); if (money < 8 && may(9, 2)) return say(9, `${s.res.supply} Supply. One short mission, and no margin.`, { to: 'clock' });
   if (shown(s, 'research') && !s.study.current && topicIds.some(t => topicOpen(s, t))) return say(10, s.study.done.length < 2 && s.res.insight > 0 ? `${s.res.insight} Research, and nobody using it. Choose a project. We are not the only ones studying that gate.` : 'The lab has no project. Choose one. Whoever is listening to us has not stopped work.', { to: 'research' });

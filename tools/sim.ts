@@ -37,7 +37,7 @@ if (isMainThread) {
     if (word) {
       const chosen = total(ok.map(k => k.chosen)), ready = ok.reduce((n, k) => n + k.ready, 0);
       console.log(`purposes  outposts with three buildings ${f(ready / ok.length)} a campaign   of 100 of them: ${['research', 'haven', 'listening', 'trade'].map(id => `${id} ${f((100 * (chosen[id] ?? 0)) / Math.max(1, ready))}`).join('  ')}`);
-      console.log(`purposes  people lost ${avg(ok.map(k => k.lost)).toFixed(2)}   trips ${f(avg(ok.map(k => k.trips)))}   rests in a haven ${f(avg(ok.map(k => k.rests)))}   brought home ${f(avg(ok.map(k => k.hauls.reduce((a, b) => a + b, 0))))}   findings ${f(avg(ok.map(k => k.findings)))}   relics ${f(avg(ok.map(k => k.relics)))}   attacks held ${pct(ok.reduce((n, k) => n + k.won, 0), ok.reduce((n, k) => n + k.raids, 0))}`);
+      console.log(`purposes  people lost ${avg(ok.map(k => k.lost)).toFixed(2)}   trips ${f(avg(ok.map(k => k.trips)))}   rests in a way house ${f(avg(ok.map(k => k.rests)))}   brought home ${f(avg(ok.map(k => k.hauls.reduce((a, b) => a + b, 0))))}   findings ${f(avg(ok.map(k => k.findings)))}   relics ${f(avg(ok.map(k => k.relics)))}   attacks held ${pct(ok.reduce((n, k) => n + k.won, 0), ok.reduce((n, k) => n + k.raids, 0))}`);
       console.log(`purposes  income a week (mean), weeks ${MONEY.join(', ')}:   ${['supply', 'research', 'influence'].map((name, i) => `${name} ${MONEY.map(w => f(avg(ok.flatMap(k => (k.money[w] ? [k.money[w][i]] : []))))).join(' / ')}`).join('   ')}`);
     }
     console.log('week      supply  income  echo  mandate  wall  crew  score  strain topics'); for (const w of TIMES) { const c = ok.map(k => k.curve[w]).filter(Boolean); if (c.length > 4) console.log(`  ${String(w).padEnd(8)}${c[0].map((_, i) => f(i === 7 ? avg(c.map(k => k[i])) : q(c.map(k => k[i]), 0.5)).padEnd(8)).join('')}${c.length < ok.length ? `(${c.length} of ${ok.length})` : ''}`); }
@@ -47,7 +47,6 @@ if (isMainThread) {
   const jobs = workerData as { seed: number; style: Style; difficulty: Difficulty; fake: boolean; first: boolean; word?: string }[]; if (jobs[0]?.fake) synth();
   const { habits, play } = await import('./bot.ts'); habits.lifeFirst = !!jobs[0]?.first;
   const word = jobs[0]?.word; habits.purpose = word === 'purpose' ? 'choose' : (word as typeof habits.purpose);
-  if (word && word !== 'none') delete (await import('../src/content/purposes.ts')).purposeFlag.unoffered;
   const { buildingsOf } = await import('../src/core/purpose.ts');
   const { incomeOf, windowsMost } = await import('../src/core/week.ts'), { now, WEEK } = await import('../src/core/time.ts'); const { teamScore } = await import('../src/core/checks.ts'), { bladeOut } = await import('../src/core/blade.ts'); const out: Row[] = [];
   for (const j of jobs) {

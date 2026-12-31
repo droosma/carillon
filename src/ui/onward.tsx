@@ -6,7 +6,7 @@ import { BIOMES } from '../content/biomes.ts';
 import { MINORS } from '../content/powers.ts';
 import { addressOf, signalName } from '../core/address.ts';
 import { shown } from '../core/adviser.ts';
-import { asks, echoOf, nearby, onReply, onward, standing, teamChance, teamOf, tripCost } from '../core/field.ts';
+import { asks, echoOf, havenReply, havens, nearby, onReply, onward, standing, teamChance, teamOf, tripCost } from '../core/field.ts';
 import { apart, codaGate } from '../core/map.ts';
 import { episode } from '../core/story.ts';
 import { signed } from '../core/text.ts';
@@ -28,6 +28,11 @@ const pull = (p: Place): number => (p.rescue ? 9 : 0) + (p.site ? 7 : 0) + (p.kn
 export function chooseStop(s: GameState, world: number, planet = -1): void {
   const list = [...onward(s), ...nearby(s)].filter(p => p.i === world), p = list.find(k => k.planet === planet) ?? [...list].sort((a, b) => pull(b) - pull(a))[0]; if (p && ui.leap) set({ leap: { ...ui.leap, world: p.i, planet: p.planet } });
 }
+/** Our way houses that this gate reaches: rest there, be treated, and go on from there. */
+export function Houses({ s, f }: { s: GameState; f: Expedition }) {
+  const list = havens(s), team = teamOf(s); if (!list.length) return null;
+  return <div class="houses">{list.map(w => { const r = havenReply(s, w), here = w.i === f.world, price = tripCost(s, w, team.length, 'quiet', s.worlds[f.world]); return <Button key={w.i} wide icon="p_haven" no={r.ok ? undefined : r.why} onClick={() => act({ do: 'to_haven', world: w.i })}>{here ? `Rest in our way house here` : `Go to the way house on ${w.name}: ${price} Supply, Echo ${signed(echoOf(s, 'quiet', team.length))}`}</Button>; })}</div>;
+}
 /** The way so far: Earth, and every gate since. */
 function Way({ s, f }: { s: GameState; f: Expedition }) { return f.stops?.length ? <p class="way" aria-label="The way so far">{['Earth', ...f.stops.map(k => s.worlds[k.world].planets[k.planet].name), standing(s).name].map((n, i) => <span key={i}>{i > 0 && <Icon name="next" size={13} />}{n}</span>)}</p> : null; }
 
@@ -39,14 +44,15 @@ export function atGateText(s: GameState, w: Pick<World, 'i' | 'coda'>): string {
 
 export function AtGate({ s, f }: { s: GameState; f: Expedition }) {
   if (ui.leap) return <Leap s={s} f={f} />; const w = standing(s), list = onward(s), blind = nearby(s), team = teamOf(s);
-  const open = (): void => { const best = [...list].sort((a, b) => pull(b) - pull(a) || tripCost(s, a, team.length, f.approach, s.worlds[f.world]) - tripCost(s, b, team.length, f.approach, s.worlds[f.world]))[0] ?? blind[0]; set({ leap: { world: best.i, planet: best.planet, approach: shown(s, 'approach') ? f.approach : 'quiet' } }); };
+  const open = (): void => { if (!list.length && !blind.length) return; const best = [...list].sort((a, b) => pull(b) - pull(a) || tripCost(s, a, team.length, f.approach, s.worlds[f.world]) - tripCost(s, b, team.length, f.approach, s.worlds[f.world]))[0] ?? blind[0]; set({ leap: { world: best.i, planet: best.planet, approach: shown(s, 'approach') ? f.approach : 'quiet' } }); };
   return <><section class="scene between atgate" role="dialog" aria-label="At the gate">
     <header><p class="where"><b>{w.name}</b> <Danger tier={w.tier} /></p><Haul f={f} /></header><div class="title"><h2>At the gate</h2></div><Way s={s} f={f} />
     <p class="story">{atGateText(s, w)}</p>
     {blind.length > 0 && <p class="story">The call blade here also knows gates that we have no address for.</p>}
     {!!f.told?.length && <Changes list={f.told} />}
     <p class="hint">Going on takes no gate window from the base. It costs Supply, everybody gets more tired, and what they carry is only safe at home.</p>
-    <div class="two"><Button icon="opening" hot="o" onClick={open}>On to another gate</Button><Button kind="gold" icon="way" hot="Enter" onClick={() => act({ do: 'come_home' })}>Home</Button></div>
+    <Houses s={s} f={f} />
+    <div class="two"><Button icon="opening" hot="o" no={list.length || blind.length ? undefined : 'No gate we know answers from here.'} onClick={open}>On to another gate</Button><Button kind="gold" icon="way" hot="Enter" onClick={() => act({ do: 'come_home' })}>Home</Button></div>
   </section><Team s={s} /></>;
 }
 

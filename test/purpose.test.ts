@@ -1,11 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { habits, continueFrom } from '../tools/bot.ts';
 import { BAL } from '../src/content/balance.ts';
 import { EPISODES } from '../src/content/index.ts';
 import { KITS, RELICS } from '../src/content/gear.ts';
-import { purposeFlag } from '../src/content/purposes.ts';
 import { havenReply, nearby, onReply, onward } from '../src/core/field.ts';
 import { newGame, run, upgrade, VERSION } from '../src/core/game.ts';
 import { echoDrift, incomeLines, incomeOf } from '../src/core/income.ts';
@@ -14,14 +13,13 @@ import { studyPace } from '../src/core/life.ts';
 import { survey } from '../src/core/map.ts';
 import { opinion } from '../src/core/powers.ts';
 import { buildingsOf, purposeReply, purposeTerms, resident } from '../src/core/purpose.ts';
-import { sceneOf } from '../src/core/scene.ts';
+import { party, sceneOf, startScene } from '../src/core/scene.ts';
 import { silence, raidOdds, defenders, startRaid } from '../src/core/week.ts';
-import { now, WEEK } from '../src/core/time.ts';
+import { DAY, dayOf, now, WEEK } from '../src/core/time.ts';
 import { lab, outposts, skip } from './helpers.ts';
 import type { GameState, PurposeId, World } from '../src/core/types.ts';
 
-beforeEach(() => { delete purposeFlag.unoffered; });
-afterEach(() => { purposeFlag.unoffered = true; delete habits.purpose; });
+afterEach(() => { delete habits.purpose; });
 
 /** Outposts with a lab beside two homes, a sensor array and a garden. */
 function built(n: number): { s: GameState; worlds: World[] } {
@@ -35,15 +33,16 @@ const chooseAll = (s: GameState, worlds: World[], purpose: PurposeId): void => {
 const line = (s: GameState, res: 'supply' | 'insight' | 'influence', text: string): number => incomeLines(s, res).find(l => l.text === text)?.v ?? 0;
 
 describe('choosing what an outpost becomes', () => {
-  it('is offered nowhere yet', () => {
-    purposeFlag.unoffered = true; const { s, worlds: [w] } = built(1); expect(purposeReply(s, w, 'haven')).toEqual({ ok: false, why: 'Not offered yet.' }); expect(choose(s, w, 'haven').ok).toBe(false); expect(w.purpose).toBeUndefined();
-  });
   it('needs three finished buildings on all planets of the system together', () => {
     const { s, worlds: [w] } = built(1), [first, ...rest] = w.planets[0].works; w.planets[0].works = rest; expect(buildingsOf(w)).toBe(2); expect(purposeReply(s, w, 'haven')).toMatchObject({ ok: false, why: 'Needs 3 buildings in this system. 2 stand.' });
     w.planets.push({ ...w.planets[0], works: [{ ...first, left: 5 }] }); expect(purposeReply(s, w, 'haven').ok).toBe(false); w.planets.at(-1)!.works[0].left = 0; expect(purposeReply(s, w, 'haven')).toEqual({ ok: true });
   });
+  it.each([['stripped', (w: World) => { w.station = 0; w.building = 5; }, 'haven'], ['empty', (w: World, s: GameState) => { run(s, { do: 'call_back', world: w.i }); }, 'research']] as const)('counts an earlier one that is %s: the new one is the second', (_, put, id) => {
+    const { s, worlds: [a, b] } = built(2); expect(choose(s, a, id).ok).toBe(true); put(a, s);
+    expect(purposeTerms(s, b, id).share).toBe(0.5); expect(purposeReply(s, b, id, free(s))).toEqual({ ok: true, note: 'We have one already. It is out of action for now; once it works again, this one brings half.' });
+  });
   it('is chosen once and stays, also when buildings go', () => {
-    const { s, worlds: [w] } = built(1); expect(choose(s, w, 'haven').ok).toBe(true); expect(choose(s, w, 'trade')).toEqual({ ok: false, why: 'That outpost is a haven already.' }); w.planets[0].works = []; expect(w.purpose!.id).toBe('haven'); expect(line(s, 'supply', 'Keeping our havens')).toBe(-2);
+    const { s, worlds: [w] } = built(1); expect(choose(s, w, 'haven').ok).toBe(true); expect(choose(s, w, 'trade')).toEqual({ ok: false, why: 'That outpost is a way house already.' }); w.planets[0].works = []; expect(w.purpose!.id).toBe('haven'); expect(line(s, 'supply', 'Keeping our way houses')).toBe(-2);
   });
   it('needs a working outpost, and for a research station somebody who is free', () => {
     const { s, worlds: [w] } = built(1); w.station = 0; expect(purposeReply(s, w, 'haven').ok).toBe(false); w.station = 1; w.silent = true; expect(purposeReply(s, w, 'haven')).toMatchObject({ ok: false, why: 'No answer from there. Not any more.' }); w.silent = false;
@@ -83,9 +82,9 @@ describe('a listening post', () => {
   it('costs one Echo a week for each', () => {
     const quiet = loud(0).s, two = loud(2).s; quiet.echo = two.echo = 30; expect(echoDrift(two) - echoDrift(quiet)).toBe(2);
   });
-  it.each([[1, 1], [2, 1.5], [3, 1.5]])('of which there are %i says %d weeks ahead who comes', (posts, weeks) => {
+  it.each([[1, 7], [2, 11], [3, 11]])('of which there are %i says %i days ahead who comes, and they come by night', (posts, days) => {
     const { s } = loud(posts); let seen = false; for (let i = 0; i < 100 && !seen; i++) { s.echo = 100; const r = run(s, { do: 'pass', seconds: WEEK }); expect(r.ok).toBe(true); seen = !!s.coming; if (seen) expect(r.lines!.at(-1)).toMatchObject({ call: true, kind: 'raid' }); s.queue = []; }
-    expect(seen).toBe(true); expect(s.coming!.at - now(s)).toBe(weeks * WEEK); expect(s.raid).toBeNull(); expect(coming(s).some(c => c.kind === 'raid')).toBe(true);
+    const lead = s.coming!.at - now(s); expect(seen).toBe(true); expect(lead).toBeGreaterThanOrEqual(days * DAY - 1); expect(lead).toBeLessThanOrEqual(days * DAY + 1); expect(dayOf(s.coming!.at % WEEK).part).toBeGreaterThan(0.05); expect(dayOf(s.coming!.at % WEEK).part).toBeLessThan(0.2); expect(s.raid).toBeNull(); expect(coming(s).some(c => c.kind === 'raid')).toBe(true);
   });
   it('sees the attack come when it said', () => {
     const { s } = loud(1); warned(s); const { at, foe } = s.coming!; skip(s, at - now(s) - 1); expect(s.raid).toBeNull(); s.echo = 100; run(s, { do: 'pass', seconds: 1 }); expect(s.raid!.foe).toBe(foe); expect(s.coming).toBeUndefined();
@@ -121,7 +120,7 @@ describe('a trading place', () => {
 describe('an outpost that is lost', () => {
   it('gives nothing when its world goes silent, and whoever lived there comes home', () => {
     const { s, worlds: [a, b] } = built(2); choose(s, a, 'research'); choose(s, b, 'haven'); const c = resident(s, a)!, lines: { text: string }[] = [];
-    silence(s, a, lines as never); silence(s, b, []); expect(c.state).toBe('away'); expect(lines.map(l => l.text)).toContain(`${c.short} comes home from ${a.name}`); expect(line(s, 'insight', 'Research stations')).toBe(0); expect(line(s, 'supply', 'Keeping our havens')).toBe(0);
+    silence(s, a, lines as never); silence(s, b, []); expect(c.state).toBe('away'); expect(lines.map(l => l.text)).toContain(`${c.short} comes home from ${a.name}`); expect(line(s, 'insight', 'Research stations')).toBe(0); expect(line(s, 'supply', 'Keeping our way houses')).toBe(0);
   });
   it('that wardens strip sends its resident home, and takes somebody again when it runs', () => {
     const { s, worlds: [w] } = built(1); choose(s, w, 'research'); const c = resident(s, w)!; s.week = 10;
@@ -172,4 +171,12 @@ describe('a saved game of 0.4.0', () => {
     const w = s.worlds.find(o => o.station === 1 && buildingsOf(o) >= 3)!, week = s.week; expect(purposeReply(s, w, 'listening')).toEqual({ ok: true });
     habits.purpose = 'choose'; continueFrom(s, 'steady', 1, {}, week + 12); expect(s.week > week || !!s.ending).toBe(true); expect(s.worlds.some(o => o.purpose)).toBe(true);
   }, 60_000);
+});
+
+describe('whoever lives at a research station', () => {
+  it('is in no scene at the base', () => {
+    const { s, worlds: [w] } = built(1); choose(s, w, 'research'); const c = resident(s, w)!;
+    for (const skill of ['force', 'scout', 'craft', 'lore', 'accord'] as const) expect(party(s, {}, skill)).not.toContain(c);
+    for (let i = 0; i < 20; i++) expect(Object.values(startScene(s, 'quiet_place', {}).cast)).not.toContain(c.id);
+  });
 });

@@ -1921,6 +1921,58 @@ function claimUnbound(k: Kit): void {
   );
 }
 
+// ---- what our outpost has become: a few things put down beside it -------------------------------------------
+const CANVAS = paintwork('#d9c7a0', { worn: 0.2, dirty: 0.6 }),
+  WARMLIGHT = glowing('#ffc98a', 0.9);
+/** A ridge tent with its door to the front. */
+function tent(k: Kit, w: number, h: number, d: number): void {
+  const end = (z: number): V3[] => [[-w, 0, z], [-w * 0.55, h * 0.72, z], [0, h, z], [w * 0.55, h * 0.72, z], [w, 0, z]];
+  k.loft([end(-d), end(d)], (_b, j) => (j === 1 || j === 2 ? ORANGE : CANVAS), { crease: 24, start: true, end: true, out: true });
+  k.at(0, 0, d + 0.001).plate([[-w * 0.3, 0], [w * 0.3, 0], [0, h * 0.7]], 0.002, FRAME, { bevel: 0.0006 });
+}
+/** A lamp on a post. */
+function post(k: Kit, h: number, light: Stuff): void {
+  k.tube([[0, -0.02, 0], [0, h, 0]], 0.0042, 6, FRAME);
+  k.at(0, h, 0).round([[0.009, 0], [0.013, 0.006], [0.013, 0.018], [0.008, 0.024], [0, 0.025]], 8, light, { crease: 60 });
+  k.at(0, h + 0.025, 0).round([[0.015, 0], [0, 0.007]], 8, FRAME, { start: true });
+}
+/** A research station: a field tent, sample cases, and two thin probes with their heads in the air. */
+function labCamp(k: Kit): void {
+  tent(k.at(-0.035, 0, -0.01, 12), 0.05, 0.062, 0.05);
+  for (const [x, z, h] of [[0.052, 0.02, 0.15], [0.078, -0.035, 0.11]]) {
+    post(k.at(x, 0, z), h, glowing('#9fd4ff', 0.9));
+    k.bar([x - 0.02, h * 0.7, z], [x + 0.02, h * 0.7, z], 0.003, 0.003, TIN);
+  }
+  crate(k.at(0.03, 0, 0.055, -18), 0.036, 0.026, 0.028, WHITE, TIN);
+}
+/** A way house: a second tent for whoever drops in, and a lamp left burning on either side of the door. */
+function wayCamp(k: Kit): void {
+  tent(k.at(0, 0, -0.03, -8), 0.062, 0.07, 0.055);
+  for (const x of [-0.055, 0.055]) post(k.at(x, 0, 0.05), 0.07, WARMLIGHT);
+  crate(k.at(0.085, 0, -0.01, 30), 0.03, 0.022, 0.026, OFFWHITE, ORANGE);
+}
+/** A listening post: a tall mast with three rows of rods, held by wires. */
+function earCamp(k: Kit): void {
+  k.tube([[0, -0.02, 0], [0, 0.24, 0]], [0.006, 0.0035], 6, TIN);
+  for (const [y, w] of [[0.15, 0.055], [0.185, 0.042], [0.22, 0.03]]) {
+    k.bar([-w, y, 0], [w, y, 0], 0.0034, 0.0034, FRAME);
+    for (const x of [-w, w]) k.bar([x, y - 0.016, 0], [x, y + 0.016, 0], 0.0028, 0.0028, TIN);
+  }
+  for (const a of [30, 150, 270]) k.tube([[0, 0.14, 0], around(a, 0.085, -0.004)], 0.0011, 3, FRAME);
+  k.at(0, 0.244, 0).spark(0.0062, glowing('#d8b4ff', 0.9));
+  crate(k.at(0.04, 0, 0.03, -20), 0.038, 0.03, 0.03, FRAME, ORANGE);
+}
+/** A trading place: a canopy on four poles, goods under it and goods beside it. */
+function marketCamp(k: Kit): void {
+  for (const [x, z] of [[-0.06, -0.03], [0.04, -0.03], [-0.06, 0.04], [0.04, 0.04]]) k.tube([[x, -0.02, z], [x, z > 0 ? 0.075 : 0.092, z]], 0.0034, 5, FRAME);
+  k.at(-0.01, 0.084, 0.005, 0, 13).block(0.12, 0.006, 0.095, ORANGE, { bevel: 0.002 });
+  crate(k.at(-0.035, 0, 0, 8), 0.04, 0.032, 0.034, WHITE, ORANGE);
+  crate(k.at(0.012, 0, 0.008, -12), 0.034, 0.028, 0.03, FRAME, TIN);
+  crate(k.at(-0.032, 0.032, 0.002, -10), 0.03, 0.024, 0.026, ORANGE, OFFWHITE);
+  crate(k.at(0.078, 0, 0.012, 24), 0.046, 0.036, 0.036, OFFWHITE, ORANGE);
+  post(k.at(0.075, 0, -0.035), 0.085, glowing('#b9f08f', 0.9));
+}
+
 // ---- the list ----------------------------------------------------------------------------------------------
 export const models: Model[] = [
   structure('great_bell', greatGate, { much: 0.35, bounce: 0.05 }),
@@ -1939,6 +1991,10 @@ export const models: Model[] = [
   }),
   structure('way_station', outpost, { much: 0.4, bounce: 0.05, high: 0.045 }),
   structure('rescue_flag', beacon, { much: 0.3, bounce: 0.05, high: 0.03 }),
+  structure('outpost_research', labCamp, { much: 0.3, bounce: 0.05, high: 0.03 }),
+  structure('outpost_haven', wayCamp, { much: 0.3, bounce: 0.05, high: 0.03 }),
+  structure('outpost_listening', earCamp, { much: 0.3, bounce: 0.05, high: 0.03 }),
+  structure('outpost_trade', marketCamp, { much: 0.3, bounce: 0.05, high: 0.03 }),
   structure('seat_escheat', citadel, { much: 0.35, bounce: 0.06 }),
   structure('seat_longtow', moorings, { much: 0.4, bounce: 0.055 }),
   structure('seat_colloquy', gallery, { much: 0.25, bounce: 0.07 }),
