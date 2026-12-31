@@ -1,6 +1,7 @@
 // The world while the clock runs: what the powers do, who comes to the door, how far the silence has moved. Everything has its own
 // moment in the week. The clock stands still as soon as something needs the player.
 import { BAL } from '../content/balance.ts';
+import { callOf, ring, withdraw } from './calls.ts';
 import { FOES } from '../content/foes.ts';
 import { LASTING } from '../content/story.ts';
 import { ROOMS } from '../content/rooms.ts';
@@ -31,7 +32,7 @@ export const defenderCap = (s: GameState): number => teamCap(s) + 1;
 export const bestDefenders = (s: GameState): Crew[] => [...defenders(s)].sort((a, b) => b.skill.force * 2 + b.skill.scout + b.hp - (a.skill.force * 2 + a.skill.scout + a.hp)).slice(0, defenderCap(s));
 function raidFoe(s: GameState): FoeId { const tier = s.season, list = (Object.keys(FOES) as FoeId[]).filter(f => (FOES[f] as FoeDef).tags.includes('law') && (FOES[f] as FoeDef).tier[0] <= tier + 1 && (FOES[f] as FoeDef).tier[1] >= tier); return weighted(s, list.length ? list : (Object.keys(FOES) as FoeId[]), () => 1)!; }
 export function startRaid(s: GameState, foe?: FoeId, more: { strength?: number; resolve?: number; scene?: boolean } = {}): void {
-  const id = foe ?? raidFoe(s); s.raid = { foe: id, strength: more.strength ?? 0, resolve: (more.resolve ?? 0) - sum(s, 'raid_resolve'), defenders: bestDefenders(s).map(c => c.id), step: 'muster', won: false, clash: null, lines: [], flooded: false, scene: !!more.scene }; s.queue.unshift({ type: 'raid' }); s.stats.raids++; s.raidRest = weeks(BAL.raid.rest);
+  const id = foe ?? raidFoe(s); s.raid = { foe: id, strength: more.strength ?? 0, resolve: (more.resolve ?? 0) - sum(s, 'raid_resolve'), defenders: bestDefenders(s).map(c => c.id), step: 'muster', won: false, clash: null, lines: [], flooded: false, scene: !!more.scene }; s.queue.unshift({ type: 'raid' }); s.stats.raids++; s.flags.raid_week = s.week; s.raidRest = weeks(BAL.raid.rest);
 }
 export const raidTeam = (s: GameState): Crew[] => (s.raid?.defenders ?? []).map(id => byId(s, id)).filter((c): c is Crew => !!c);
 /** Would the people at home hold the door if it happened now? */
@@ -70,7 +71,7 @@ const sendBack = (s: GameState, w: World, say: (c: Crew) => void): void => { con
 // ---- the clock -----------------------------------------------------------------------------------------------
 const RES: Res[] = ['supply', 'bellmetal', 'influence'], METERS: Meter[] = ['mandate', 'echo', 'wall'], EPS = 1e-6;
 /** When things happen, in seconds from the start of a week. Attacks come at night, whichever night it is. */
-const STORY = 4, POST = 92, PATROL = 128, QUARREL = 66, POWER = (n: number): number => 34 + n * 21, NIGHTS = new Set(Array.from({ length: 7 }, (_, d) => Math.round((d + 0.12) * DAY)));
+const STORY = 4, POST = 92, PATROL = 128, CALL = 140, QUARREL = 66, POWER = (n: number): number => 34 + n * 21, NIGHTS = new Set(Array.from({ length: 7 }, (_, d) => Math.round((d + 0.12) * DAY)));
 /** What a second is worth while nothing changes. */
 interface Flow extends Pace { res: Record<Res, number>; meter: Record<Meter, number>; hush: number }
 const flowOf = (s: GameState): Flow => ({ ...paceOf(s), res: { supply: incomeOf(s, 'supply'), bellmetal: incomeOf(s, 'bellmetal'), influence: incomeOf(s, 'influence'), insight: 0 }, meter: { mandate: mandateDrift(s), echo: echoWeek(s), wall: sum(s, 'mend') }, hush: hushPace(s) });
@@ -94,13 +95,13 @@ function world(s: GameState, f: Flow, tell: Tell, lines: News[]): boolean {
   // our word to the Stillwrights is weighed once a week, when a loud night has had time to die away
   if (s.second === 0 && s.lasting.promise !== undefined && s.echo > (s.flags.promise_echo ?? 100)) { delete s.lasting.promise; s.choices.quiet = 'broken'; say(s, 'stillwright', -BAL.powers.wordBroken, 'You broke your word'); tell(`Echo rose above ${s.flags.promise_echo}. We broke our word to the Stillwrights`, 'bad', 'lasting', { call: true, to: { to: 'power', power: 'stillwright' } }); turn = true; }
   for (const id of Object.keys(s.lasting) as LastingId[]) if (s.lasting[id] && s.lasting[id]! <= at) { delete s.lasting[id]; const d = LASTING[id] as LastingDef; tell(`Over: ${d.name.toLowerCase()}`, d.good ? 'bad' : 'good', 'lasting'); add(apply(s, d.after, { team: here(s) })); turn = true; }
-  if (lapse(s, tell)) turn = true; add(expire(s)); for (const c of s.cards) if (c.until === at + BAL.clock.soon) tell(`"${SCENES[c.scene].title}" wants an answer within ${span(BAL.clock.soon)}`, 'plain', 'card', { call: true, to: { to: 'card', card: c.id } });
+  if (lapse(s, tell)) turn = true; add(withdraw(s)); add(expire(s)); for (const c of s.cards) if (c.until === at + BAL.clock.soon) tell(`"${SCENES[c.scene].title}" wants an answer within ${span(BAL.clock.soon)}`, 'plain', 'card', { call: true, to: { to: 'card', card: c.id } });
   for (const k of s.threads) { const e = episode(k.id); if (e?.expires && k.since + weeks(e.expires) === at + BAL.clock.last) tell(`"${e.title}" waits another ${span(BAL.clock.last)}, and no longer`, 'bad', 'story', { call: true, to: { to: 'world', world: k.world } }); } const asked = new Set(s.threads.map(k => k.id)), lying = new Set(s.cards.map(c => c.id)); add(overdue(s), true);
   // everybody has a day of the week
-  const t = s.second; if (t === STORY) tellStory(s); if (t === POST) post(s);
+  const t = s.second; if (t === STORY) tellStory(s); if (t === POST) post(s); if (t === CALL) ring(s);
   // whatever is new on the desk or on the map is said out loud
   for (const k of s.threads) if (!asked.has(k.id)) { const w = s.worlds[k.world]; tell(`A question that needs a team, on ${w.planets[w.siteOn]?.name ?? w.name}: ${episode(k.id)?.title}`, 'plain', 'story', { call: true, to: { to: 'world', world: k.world, planet: w.siteOn } }); }
-  for (const c of s.cards) if (!lying.has(c.id)) tell(`A message: ${SCENES[c.scene].title}`, 'plain', 'card', { call: true, to: { to: 'card', card: c.id } });
+  for (const c of s.cards) if (!lying.has(c.id)) tell(callOf(c.scene) ? `${s.worlds[c.world].name} is calling: ${SCENES[c.scene].title}` : `A message: ${SCENES[c.scene].title}`, 'plain', 'card', { call: true, to: { to: 'card', card: c.id } });
   powerIds.forEach((id, n) => { if (t === POWER(n)) { powerDay(s, id, tell); turn = true; } }); if (t === QUARREL) { quarrel(s, tell); turn = true; }
   if (t === PATROL) stripped(s, tell); for (const w of s.worlds) if (w.station === 1 && t === (w.i * 17) % WEEK) lookRound(w);
   if (NIGHTS.has(t) && !s.queue.length && !s.coming) { const p = raidOdds(s) / 100; if (p > 0 && chance(s, 100 * (1 - (1 - p) ** (1 / 7)))) approach(s, tell); }

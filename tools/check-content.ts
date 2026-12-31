@@ -7,7 +7,7 @@ import { BAL } from '../src/content/balance.ts';
 import { BIOMES } from '../src/content/biomes.ts';
 import { FOES } from '../src/content/foes.ts';
 import { LIFE } from '../src/content/life.ts';
-import { ENCOUNTERS, EPISODES, EVENTS, SCENES } from '../src/content/index.ts';
+import { CALLS, ENCOUNTERS, EPISODES, EVENTS, SCENES } from '../src/content/index.ts';
 import { harmAt, harmOf, leads, priceOf } from '../src/core/checks.ts';
 import { newGame } from '../src/core/game.ts';
 import type { BiomeId, Cond, Crew, Encounter, Episode, FoeId, Fx, GameState, Node, Option, Result, Scene, StationEvent } from '../src/core/types.ts';
@@ -32,7 +32,7 @@ const effects = (fx: readonly Fx[] | undefined): Fx[] => (fx ?? []).flatMap(f =>
 const mentions = (c: Cond | undefined, k: string): boolean => !c ? false : Array.isArray(c) ? c[0] === k : 'all' in c ? c.all.some(x => mentions(x, k)) : 'any' in c ? c.any.some(x => mentions(x, k)) : mentions(c.not, k);
 
 export function check(list: Any[]): Problem[] {
-  const out: Problem[] = [], ids = new Map<string, number>(); for (const e of [...ENCOUNTERS, ...EVENTS, ...EPISODES]) ids.set(e.id, (ids.get(e.id) ?? 0) + 1); let twist = 0, noun = 0;
+  const out: Problem[] = [], ids = new Map<string, number>(); for (const e of [...ENCOUNTERS, ...EVENTS, ...EPISODES, ...CALLS]) ids.set(e.id, (ids.get(e.id) ?? 0) + 1); let twist = 0, noun = 0;
   for (const s of list) {
     const kind = kindOf(s), bad = (where: string, what: string, level: Problem['level'] = 'error') => out.push({ id: s.id, where, what, level }), nodes = nodesOf(s), names = new Set(['victim', 'other', 'world', 'system', 'owner', ...Object.keys(s.cast ?? {})]), long = kind === 'episode' || kind === 'epilogue';
     if (!/^[a-z][a-z0-9_]*$/.test(s.id)) bad('id', 'use small letters, digits and underscores'); if ((ids.get(s.id) ?? 0) > 1) bad('id', 'this id is used twice'); if (!s.title) bad('title', 'missing'); else if (words(s.title) > 6) bad('title', 'at most six words');

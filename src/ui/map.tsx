@@ -6,6 +6,7 @@ import { BIOMES, FEATURES } from '../content/biomes.ts';
 import { EARS, NUMBERS, type NumberId } from '../content/numbers.ts';
 import { KITS, RELICS } from '../content/gear.ts';
 import { SCENES } from '../content/index.ts';
+import { callOf } from '../core/calls.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
 import { LASTING } from '../content/story.ts';
 import { TOPICS } from '../content/topics.ts';
@@ -23,15 +24,15 @@ import { byId, kitSlots, teamCap } from '../core/people.ts';
 import { ledger, opinion, powerIds, stance } from '../core/powers.ts';
 import { outerOpen, stationCost, stationReply, topicCost } from '../core/station.ts';
 import { episode } from '../core/story.ts';
-import { list, signed } from '../core/text.ts';
+import { fill, list, signed } from '../core/text.ts';
 import { clock, now, span, weeks } from '../core/time.ts';
 import { signalTime, topicTime } from '../core/labour.ts';
 import type { Approach, Crew, GameState, KitId, LastingId, Planet, PowerId, Res, StationEvent, World } from '../core/types.ts';
 import { echoDrift, incomeLines, incomeOf, mandateDrift } from '../core/week.ts';
 import { globeOf, spot } from '../view/galaxy.ts';
 import { addressCost, addressOf, addressPoints, signals } from '../core/address.ts';
-import { openChoice, PurposeBox, PurposeName, somebodyAt, wayHouses } from './purpose.tsx';
-import { undecided } from '../core/purpose.ts';
+import { callerAt, openChoice, PurposeBox, PurposeName, somebodyAt, wayHouses } from './purpose.tsx';
+import { resident, undecided } from '../core/purpose.ts';
 import { PURPOSES } from '../content/purposes.ts';
 import { FOES } from '../content/foes.ts';
 import { AddressBox, door as toSignal } from './address.tsx';
@@ -110,7 +111,7 @@ function idle(s: GameState): { w: World; i: Idea }[] {
 // ---- left: what is asked of us -------------------------------------------------------------------------------------------
 export function Asked({ s }: { s: GameState }) {
   const t = s.threads.map(k => ({ k, e: episode(k.id) })).filter(o => o.e), hands = idle(s), grown = s.worlds.filter(undecided), free = s.computer.list.length || (s.stats.trips < 1 && s.week < 2) || !running(s) ? [] : signals(s), rows = [
-    ...s.cards.map(c => { const e = SCENES[c.scene] as StationEvent, left = c.until ? c.until - now(s) : 0; return { key: `c${c.id}`, icon: 'card', face: e.face ?? '', title: e.title, line: e.line, when: left > 0 ? clock(left) : '', hot: left > 0 && left <= BAL.clock.soon * 2, open: () => act({ do: 'open_card', card: c.id }), about: e.ignored ? `If nobody answers: ${e.ignored.text}` : '' }; }),
+    ...s.cards.map(c => { const e = SCENES[c.scene] as StationEvent, left = c.until ? c.until - now(s) : 0, w = s.worlds[c.world], call = !!callOf(c.scene), say = (t: string): string => fill(t, call ? { host: resident(s, w) } : {}, placeOf(w, c.planet)); return { key: `c${c.id}`, icon: 'card', face: e.face ?? '', ...(call ? { of: callerAt(s, w) } : {}), title: e.title, line: call ? `${w.name} is calling. ${say(e.line)}` : e.line, when: left > 0 ? clock(left) : '', hot: left > 0 && left <= BAL.clock.soon * 2, open: () => act({ do: 'open_card', card: c.id }), about: e.ignored ? `If nobody answers: ${call ? say(e.ignored.text) : e.ignored.text}` : '' }; }),
     ...(s.coming ? [{ key: 'coming', icon: 'raid', face: '', title: `${FOES[s.coming.foe].name}, at our gate`, line: 'Heard by our listening post.', when: clock(s.coming.at - now(s)), hot: true, open: () => openPanel('station'), about: '' }] : []),
     ...grown.slice(0, 1).map(w => ({ key: 'grown', icon: 'way', face: '', of: somebodyAt(w), can: true, title: grown.length > 1 ? `${grown.length} outposts can become something` : `Our outpost on ${w.name} can become something`, line: grown.length > 1 ? `Somebody on ${w.name} asks for a word with you.` : 'Somebody there asks for a word with you.', when: '', hot: false, open: () => openChoice(w.i), about: '' })),
     ...free.slice(0, 1).map(w => ({ key: 'computer', icon: 'chord', face: '', title: 'The address computer is idle', line: `${free.length} ${free.length === 1 ? 'signal' : 'signals'} without an address. The nearest takes ${Math.ceil(addressCost(s, w) - addressPoints(s, w))} Research, about ${span(signalTime(s, w))}.`, when: '', hot: false, open: () => openWorld(w.i), about: 'Research turns a signal into an address, and an address into somewhere to go.' })),
@@ -120,7 +121,7 @@ export function Asked({ s }: { s: GameState }) {
   ];
   return <aside class="asked" aria-label="What is asked of us">
     {t.length ? t.slice(0, 2).map(({ k, e }) => <button type="button" key={k.id} class="question" onClick={() => openWorld(k.world)}><Icon name="story" size={17} /><span><b>{e!.title}</b>{e!.hook}<em>{s.worlds[k.world].planets[s.worlds[k.world].siteOn]?.name}{e!.expires ? `, ${clock(k.since + weeks(e!.expires) - now(s))} left` : ''}</em></span></button>) : shown(s, 'mandate') && <p class="season">{SEASONS[s.season].question}</p>}
-    {rows.slice(0, 5).map((r, i) => <button type="button" key={r.key} class={cx('card', r.hot && 'tonight', 'can' in r && 'can-become')} data-hot={i === 0 ? 'm' : undefined} {...(r.about ? tip(() => <p class="why">{r.about}</p>) : {})} onClick={r.open}>{'of' in r ? <Face of={r.of} size={40} /> : r.face ? <Mask id={r.face} size={40} /> : <Icon name={r.icon} size={20} />}<span><b>{r.title}</b>{r.line}{r.when && <em>{r.when}</em>}</span></button>)}
+    {rows.slice(0, 5).map((r, i) => <button type="button" key={r.key} class={cx('card', r.hot && 'tonight', 'can' in r && 'can-become')} data-hot={i === 0 ? 'm' : undefined} {...(r.about ? tip(() => <p class="why">{r.about}</p>) : {})} onClick={r.open}>{'of' in r && r.of ? <Face of={r.of} size={40} /> : r.face ? <Mask id={r.face} size={40} /> : <Icon name={r.icon} size={20} />}<span><b>{r.title}</b>{r.line}{r.when && <em>{r.when}</em>}</span></button>)}
     {rows.length > 5 && <p class="more">and {rows.length - 5} more</p>}
   </aside>;
 }

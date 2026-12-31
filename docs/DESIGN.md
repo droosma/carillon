@@ -343,6 +343,21 @@ the second purpose is a **way house**; in the code it is `haven`, because Haven 
 - **The bots** choose with `purpose` in `tools/sim.ts`, or one kind alone with `research`, `haven`, `listening` or `trade` (at most two of a kind, one
   way house). `none` chooses nothing and prints the same extra lines.
 
+### Calls from the outposts
+
+The texts are in `src/content/calls.ts`, the rules in `src/core/calls.ts`, the numbers in `BAL.calls`. An outpost calls now and then: something happens
+there, and the player answers in two choices. A call is a message like the others, with the face of whoever lives there, or else of whoever is on duty.
+
+- **About once in five weeks**, over all outposts together, and never twice running from the same one. It comes late on a Sunday, after the last night on
+  which anybody can attack. It does not come while a scene waits, while another call waits, while an attack is announced, or in a week that had an attack.
+- **Twelve calls**: two for each purpose, four for any working outpost. A research station calls about itself only when somebody lives there. The outpost that
+  called last cannot call. From the calls that fit the other outposts, the game takes one that came the fewest times. Thus a call can come again while a call
+  that fits only the last caller has not come yet.
+- **What stands there** opens a choice (`['built', ...]`), and so does whoever lives there (`['resident']`, with a role if need be, or the culture of that system).
+- **It waits a week.** Then the outpost settles it (`ignored`) and says what it did (`did`). A call from an outpost that goes quiet, or that no longer fits, breaks off.
+- **Only a button that begins with "Dangerous:" can wound or kill.** Everything else costs nerves, Supply or Echo at the most. A test holds this.
+- Calls have no recordings yet, and do not count against the three messages that may lie on the desk.
+
 ## Life
 
 `src/core/life.ts`, `src/content/life.ts`. Every kind of planet has one plant or animal. Two or three of the nineteen hexagons of a planet are its home, one
@@ -419,7 +434,7 @@ when the team is home, and quiet stretches can be skipped. With everything the c
 - `src/content`: tables and texts. Ids are typed: a scene that mentions something that does not exist will not compile.
 - `src/view`: the pictures, in Three.js. Knows nothing about the rules. `src/ui`: the screens, in Preact. `src/ui/stage.ts` ties the two.
   `src/ui/beat.ts` makes the clock run, `clock.tsx` is everything on the screen about time.
-- Saves have a version. `upgrade` in `game.ts` gives games of version 4 the Coda, and turns the weeks of version 5 into seconds. Anything older is refused. Version 15 brought what an outpost becomes, and added nothing to an old game.
+- Saves have a version. `upgrade` in `game.ts` gives games of version 4 the Coda, and turns the weeks of version 5 into seconds. Anything older is refused. Version 15 brought what an outpost becomes, and added nothing to an old game. Version 16 brought the calls from the outposts: an old game has had none yet.
 - `tools/art`: every model is sculpted in code and baked into small packs. `tools/bot.ts` plays whole campaigns with the public commands.
 
 | | |

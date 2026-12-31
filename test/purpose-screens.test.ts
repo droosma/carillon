@@ -122,7 +122,7 @@ describe('the outpost afterwards', () => {
     expect(box(s, w)).toContain('heals every wound'); expect(groundOf(s, placeOf(w, 0)).marks.map(m => m.model)).toEqual([...before, 'outpost_haven']);
   });
   it('says so when it is silent, and when it is lost', () => {
-    const { s, worlds: [w] } = built(1); pick(s, w, 'haven'); w.station = 0; w.building = 5; expect(box(s, w)).toContain('out of action until the outpost runs again'.replace('out', 'Silent: out')); expect(box(s, w)).not.toContain('heals');
+    const { s, worlds: [w] } = built(1); pick(s, w, 'haven'); w.station = 0; w.building = 5; expect(box(s, w)).toContain('Out of action until the outpost runs again'); expect(box(s, w)).not.toContain('Silent'); expect(box(s, w)).not.toContain('heals');
     w.building = 0; w.silent = true; expect(box(s, w)).toContain(`Our ${PURPOSES.haven.name.toLowerCase()} there is lost.`);
   });
   it('lets somebody be called back, and somebody else take over', () => {

@@ -20,6 +20,7 @@ export const signOf = (id: PurposeId): string => `p_${id}`;
 export const PurposeName = ({ id, size = 14 }: { id: PurposeId; size?: number }) => <><Icon name={signOf(id)} size={size} />{PURPOSES[id].name}</>;
 /** The first person one sees walking about at the outpost. */
 export const somebodyAt = (w: World): ReturnType<typeof nameless> => nameless((w.planets[0].look * 3 + 1) % 91, 'hand');
+export const callerAt = (s: GameState, w: World): Crew | ReturnType<typeof nameless> => resident(s, w) ?? somebodyAt(w);
 export const openChoice = (world: number): void => openPanel('purpose', { purpose: { world, sure: '', lives: '' } });
 export const spare = (s: GameState): Crew[] => s.crew.filter(c => c.state === 'ready' && !c.far).sort((a, b) => a.level - b.level);
 export const chosenToLive = (s: GameState): Crew | undefined => spare(s).find(c => c.id === ui.purpose.lives) ?? spare(s)[0];
@@ -95,7 +96,7 @@ export function PurposeBox({ s, w }: { s: GameState; w: World }) {
   }
   const on = working(w), lived = id !== 'research' || !!resident(s, w), t = purposeTerms(s, w, id);
   return <div class={`waybox purposebox p-${id}`}><h3><PurposeName id={id} size={18} /></h3>
-    {!on && <p class="hint late">Silent: out of action until the outpost runs again.</p>}
+    {!on && <p class="hint late">Out of action until the outpost runs again.</p>}
     {on && lived && <><ul class="p-gives">{givesLines(s, id, t).map(l => <li key={l}>{l}</li>)}</ul>{id !== 'research' && <><p class="p-label">Costs</p><ul class="p-costs">{costLines(id, t).map(l => <li key={l}>{l}</li>)}</ul></>}</>}
     {id === 'research' && <Resident s={s} w={w} />}
   </div>;

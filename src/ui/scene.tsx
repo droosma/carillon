@@ -3,6 +3,7 @@
 import { BAL } from '../content/balance.ts';
 import { KITS, RELICS } from '../content/gear.ts';
 import { ARRIVE, HOME } from '../content/voices.ts';
+import { callOf, stageFor } from '../core/calls.ts';
 import { optionViews, preview, stageOf, standing, survival, teamChance, teamOf, thereOf } from '../core/field.ts';
 import { castOf, sceneLines, sceneOf, sceneText, type OptionView, type Stage } from '../core/scene.ts';
 import type { Odds } from '../core/checks.ts';
@@ -16,6 +17,7 @@ import { act, set, ui } from './session.ts';
 import { ShutGate } from './blade.tsx';
 import { AtGate } from './onward.tsx';
 import { faceOf } from './stage.ts';
+import { callerAt } from './purpose.tsx';
 
 // ---- the choices -----------------------------------------------------------------------------------------------------------
 /** The face of who leads. A click gives the next best, round and round. */
@@ -55,12 +57,12 @@ export function Result({ last, next, label = 'Go on' }: { last: Outcome; next: (
     <Button kind="gold" hot="Enter" onClick={next}>{label}</Button>
   </div>;
 }
-function Panel({ s, run, st, head, pick, next, later, first }: { s: GameState; run: SceneRun; st: Stage; head: preact.ComponentChildren; pick: (id: string, lead?: string) => void; next: () => void; later?: () => void; /** What is said on arrival, before anything else. */ first?: { line: string; a?: Crew } }) {
+function Panel({ s, run, st, head, pick, next, later, first, caller }: { s: GameState; run: SceneRun; st: Stage; head: preact.ComponentChildren; pick: (id: string, lead?: string) => void; next: () => void; later?: () => void; /** What is said on arrival, before anything else. */ first?: { line: string; a?: Crew }; caller?: Parameters<typeof Face>[0]['of'] }) {
   const scene = sceneOf(run.scene), who = faceOf(run), { last } = run, lines = last ? last.lines : [...(first ? [first.line] : []), ...sceneLines(s, run, st)], cast = last ? peopleOf(s, last.who) : { ...people(castOf(s, run)), a: first?.a };
   useAloud(`${run.scene}|${run.node}|${last ? `${last.option}${last.roll}` : ''}`, lines, cast, last?.band ? 1 : 0.5);
   return <section class={cx('scene', run.episode && 'episode')} role="dialog" aria-label={scene.title}>
     <header>{head}</header>
-    <div class="title">{who && <Mask id={who} size={84} />}<h2>{scene.title}</h2><Aloud lines={lines} who={cast} /></div>
+    <div class="title">{caller ? <Face of={caller} size={76} /> : who && <Mask id={who} size={84} />}<h2>{scene.title}</h2><Aloud lines={lines} who={cast} /></div>
     {run.last ? <Result last={run.last} next={next} /> : <><p class="story" key={run.node}>{sceneText(s, run, st)}</p><Choices views={optionViews(s, run, st)} pick={pick} /></>}
     {later && !run.last && <Button kind="quiet" hot="Escape" class="later" onClick={later}>Think about it</Button>}
   </section>;
@@ -103,5 +105,6 @@ function Home({ s, f }: { s: GameState; f: Expedition }) {
 // ---- at home ----------------------------------------------------------------------------------------------------------------
 export function StationScene({ s, run, card }: { s: GameState; run: SceneRun; card?: number }) {
   const scene = sceneOf(run.scene) as { personal?: string; finale?: boolean; season?: number };
-  return <Panel s={s} run={run} st={{}} head={<p class="where"><b>Carillon Base</b><span>{run.episode ? (scene.personal ? 'a quiet moment' : `week ${s.week}`) : `week ${s.week}`}</span></p>} pick={(option, lead) => act({ do: 'answer', option, lead })} next={() => act({ do: 'proceed' })} later={card !== undefined ? () => act({ do: 'close_card' }) : undefined} />;
+  const w = callOf(run.scene) ? s.worlds[run.world] : undefined;
+  return <Panel s={s} run={run} st={stageFor(s, run)} caller={w && callerAt(s, w)} head={<p class="where"><b>{w ? w.name : 'Carillon Base'}</b><span>{w ? `calling, week ${s.week}` : run.episode && scene.personal ? 'a quiet moment' : `week ${s.week}`}</span></p>} pick={(option, lead) => act({ do: 'answer', option, lead })} next={() => act({ do: 'proceed' })} later={card !== undefined ? () => act({ do: 'close_card' }) : undefined} />;
 }

@@ -1,7 +1,7 @@
 // Turns every written text into a recording script: who says what, and where somebody's name has to be filled in.
 //   node tools/voice/script.ts [out.json]      out: .cache/voice/script.json, and .cache/voice/quotes.json for the casting
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { ENCOUNTERS, EPISODES, EVENTS, SCENES } from '../../src/content/index.ts';
+import { CALLS, ENCOUNTERS, EPISODES, EVENTS, SCENES } from '../../src/content/index.ts';
 import { FOES, LAST_WORDS, TACTICS } from '../../src/content/foes.ts';
 import { PROLOGUE } from '../../src/content/prologue.ts';
 import { ARRIVE, HOME, SEASONS } from '../../src/content/voices.ts';
@@ -38,7 +38,7 @@ function add(pack: string, kind: Line['kind'], text: string | undefined, face = 
 for (const p of PROLOGUE as unknown as Any[]) add('opening', 'story', p.text, p.speaker);
 for (const s of Object.values(SEASONS) as unknown as Any[]) for (const t of [s.question, s.text]) add('opening', 'story', t);
 for (const [id, s] of Object.entries(SCENES) as [string, Any][]) {
-  const kind = EPISODES.some(e => e.id === id) || id.startsWith('ending_') ? 'story' : EVENTS.some(e => e.id === id) ? 'card' : ENCOUNTERS.some(e => e.id === id) ? 'world' : 'story';
+  const kind = EPISODES.some(e => e.id === id) || id.startsWith('ending_') ? 'story' : EVENTS.some(e => e.id === id) || CALLS.some(e => e.id === id) ? 'card' : ENCOUNTERS.some(e => e.id === id) ? 'world' : 'story';
   const nodes: Any[] = s.nodes ? Object.values(s.nodes) : [{ text: s.text, also: s.also, options: s.options ?? [] }]; for (const v of s.variants ?? []) nodes.push({ text: v.text, also: v.also, options: v.swap ? [v.swap[1]] : [] });
   for (const n of nodes) { const face = n.face ?? s.face ?? ''; add(id, kind, n.text, face); for (const a of n.also ?? []) add(id, kind, a.text, face); for (const o of n.options ?? []) for (const r of [o.on?.triumph, o.on?.success, o.on?.setback, o.on?.failure, o.then].filter(Boolean)) { add(id, kind, r.text, face); for (const a of r.also ?? []) add(id, kind, a.text, face); } }
 }

@@ -1,5 +1,6 @@
 // Carries out effects from the content and reports each one in plain words.
 import { BAL } from '../content/balance.ts';
+import { explore, TILES } from './ground.ts';
 import { KITS, RELICS } from '../content/gear.ts';
 import { MINORS, POWERS } from '../content/powers.ts';
 import { LASTING } from '../content/story.ts';
@@ -36,9 +37,12 @@ export const gear = (x: Pick<FxContext, 'team' | 'extra'>): Source[] => [...shar
 export function whom(x: FxContext, who: Who, s: GameState): Crew[] {
   const up = x.team.filter(c => c.state !== 'dead' && c.state !== 'missing');
   if (who === 'all') return up; if (who === 'lead') return x.lead ? [x.lead] : up.slice(0, 1); if (who === 'victim') return x.victim && x.victim.state !== 'dead' ? [x.victim] : up.slice(0, 1); if (who === 'other') return x.other ? [x.other] : up.slice(-1);
+  if (who === 'resident') return s.crew.filter(c => c.state === 'posted' && c.post === x.world?.i);
   if (who === 'held') return s.crew.filter(c => c.state === 'held'); if (who === 'veteran') return [...up].sort((a, b) => b.trips - a.trips || a.id.localeCompare(b.id)).slice(0, 1);
   const m = up.find(c => c.role === who || c.id === who); if (m) return [m]; const named2 = byId(s, who); return named2 && named2.state !== 'dead' && named2.state !== 'missing' ? [named2] : [];
 }
+/** How many of `n` hexagons are left to survey where this happens. */
+export const surveyable = (s: GameState, x: Pick<FxContext, 'world'>, n: number): number => Math.min(n, (x.world ? s.worlds[x.world.i].planets : []).reduce((t, p) => t + (p.seen ? TILES - Math.max(1, p.known) : 0), 0));
 export function apply(s: GameState, list: readonly Fx[] | undefined, x: FxContext): Change[] {
   const out: Change[] = []; for (const f of list ?? []) out.push(...one(s, f, x)); return out;
 }
@@ -75,6 +79,7 @@ function one(s: GameState, f: Fx, x: FxContext): Change[] {
     case 'free': return s.crew.filter(c => c.state === 'held').map(c => { c.state = 'resting'; c.left = weeks(1); note(s, `${c.name} is back. The Reign let go.`, 'crew'); return ch(`${c.short} is back with us`, 'good', 'crew'); });
     // in the middle of a trip it means: stays behind when the others go home
     case 'away': return whom(x, f[1], s).map(c => { if (s.field?.team.includes(c.id)) { (s.field.stay ??= {})[c.id] = weeks(f[2]); return ch(`${c.short} stays behind for ${long(f[2])}`, 'plain', 'crew'); } c.state = 'away'; c.left = weeks(f[2]); return ch(`${c.short} is away for ${long(f[2])}`, 'plain', 'crew'); });
+    case 'survey': { const w = x.world && s.worlds[x.world.i]; let left = f[1]; for (const p of w?.planets ?? []) if (p.seen) left -= explore(p, left); const n = f[1] - left; if (!n) { gain(s, 'insight', f[1]); return [ch(`+${f[1]} Research`, 'good', 'insight')]; } return [ch(n === 1 ? 'A hexagon surveyed' : `${n} hexagons surveyed`, 'good', 'chord')]; }
     case 'break_rooms': return shuffle(s, s.rooms.filter(r => r && r.left <= 0 && r.broken <= 0)).slice(0, f[1]).map(r => { r!.broken = weeks(BAL.raid.breakWeeks); return ch(`${ROOMS[r!.id].name}: out of action for ${span(r!.broken)}`, 'bad', 'room'); });
     case 'choice': s.choices[f[1]] = f[2]; return [];
     case 'lasting': s.lasting[f[1]] = f[2] ? now(s) + weeks(f[2]) : 0; if (f[1] === 'promise') s.flags.promise_echo = s.echo; return [ch(`${LASTING[f[1]].name}: ${LASTING[f[1]].text}`, (LASTING[f[1]] as LastingDef).good ? 'good' : 'bad', 'lasting')];
