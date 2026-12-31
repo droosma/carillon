@@ -19,6 +19,7 @@ import { byId, clamp, gainXp, named, perkChoices, takePerk } from './people.ts';
 import { breakTreaty, gift, giftReply, minorIds, powerIds, say, sign, treatyReply } from './powers.ts';
 import { rollBand } from './checks.ts';
 import { choose, sceneOf } from './scene.ts';
+import { callOf, stageFor, withdraw } from './calls.ts';
 import { build, buildStation, clearRoom, craft, dismiss, moveRoom, recruit, relic, repair, study } from './station.ts';
 import { beginFinale } from './story.ts';
 import { away, closeRaid, lastResort, muster, pass, raidFight, startRaid } from './week.ts';
@@ -28,9 +29,9 @@ import { now, span, WEEK, weeks } from './time.ts';
 import { newClash } from './clash.ts';
 import { settle } from './life.ts';
 import { startScene } from './scene.ts';
-import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, PurposeId, RelicId, Reply, RoomId, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
+import type { Approach, Change, Course, CrewId, Difficulty, EndingId, GameState, KitId, News, PerkId, PowerId, PurposeId, RelicId, Reply, RoomId, SceneRun, TacticId, TopicId, TreatyId, WorkId } from './types.ts';
 
-export const VERSION = 15;
+export const VERSION = 16;
 /** Bring a game that was saved by an earlier version up to date. False when it is too old for that. */
 export function upgrade(s: GameState): boolean {
   if (s.version === 4) { addCoda(s); if (s.study.done.includes('long_ring')) hearCoda(s); s.version = 5; }
@@ -45,6 +46,7 @@ export function upgrade(s: GameState): boolean {
   if (s.version === 12) { for (const id of numberIds) if (numberShown(s, id)) meet(s, id); s.version = 13; }
   if (s.version === 13) { s.life = {}; s.version = 14; }
   if (s.version === 14) s.version = 15;
+  if (s.version === 15) { s.calls = { next: 0, last: -1, had: [] }; s.version = 16; }
   s.alone ??= BAL.clock.alone.first; if (s.version !== VERSION) return false; settle(s); return true;
 }
 /** Until version 5 the game moved a week at a time, and everything was counted in weeks. */
@@ -72,7 +74,7 @@ export function newGame(seed: number, difficulty: Difficulty = 'standard', veter
     version: VERSION, seed, rng: seed | 0, difficulty, week: 1, second: 7, owed: 0, alone: BAL.clock.alone.first, season: 1, res: { ...BAL.start.res }, part: {}, mandate: BAL.start.mandate, echo: BAL.start.echo, wall: 100, openings: BAL.openings.first, charge: 0, worlds: [], crew: [], candidates: [], bonds: {}, nextRecruit: 1,
     rooms: Array.from({ length: 18 }, () => null), far: null, study: { current: null, points: {}, /** How to run a way station is something a water board knows. */ done: ['way_stations'] }, computer: { list: [], share: BAL.address.share, points: {} }, life: {}, kits: (Object.keys(KITS) as KitId[]).filter(k => KITS[k].from === ('start' as string)), relics: [],
     powers: Object.fromEntries(powerIds.map(p => [p, { met: false, seat: 0, strength: BAL.powers.strength[p], opinions: [], treaties: [], until: {}, rival: {} }])) as unknown as GameState['powers'], minors: Object.fromEntries(minorIds.map(m => [m, { met: false, world: 0, steps: 0, friend: false, lost: false }])) as GameState['minors'],
-    flags: veteran ? { veteran: 1 } : {}, choices: {}, lasting: {}, later: [], threads: [], done: [], seen: {}, queue: [], cards: [], nextCard: 1, field: null, raid: null, raidRest: 0, hush: 0, hushRate: 0, lessons: 0, drawn: { ...drawn }, log: [], stats: { trips: 0, openings: 0, checks: 0, good: 0, lost: 0, saved: 0, raids: 0, raidsWon: 0, found: 0, peak: BAL.start.res.supply }, ending: null,
+    flags: veteran ? { veteran: 1 } : {}, choices: {}, lasting: {}, later: [], threads: [], done: [], seen: {}, queue: [], cards: [], nextCard: 1, field: null, raid: null, raidRest: 0, hush: 0, hushRate: 0, calls: { next: 0, last: -1, had: [] }, lessons: 0, drawn: { ...drawn }, log: [], stats: { trips: 0, openings: 0, checks: 0, good: 0, lost: 0, saved: 0, raids: 0, raidsWon: 0, found: 0, peak: BAL.start.res.supply }, ending: null,
   };
   makeMap(s); addCoda(s); for (const id of Object.keys(CREW) as CrewId[]) if ((CREW[id] as CrewDef).start) s.crew.push(named(id)); s.log.push({ week: 1, text: 'The gate answered.', kind: 'story' }); return s;
 }
@@ -80,11 +82,11 @@ const no = (why: string): Reply => ({ ok: false, why });
 
 // ---- scenes that take over the screen --------------------------------------------------------------------------
 export const front = (s: GameState) => s.queue[0] ?? null;
-export function openCard(s: GameState, id: number): Reply { const c = s.cards.find(k => k.id === id); if (!c) return no('That moment has passed.'); if (s.queue.length) return no('One crisis at a time.'); s.queue.push({ type: 'scene', run: startScene(s, c.scene, {}, c.world, '', 0, c.planet), card: c.id }); return { ok: true }; }
+export function openCard(s: GameState, id: number): Reply { const c = s.cards.find(k => k.id === id); if (!c) return no('That moment has passed.'); if (callOf(c.scene) && withdraw(s).length && !s.cards.includes(c)) return no('The call has broken off.'); if (s.queue.length) return no('One crisis at a time.'); s.queue.push({ type: 'scene', run: startScene(s, c.scene, stageFor(s, { scene: c.scene, world: c.world, planet: c.planet } as SceneRun), c.world, '', 0, c.planet), card: c.id }); return { ok: true }; }
 /** Back to the tray, if nothing has been said yet. */
 export function closeCard(s: GameState): Reply { const q = front(s); if (q?.type !== 'scene' || q.card === undefined || q.run.last || (sceneOf(q.run.scene).nodes && q.run.node !== 'start')) return no('It needs an answer now.'); s.queue.shift(); return { ok: true }; }
 export function answer(s: GameState, option: string, lead?: string): Reply {
-  const q = front(s); if (q?.type !== 'scene' || q.run.last) return no('Nothing to answer.'); const r = choose(s, q.run, option, {}, lead); if (!r.ok) return r; if (q.card !== undefined) { s.cards = s.cards.filter(c => c.id !== q.card); q.card = undefined; }
+  const q = front(s); if (q?.type !== 'scene' || q.run.last) return no('Nothing to answer.'); const r = choose(s, q.run, option, stageFor(s, q.run), lead); if (!r.ok) return r; if (q.card !== undefined) { s.cards = s.cards.filter(c => c.id !== q.card); q.card = undefined; }
   if (r.x.ending) s.queue.push({ type: 'ending', id: r.x.ending });
   if (r.x.clash) q.run.fight = { foe: r.x.clash.foe, strength: r.x.clash.strength ?? 0, resolve: r.x.clash.resolve ?? 0, win: r.x.clash.win ?? '', lose: r.x.clash.lose ?? '' };
   return { ok: true };

@@ -1,5 +1,6 @@
 // A player that never gets tired. Used by the balance run and by the tests: it only uses the public commands.
 import { BAL } from '../src/content/balance.ts';
+import { stageFor } from '../src/core/calls.ts';
 import { gap } from '../src/core/hex.ts';
 import { advise, reachable, shown } from '../src/core/adviser.ts';
 import { sensibleTactic } from '../src/core/battle/auto.ts';
@@ -39,7 +40,7 @@ export function continueFrom(s: GameState, style: Style, seed: number, hooks: Ho
   while (!s.ending && s.week <= most) {
     if (++guard > 40000) throw new Error(`stuck in week ${s.week}: field ${s.field?.step}, front ${front(s)?.type}`);
     if (s.field) { field(s, style, r, act); continue; }
-    const f = front(s); if (f) { if (f.type === 'scene') { if (f.run.last) act({ do: 'proceed' }); else { const o = best(s, optionViews(s, f.run, {}), style, r); if (!o) throw new Error(`no open option in ${f.run.scene}/${f.run.node}`); act({ do: 'answer', option: o.id }); } } else if (f.type === 'raid') raid(s, style, r, act); else act({ do: 'proceed' }); continue; }
+    const f = front(s); if (f) { if (f.type === 'scene') { if (f.run.last) act({ do: 'proceed' }); else { const o = best(s, optionViews(s, f.run, stageFor(s, f.run)), style, r); if (!o) throw new Error(`no open option in ${f.run.scene}/${f.run.node}`); act({ do: 'answer', option: o.id }); } } else if (f.type === 'raid') raid(s, style, r, act); else act({ do: 'proceed' }); continue; }
     if (s.owed > 0) { act({ do: 'pass', seconds: s.owed }); continue; }
     if (s.cards.length && (style !== 'random' || r() < 0.3)) { if (act({ do: 'open_card', card: s.cards[0].id })) continue; }
     manage(s, style, r, act, !hooks.noSchool); if (style !== 'random' && s.week % 5 === 0 && s.second < LOOK) advise(s); if (front(s)) continue;

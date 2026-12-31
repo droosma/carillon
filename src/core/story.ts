@@ -1,6 +1,7 @@
 // The story director: which episode is due, what is still unanswered, and how close each ending is.
 import { BAL } from '../content/balance.ts';
 import { EPISODES, EVENTS } from '../content/index.ts';
+import { callOf, settle } from './calls.ts';
 import { holds } from './cond.ts';
 import { apply } from './fx.ts';
 import { gap } from './hex.ts';
@@ -47,14 +48,15 @@ export function overdue(s: GameState): Change[] {
   for (const l of [...s.later]) if (l.at <= at) { s.later = s.later.filter(k => k !== l); const e = episode(l.scene); if (e) { if (!known(s, e.id)) offer(s, e); } else if (event(l.scene)) deal(s, event(l.scene)!, l.world, l.planet); }
   return out;
 }
+const messages = (s: GameState): number => s.cards.filter(c => !callOf(c.scene)).length;
 /** Once a week: at most one episode, or a quiet moment with somebody. */
 export function tellStory(s: GameState): void {
   if (s.queue.some(q => q.type === 'scene')) return; const main = EPISODES.find(e => !e.personal && !e.finale && e.place !== 'way_home' && !known(s, e.id) && due(s, e)); if (main) { offer(s, main); return; }
-  if (s.cards.length || !chance(s, BAL.story.personal)) return; const own = EPISODES.find(e => e.personal && !known(s, e.id) && byId(s, e.personal)?.state === 'ready' && s.week >= e.from && holds(s, e.when)); if (own) offer(s, own);
+  if (messages(s) || !chance(s, BAL.story.personal)) return; const own = EPISODES.find(e => e.personal && !known(s, e.id) && byId(s, e.personal)?.state === 'ready' && s.week >= e.from && holds(s, e.when)); if (own) offer(s, own);
 }
 /** Once a week: perhaps something lands on the desk. */
 export function post(s: GameState): Card | null {
-  if (s.week < BAL.story.cardsFrom || s.cards.length >= BAL.story.mostCards || !chance(s, BAL.story.cardOdds)) return null;
+  if (s.week < BAL.story.cardsFrom || messages(s) >= BAL.story.mostCards || !chance(s, BAL.story.cardOdds)) return null;
   const list = (EVENTS as StationEvent[]).filter(e => !e.called && !(e.once && s.seen[e.id] !== undefined) && !s.cards.some(c => c.scene === e.id) && holds(s, e.when)), e = weighted(s, list, k => (k.weight ?? 10) * (s.seen[k.id] === undefined ? 2 : Math.min(0.6, 0.02 * (s.week - s.seen[k.id]))));
   return e ? deal(s, e, 0) : null;
 }
@@ -63,7 +65,7 @@ export const cardLife = (e: StationEvent): number => (e.lasts === 0 ? 0 : BAL.cl
 export function deal(s: GameState, e: StationEvent, world: number, planet = 0): Card { const life = cardLife(e), c: Card = { id: s.nextCard++, scene: e.id, world, planet, until: life ? now(s) + life : 0 }; s.cards.push(c); return c; }
 /** Cards left alone take the answer printed on them. */
 export function expire(s: GameState): Change[] {
-  const out: Change[] = [], at = now(s); for (const c of [...s.cards]) if (c.until && c.until <= at) { s.cards = s.cards.filter(k => k !== c); const e = event(c.scene); s.seen[c.scene] = s.week; if (e?.ignored) out.push({ text: `${e.title}: ${e.ignored.text}`, tone: 'plain', kind: 'card' }, ...apply(s, e.ignored.fx, { team: here(s), world: placeOf(s.worlds[c.world], c.planet) })); } return out;
+  const out: Change[] = [], at = now(s); for (const c of [...s.cards]) if (c.until && c.until <= at) { s.cards = s.cards.filter(k => k !== c); const e = event(c.scene); s.seen[c.scene] = s.week; const call = callOf(c.scene); if (call) out.push(...settle(s, c, call)); if (e?.ignored) out.push({ text: `${e.title}: ${e.ignored.text}`, tone: 'plain', kind: 'card' }, ...apply(s, e.ignored.fx, { team: here(s), world: placeOf(s.worlds[c.world], c.planet) })); } return out;
 }
 
 // ---- endings -----------------------------------------------------------------------------------------------

@@ -25,9 +25,9 @@ export type Band = 'triumph' | 'success' | 'setback' | 'failure';
 // ---- effects and conditions, the language content is written in --------------------------------------------
 /** Who something happens to. lead: the one who took the check. victim: someone picked at random before the text is shown. */
 /** held: whoever the landlord is holding. veteran: whoever has been out most often. */
-export type Who = 'lead' | 'victim' | 'other' | 'all' | 'held' | 'veteran' | RoleId | CrewId;
+export type Who = 'lead' | 'victim' | 'other' | 'all' | 'held' | 'veteran' | 'resident' | RoleId | CrewId;
 /** Who can be given a name in a scene. 'griet' is always there, so end a list with her when somebody has to speak. */
-export type CastWho = CrewId | RoleId | 'any' | 'held' | 'veteran' | 'griet';
+export type CastWho = CrewId | RoleId | 'any' | 'held' | 'veteran' | 'griet' | 'resident';
 /** Whose picture is shown. */
 export type Face = PowerId | MinorId | FoeId | CrewId | 'griet' | 'amerce' | 'docket' | 'sum';
 
@@ -76,6 +76,7 @@ export type Fx =
   | ['power', PowerId, number]
   | ['openings', number]
   | ['hush', number]
+  | ['survey', number]
   /** So many rooms of the station are out of order for a while. */
   | ['break_rooms', number]
   | ['season', 2 | 3]
@@ -104,6 +105,8 @@ export type Cond =
   | ['visited', Cmp, number] | ['stations', Cmp, number] | ['silent', Cmp, number] | ['power', PowerId, Cmp, number]
   /** Episode has been played. */
   | ['done', string]
+  | ['built', WorkId]
+  | ['resident'] | ['resident', RoleId]
   // only meaningful on an expedition:
   | ['role', RoleId] | ['team', Cmp, number] | ['biome', BiomeId] | ['tier', Cmp, number] | ['owner', PowerId | 'none' | 'minor'] | ['approach', Approach];
 
@@ -201,6 +204,11 @@ export interface StationEvent extends Scene {
   line: string;
   /** What happens when it is left alone. The text is printed on the card beforehand: "They will take it as a no." */
   ignored?: Result;
+}
+export interface Call extends Scene {
+  purpose?: PurposeId; when?: Cond; line: string;
+  ignored: Result;
+  did: string;
 }
 export interface Episode extends Scene {
   season: 1 | 2 | 3; n: number;
@@ -470,6 +478,7 @@ export interface GameState {
   openings: number; charge: number;
   /** Seconds in which the reactor charges nothing: the base spends them on opening a shut gate. */ drain?: number;
   worlds: World[];
+  calls: { next: number; last: number; had: string[] };
   crew: Crew[]; candidates: Crew[]; bonds: Record<string, number>; nextRecruit: number;
   rooms: (Room | null)[]; /** The second base, once there is one. */ far: FarBase | null;
   study: { current: TopicId | null; points: Partial<Record<TopicId, number>>; done: TopicId[] };

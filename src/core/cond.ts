@@ -33,6 +33,8 @@ export function holds(s: GameState, c: Cond | undefined, x: CondContext = {}): b
     case 'silent': return cmp(s.worlds.filter(w => w.silent && w.kind === 'world').length, c[1], c[2]);
     case 'power': return cmp(s.powers[c[1]].strength, c[2], c[3]);
     case 'done': return s.done.includes(c[1]);
+    case 'built': return !!x.world && s.worlds[x.world.i].planets.some(p => p.works.some(b => b.id === c[1] && b.left <= 0));
+    case 'resident': return s.crew.some(p => p.state === 'posted' && p.post === x.world?.i && (!c[1] || p.role === c[1]));
     case 'role': return !!x.team?.some(p => p.role === c[1] && p.hp > 0);
     case 'team': return cmp(x.team?.filter(p => p.hp > 0).length ?? 0, c[1], c[2]);
     case 'biome': return x.world?.biome === c[1];
