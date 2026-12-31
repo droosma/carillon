@@ -46,7 +46,7 @@ export function chanceOnFights(quarter: number, lost: [number, number]): void {
   describe('the chance shown before auto resolve', () => {
     let fights: GameState[] = [];
     beforeAll(() => {
-      const all = campaignFights(8);
+      const all = campaignFights(16);
       expect(all.length).toBeGreaterThanOrEqual(40);
       fights = Array.from({ length: 40 }, (_, i) => all[Math.floor((i * all.length) / 40)]);
     }, CAMPAIGN_LIMIT);
