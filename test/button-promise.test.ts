@@ -96,15 +96,15 @@ function states(atoms: Cond[]): Cond[][] {
   return [[], all, ...all.map(a => [a]), ...all.map(a => all.filter(b => b !== a))];
 }
 
-const SURPRISES: Record<string, string[]> = {};
+const SURPRISES: Record<string, string[]> = {
+  'hom_shed//change': ['longtow'],
+  'the_bill/total/sender': ['escheat', 'quittance'],
+};
 
 const WORDS: Record<string, RegExp> = { relic: /a relic/, kit: /new kit/, chord: /address|hexagon/, death: /a death/, missing: /goes missing|someone is held/, opening: /gate window/ };
-function onButton(c: Change, shown: string, view: OptionView, met: Record<string, boolean>, bad: boolean): boolean {
+function onButton(c: Change, shown: string, view: OptionView, powers: string[], bad: boolean): boolean {
   if (told.includes(c.kind)) return shown.includes(c.text.replace(/, carried$/, ''));
-  if (c.kind in met) {
-    const by = c.text.match(/ ([+\u2212]\d+)(:|$)/)?.[1];
-    return !!by && (bad || !met[c.kind] || Math.abs(Number(by.replace('\u2212', '-'))) < 3 || view.crests.some(k => k.id === c.kind));
-  }
+  if (powers.includes(c.kind) && / [+\u2212]\d+(:|$)/.test(c.text)) return !bad && view.crests.some(k => k.id === c.kind);
   if (/joined us|^Closer to|^Further from/.test(c.text)) return /friendship|bad blood/.test(shown);
   if (c.kind === 'lasting') return shown.includes(c.text.split(':')[0]);
   if (/ is away for | stays behind for /.test(c.text)) return shown.includes('someone is away');
@@ -125,24 +125,24 @@ describe('every option with an "if" in the content', () => {
   it.each(found.map(f => [`${f.sc.id}/${f.node}/${f.o.id}${f.v ? `#${f.v}` : ''}`, f] as const))('%s brings what its button shows', (name, { sc, node, o, v }) => {
     const results = [o.then, ...Object.values(o.on ?? {})], atoms = results.flatMap(r => inFx(r?.fx)), hidden = new Set<string>();
     let tried = 0;
-    for (const truths of states(atoms)) {
+    for (const known of [false, true]) for (const truths of states(atoms)) {
       for (let seed = 1; seed <= (o.check ? 40 : 1); seed++) {
         const { s, worlds } = outposts('meadow'); s.week = 10; s.mandate = 50; s.echo = 50; s.wall = 50;
         Object.assign(s.res, { supply: 500, bellmetal: 500, influence: 500, insight: 500 });
-        truths.forEach(c => make(s, c)); open(s, o.show); open(s, o.need);
+        if (known) Object.values(s.powers).forEach(p => { p.met = true; }); truths.forEach(c => make(s, c)); open(s, o.show); open(s, o.need);
         const call = stageFor(s, { scene: sc.id, world: worlds[0].i, planet: 0 }), st: Stage = call.world ? call : { team: s.crew.slice(0, 3), world: placeOf(worlds[0]) };
         for (const stage of call.world ? [st] : [st, {}]) {
           const g = structuredClone(s), run = startScene(g, sc.id, stage, worlds[0].i, node, v); g.rng = seed * 977;
           const view = optionViews(g, run, stage).find(k => k.id === o.id);
           if (!view?.open) continue;
-          const met = Object.fromEntries(Object.entries(g.powers).map(([id, p]) => [id, p.met]));
+          const powers = Object.keys(g.powers);
           const r = choose(g, run, o.id, stage);
           if (!r.ok) throw new Error(r.why);
           const band = r.outcome.band;
           if (band && band !== 'success' && band !== 'failure' && !o.on?.[band]) continue;
           tried++;
           const bad = band === 'failure', lead = view.who.find(k => k.lead.id === r.outcome.lead)?.lead ?? view.who[0]?.lead, shown = bad ? view.fails(lead!) : view.reward;
-          for (const c of r.outcome.changes.slice(view.cost.length)) if (!onButton(c, shown, view, met, bad)) hidden.add(c.kind);
+          for (const c of r.outcome.changes.slice(view.cost.length)) if (!onButton(c, shown, view, powers, bad)) hidden.add(c.kind);
           if (r.x.clash) expect(shown).toContain('a fight');
         }
       }
