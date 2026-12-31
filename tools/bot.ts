@@ -16,11 +16,12 @@ import { ROLES } from '../src/content/crew.ts';
 import { giftReply, opinion, powerIds, treatyReply } from '../src/core/powers.ts';
 import { buildingsOf, purposeIds, purposeReply, resident } from '../src/core/purpose.ts';
 import { now, WEEK } from '../src/core/time.ts';
+import { RES_NAME } from '../src/core/fx.ts';
 import { optionViews, type OptionView } from '../src/core/scene.ts';
 import { buildReply, craftable, fit, relicReply, repairPrice, roomIds, stationReply, topicOpen, topicIds, recruitCost, firstOutpost } from '../src/core/station.ts';
 import { endingsShown, routes } from '../src/core/story.ts';
 import { bestDefenders, holdOdds, raidOdds, raidTeam } from '../src/core/week.ts';
-import { SKILLS, type Clash, type Course, type Crew, type Difficulty, type PurposeId, type GameState, type Place, type RoleId, type TacticId, type TreatyId, type World, type WorkId } from '../src/core/types.ts';
+import { SKILLS, type Clash, type Course, type Crew, type Difficulty, type PurposeId, type GameState, type Res, type Place, type RoleId, type TacticId, type TreatyId, type World, type WorkId } from '../src/core/types.ts';
 
 /** steady: plans like a careful person. eager: loud and greedy. random: picks anything that is allowed. */
 export type Style = 'steady' | 'eager' | 'random';
@@ -49,8 +50,10 @@ export function continueFrom(s: GameState, style: Style, seed: number, hooks: Ho
   }
   return s;
 }
-const WORTH: Record<string, number> = { Supply: 1, Insight: 1.5, Influence: 3, Bellmetal: 6 };
-const reward = (text: string): number => { let n = 0; for (const [, sign, v, what] of text.matchAll(/([+\u2212])(\d+) (Supply|Insight|Influence|Bellmetal)/g)) n += (sign === '+' ? 1 : -1) * Number(v) * WORTH[what]; for (const [, sign, v] of text.matchAll(/Echo ([+\u2212])(\d+)/g)) n -= (sign === '+' ? 1 : -1) * Number(v) * 0.7; if (/(?<!less )strain/.test(text)) n -= 2; if (/relic/.test(text)) n += 9; if (/address/.test(text)) n += 4; if (/new kit/.test(text)) n += 6; if (/joins|friendship/.test(text)) n += 12; return n; };
+const WORTH: Record<Res, number> = { supply: 1, insight: 1.5, influence: 3, bellmetal: 6 };
+const PAID = new RegExp(`([+\\u2212])(\\d+) (${Object.values(RES_NAME).join('|')})`, 'g');
+const resNamed = new Map((Object.keys(RES_NAME) as Res[]).map(k => [RES_NAME[k], k]));
+export const reward = (text: string): number => { let n = 0; for (const [, sign, v, what] of text.matchAll(PAID)) n += (sign === '+' ? 1 : -1) * Number(v) * WORTH[resNamed.get(what)!]; for (const [, sign, v] of text.matchAll(/Echo ([+\u2212])(\d+)/g)) n -= (sign === '+' ? 1 : -1) * Number(v) * 0.7; if (/(?<!less )strain/.test(text)) n -= 2; if (/relic/.test(text)) n += 9; if (/address/.test(text)) n += 4; if (/new kit/.test(text)) n += 6; if (/joins|friendship/.test(text)) n += 12; return n; };
 /** What a failure hurts, in the same coin. Dying is dear. */
 const pain = (text: string, hp: number): number => (/goes down/.test(text) ? 14 + (hp > 1 ? 4 : 0) : /(\d) wounds/.test(text) ? 4.5 * Number(text.match(/(\d) wounds/)![1]) : /a wound/.test(text) ? 4 : /shaken/.test(text) ? 1.5 : 0) + (/somebody else one/.test(text) ? 4 : 0) + (/missing|death/.test(text) ? 25 : 0);
 const worth = (o: OptionView): number => { const p = o.odds ? o.odds.chance / 100 : 1, good = reward(o.reward) + (/a fight/.test(o.reward) ? 4 : 0), fails = o.odds ? o.fails(o.odds.lead) : ''; return p * 1.08 * good + (1 - p) * 0.4 * (good * 0.5 - 2.5) - (1 - p) * 0.6 * (pain(fails, o.odds?.lead.hp ?? 3) - (/a fight/.test(fails) ? 1 : 0)) - o.cost.reduce((n, c) => n + c[1], 0) + o.crests.reduce((n, c) => n + c.v * 0.3, 0); };

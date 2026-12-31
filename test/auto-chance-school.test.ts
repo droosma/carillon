@@ -12,7 +12,7 @@ const spread = (list: GameState[], n: number): GameState[] => Array.from({ lengt
 
 describe('the chance shown before auto resolve, after training', () => {
   let fights: GameState[] = [];
-  beforeAll(() => { fights = campaignFights(8, 'standard', false); }, CAMPAIGN_LIMIT);
+  beforeAll(() => { fights = campaignFights(16, 'standard', false); }, CAMPAIGN_LIMIT);
 
   it.each(['trade', 'courses'] as const)('is close to what is really won, for teams with %s', what => {
     const sample = spread(fights.filter(s => trained(s, what)), 8);
